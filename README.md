@@ -23,12 +23,6 @@ MyClaude is an enterprise-grade, production-ready proxy and orchestration system
 - **API Key Rotation**: Staggered usage across fallback chains to maximize NVIDIA quota utilization
 - **Rate Limiting**: Per-API-key 30r/m (NVIDIA compliant) via an nginx `limit_req` zone on `$http_authorization`
 
-### ⚡ **Performance & Scaling**
-
-
-
-
-
 ### 🛠️ **Production-Ready Infrastructure**
 - **Multi-Distro Installation**: One-command install on Debian/Ubuntu, Fedora/RHEL, Arch/Manjaro, openSUSE, Alpine
 - **Dynamic Port Assignment**: Ephemeral port allocation (`bind(("",0))`) recorded in `.litellm_port`/`.nginx_port`; optionally pinned via `MYCLAUDE_LITELLM_PORT`/`MYCLAUDE_NGINX_PORT` in `.env`
@@ -133,14 +127,14 @@ sudo ./install.sh --dir /opt/myclaude --user myclaude --https --domain api.examp
 ### Data Flow
 
 ```
-User Request 
-    → myclaude.sh (dynamic port manager)
-    → nginx (reverse proxy, per-API-key rate limiting)
-    → LiteLLM proxy (systemd service, security hardened)
-    → Resilient Fallback Manager (circuit breakers, health monitoring)
-    → Backend Orchestrator (task analysis & routing)
-    → Specialized Worker Models (via NVIDIA NIM)
-    → Response aggregation & return to user
+User Request
+    → myclaude.sh (dynamic port allocator, rebuilds config.yaml)
+    → nginx (reverse proxy, per-API-key rate limit: api_key_limit on $http_authorization)
+    → LiteLLM proxy (systemd, security-hardened, single worker, config.yaml with 74 deployments)
+    → concurrency_guard (queues at 14/alias, sweeper at 2400s)
+    → LiteLLM router (simple-shuffle across 12 deployments/key, fallbacks declarative)
+    → NVIDIA NIM (Nemotron-3 Ultra / 3.5-Super / nano-omni / lightning)
+    → Response via nginx → Claude Code
 ```
 
 ### Rate Limiting (NVIDIA Compliant)
