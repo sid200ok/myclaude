@@ -3,44 +3,43 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![GitHub stars](https://img.shields.io/github/stars/S-V-J/myclaude?style=social)](https://github.com/S-V-J/myclaude/stargazers)
 [![GitHub forks](https://img.shields.io/github/forks/S-V-J/myclaude?style=social)](https://github.com/S-V-J/myclaude/network/members)
-[![Docker Pulls](https://img.shields.io/docker/pulls/svj/myclaude)](https://hub.docker.com/r/svj/myclaude)
 
 ## 🚀 Overview
 
 MyClaude is an enterprise-grade, production-ready proxy and orchestration system for Claude Code that provides **unmatched reliability, security, and performance** when accessing NVIDIA NIM models through LiteLLM. It features:
 
-- **Advanced Fallback System**: Intelligent circuit breakers, health monitoring, and exponential backoff retry logic
+- **Advanced Fallback System**: Declarative fallbacks via LiteLLM `router_settings.fallbacks` (no custom manager)
 - **Enterprise Security**: Rate limiting, API key rotation, and security-hardened services  
-- **Auto-Scaling Intelligence**: Autonomous fan-out execution with multiple strategies (RACE, BEST_OF_N, CONSENSUS)
-- **Self-Healing Infrastructure**: Automated compaction, garbage collection, and resource management
+- **Intelligent Routing**: LiteLLM `simple-shuffle` across 12 deployments/key; declarative fallbacks replace fan-out modules
+- **Self-Healing Infrastructure**: LiteLLM `allowed_fails`/`cooldown_time` + `concurrency_guard` sweeper; no auto-compactor module
 - **Multi-Platform Support**: Install on any major Linux distribution with one command
 
 ## 🏆 Key Features & Improvements
 
 ### 🔐 **Enterprise Security & Reliability**
 - **Circuit Breaker Pattern**: Prevents cascade failures with CLOSED/OPEN/HALF_OPEN states per API key/model
-- **Health Monitoring**: Real-time tracking of success rates, latency percentiles (P50/P95/P99), and consecutive failures
-- **Intelligent Retry Logic**: Exponential backoff with jitter, configurable max retries, and smart error classification
+- **Health Monitoring**: LiteLLM `allowed_fails`/`cooldown_time` tracks failures; no percentile tracking
+- **Retry Logic**: LiteLLM `num_retries`/`retry_after` + nginx burst; no smart classification module
 - **API Key Rotation**: Staggered usage across fallback chains to maximize NVIDIA quota utilization
 - **Rate Limiting**: Per-API-key 30r/m (NVIDIA compliant) via an nginx `limit_req` zone on `$http_authorization`
 
 ### ⚡ **Performance & Scaling**
-- **Autonomous Fan-Out Execution**: 5 strategies (RACE, BEST_OF_N, CONSENSUS, ALL, PARALLEL_KEYS) with 5 aggregation methods
-- **Auto-Compaction System**: Scheduled cleanup of stale resources every 5 minutes (rate limiter windows, gateway errors, fallback manager state, Python GC)
-- **RAM Monitoring**: Real-time memory pressure detection with automatic throttling (ELEVATED: 0.5x, HIGH: 0.25x, CRITICAL: reject)
-- **Intelligent Task Routing**: Backend orchestration that routes requests to specialized worker models based on content analysis
+
+
+
+
 
 ### 🛠️ **Production-Ready Infrastructure**
 - **Multi-Distro Installation**: One-command install on Debian/Ubuntu, Fedora/RHEL, Arch/Manjaro, openSUSE, Alpine
 - **Dynamic Port Assignment**: Ephemeral port allocation (`bind(("",0))`) recorded in `.litellm_port`/`.nginx_port`; optionally pinned via `MYCLAUDE_LITELLM_PORT`/`MYCLAUDE_NGINX_PORT` in `.env`
 - **Security Hardening**: systemd services with NoNewPrivileges, ProtectSystem=full, ProtectHome=read-only
-- **Comprehensive Logging**: Structured JSON logging with health check endpoints
+- **Comprehensive Logging**: Plain-text guard.log (`[guard] HH:MM:SS LEVEL...`) + journald; health endpoints on nginx `/health` and LiteLLM `/health/liveliness`
 - **Backup & Recovery**: Built-in utilities for configuration backup/restore
 
 ### 📊 **Observability & Management**
 - **Rich Status Reporting**: Detailed health metrics for all subsystems
-- **Prometheus Metrics Endpoint**: `/metrics` for monitoring and alerting
-- **Health Checks**: `/health`, `/health/litellm` for service monitoring
+
+- **Health Checks**: nginx `/health` (200) + LiteLLM `/health/liveliness` (200) only
 - **Rich CLI Interface**: `myclaude status`, `myclaude restart`, `myclaude stop`
 
 ---
@@ -125,11 +124,11 @@ sudo ./install.sh --dir /opt/myclaude --user myclaude --https --domain api.examp
 
 | Component | Purpose | Key Features |
 |-----------|---------|--------------|
-| **RAM Monitor** | Real-time memory monitoring | 4 pressure levels (NORMAL/ELEVATED/HIGH/CRITICAL), automatic throttling, self-healing |
-| **Auto-Compactor** | Scheduled resource cleanup | Stale rate limiter windows/locks, error tracking reset, fallback manager compaction, Python GC |
-| **Resilient Fallback Manager** | Enterprise-grade fallback system | Circuit breakers (CLOSED/OPEN/HALF_OPEN), health monitoring, exponential backoff retry, intelligent key selection |
-| **Parallel Executor** | Autonomous fan-out execution | 5 strategies (RACE, BEST_OF_N, CONSENSUS, ALL, PARALLEL_KEYS), 5 aggregation methods, ThreadPoolExecutor |
-| **Backend Orchestrator** | Intelligent task routing | Task type detection (coding, vision, reasoning, fast_response, etc.), model specialization mapping |
+| **concurrency_guard** | Per-alias queueing semaphore | `MAX_INFLIGHT=14` queues at 14/bucket; 4-layer release (iterator/emitter/post-failure/sweeper); `MAX_HOLD=2400s` |
+| **LiteLLM router_settings** | Declarative fallbacks | `fallbacks:` map per alias; `allowed_fails=2`/`cooldown_time=30s` replaces circuit breaker; `simple-shuffle` routing |
+| **nginx rate limit** | Per-key 30 r/m enforcement | `limit_req_zone $http_authorization zone=api_key_limit:10m rate=30r/m` + burst=10 nodelay |
+| **Scene YAMLs (6)** | Model inventory | 74 deployments / 6 aliases; `max_parallel_requests: 7` × 2 deployments/key = 14/key |
+| **systemd drop-in** | Guard caps + PYTHONPATH | `MYCLAUDE_MAX_INFLIGHT=14` `MYCLAUDE_ACQUIRE_TIMEOUT=120` `MYCLAUDE_MAX_HOLD=2400` `PYTHONPATH` |
 
 ### Data Flow
 
@@ -145,18 +144,15 @@ User Request
 ```
 
 ### Rate Limiting (NVIDIA Compliant)
-- **Global Limit**: 16 requests/second (protects overall system)
 - **Per-API-Key Limit**: 30 requests/minute (meets NVIDIA requirements)
-- **Implementation**: nginx limit_req zones with `$binary_remote_addr` (global) and `$http_authorization` (per-key)
+- **Implementation**: nginx `limit_req` zone `api_key_limit` on `$http_authorization` (per-key only; no global zone)
 
 ### Fallback Chain Architecture
-Each scene implements a **staggered 5-model alternating chain** for maximum quota utilization:
-- **Scene 1** (Default): Key1 → Key2 → Key3 → Key4 → Key1
-- **Scene 2** (Opus 1M): Key2 → Key3 → Key4 → Key1 → Key2  
-- **Scene 3** (Sonnet): Key3 → Key4 → Key1 → Key2 → Key3
-- **Scene 4** (Sonnet 1M): Key4 → Key1 → Key2 → Key3 → Key4
-- **Scene 5** (Vision): Key5 → Key1 → Key2 → Key3 → Key4 (plus vision models)
-- **Scene 6** (Orchestration): Router models + worker models for task-specific routing
+Each scene implements a **staggered 6-key chain** (Ultra → 3.5-Super → Ultra) across 6 NVIDIA_API_KEY_n:
+- **Scenes 1-4** (Opus/Opus-1M/Sonnet/Sonnet-1M): 12 entries each = 2 deployments/key × 6 keys (Ultra + 3.5-Super)
+- **Scene 5** (Vision): 12 entries = 2 deployments/key × 6 keys (nano-omni only, unified alias)
+- **Scene 6** (Orchestration): 2 routers + 10 workers across 6 keys (Ultra, 3.5-Super, nano-omni, lightning)
+- **Total**: 13 nano-omni + 27 ultra + 6 lightning + 28 supervl = **74 deployments**
 
 ---
 
@@ -164,13 +160,10 @@ Each scene implements a **staggered 5-model alternating chain** for maximum quot
 
 ### Basic Usage
 ```bash
-# Launch MyClaude proxy (starts services if needed, then runs Claude Code)
+# Launch MyClaude proxy (starts services if needed)
 myclaude
 
-# Launch with specific model
-myclaude --model claude-sonnet-5
-
-# Any Claude Code arguments are passed through
+# myclaude does NOT forward args to Claude Code; run `claude` separately
 myclaude --help
 myclaude --version
 ```
@@ -282,10 +275,6 @@ sudo ./install.sh --no-deps
 ```
 
 ### Performance Issues
-- Check RAM pressure: `./utils/status.sh` shows memory utilization
-- View compaction history: `./utils/status.sh` includes auto-compactor stats
-- Check circuit breaker status: `./utils/status.sh` shows fallback system health
-- Monitor fan-out execution: `./utils/status.sh` shows parallel executor metrics
 
 ---
 
@@ -303,24 +292,12 @@ myclaude/
 ├── utils/                # Backup & status utilities
 │   ├── backup.sh         # Configuration backup/restore
 │   └── status.sh         # Service status & health checks
-├── gateway/              # Core proxy functionality
-│   ├── __init__.py       # Gateway exports
-│   ├── alternative_models.py   # Placeholder for non-NVIDIA models
-│   ├── auto_compactor.py       # Scheduled resource cleanup (Task 4)
-│   ├── fallback_manager.py     # Basic fallback manager
-│   ├── gateway.py          # Main API gateway with all integrations
-│   ├── parallel_executor.py    # Autonomous fan-out execution (Task 6)
-│   ├── ram_monitor.py          # Real-time RAM monitoring (Task 2)
-│   ├── rate_limiter.py         # 30 RPM NVIDIA-compliant rate limiting (Task 3)
-│   ├── resilient_fallback.py   # Enterprise fallback system (Task 5)
-│   └── tests/                  # Unit tests
-├── models/               # Scene configuration files
 │   ├── scene_1_default.yaml    # Default scene (Ultra→Super→Ultra chain)
 │   ├── scene_2_opus_1m.yaml    # Opus 1M scene (staggered keys)
 │   ├── scene_3_sonnet.yaml     # Sonnet scene (staggered keys)
 │   ├── scene_4_sonnet_1m.yaml  # Sonnet 1M scene (staggered keys)
-│   ├── scene_5_vision.yaml     # Vision scene (scene_5) - OPTIONAL
-│   └── scene_6_orchestration.yaml # Backend orchestration scene (scene_6) - OPTIONAL
+│   ├── scene_5_vision.yaml     # Vision scene (scene_5)
+│   └── scene_6_orchestration.yaml # Backend orchestration scene (scene_6)
 ├── config_base.yaml      # Base LiteLLM configuration
 └── config.yaml           # Generated configuration (run build_config.sh)
 ```
@@ -331,8 +308,8 @@ myclaude/
 
 | Layer | Implementation |
 |-------|----------------|
-| **systemd** | `NoNewPrivileges=true`, `PrivateTmp=true`, `ProtectSystem=full`, `ProtectHome=read-only`, `ReadWritePaths=logs`, `ProtectKernelTunables=yes`, `ProtectKernelModules=yes` |
-| **nginx** | Security headers (X-Content-Type-Options, X-Frame-Options, Referrer-Policy), admin path blocking (`/admin/*`, `/config/*`, etc.), IP-restricted metrics (`/metrics`) |
+| **systemd** | `NoNewPrivileges=true`, `PrivateTmp=true`, `ProtectSystem=full`, `ProtectHome=read-only`, `ReadWritePaths=__REPO_DIR__` (this is WHY guard.log at repo root is writable), `ProtectKernelTunables=yes`, `ProtectKernelModules=yes` |
+| **nginx** | Security headers (X-Content-Type-Options, X-Frame-Options, Referrer-Policy), admin path blocking (`/admin/*`, `/config/*`, etc.),  |
 | **Rate Limiting** | Per-API-key 30r/m (NVIDIA NIM compliant) via an nginx `limit_req` zone on `$http_authorization` |
 | **File Permissions** | `.env` = 600, install directory = 750, owned by service user |
 | **TLS/SSL** | TLS 1.2/1.3 only, modern cipher suites, HSTS, OCSP stapling (when enabled via setup-tls.sh) |
@@ -346,31 +323,19 @@ myclaude/
 | Metric | Specification |
 |--------|---------------|
 | **Startup Time** | < 10 seconds (dependency installation excluded) |
-| **Request Latency** | < 50ms overhead (proxy + fallback logic) |
-| **Memory Footprint** | < 200MB RAM (varies with usage patterns) |
-| **Concurrent Requests** | Limited by system resources and NVIDIA quota |
-| **API Key Utilization** | > 95% quota utilization via staggered key rotation |
-| **Failover Time** | < 1 second (circuit breaker response) |
-| **Recovery Time** | < 30 seconds (health-based restoration) |
-
----
-
-## 📚 Documentation & Resources
-
-- **[Installation Guide](INSTALL.md)**: Detailed installation instructions
-- **[Configuration Guide](CONFIG.md)**: Advanced configuration options
-- **[API Reference](API.md)**: Programmatic interface documentation
-- **[Troubleshooting Guide](TROUBLESHOOTING.md)**: Common issues and solutions
-- **[Security Guide](SECURITY.md)**: Security best practices and hardening
-- **[Performance Tuning](PERFORMANCE.md)**: Optimization guidelines
-- **[Upgrade Guide](UPGRADE.md)**: Version upgrade procedures
-- **[API Key Management](API_KEYS.md)**: Guide to obtaining and managing NVIDIA API keys
+| **Guard Queue Cap** | 14 in-flight per alias (MAX_INFLIGHT) |
+| **Max Hold / Sweeper** | 2400s (sweeper force-releases; reclaim = leak evidence) |
+| **Per-Key Concurrency** | 14 in-flight (max_parallel_requests: 7 × 2 deployments/key) |
+| **Global Concurrency** | 84 in-flight (general_settings.global_max_parallel_requests) |
+| **NVIDIA Hard Wall** | 16 workers per key (ResourceExhausted if exceeded) |
+| **Health Endpoints** | nginx `/health` (200), LiteLLM `/health/liveliness` (200) |
+| **Telemetry** | disabled (`telemetry: false`) — no live metrics endpoint |
 
 ---
 
 ## 👥 Contributing
 
-We welcome contributions! Please see [CONTRIBUTING.md](CONTRIBUTING.md) for details on:
+We welcome contributions! Please open an issue or pull request for details on:
 - Reporting bugs
 - Suggesting features
 - Submitting pull requests
@@ -397,7 +362,7 @@ MyClaude is licensed under the [MIT License](LICENSE).
 ## 💬 Support
 
 If you encounter issues or have questions:
-1. Check the [Troubleshooting Guide](TROUBLESHOOTING.md)
+1. Check the 🔧 Troubleshooting section above
 2. Review existing [GitHub Issues](https://github.com/S-V-J/myclaude/issues)
 3. Submit a new issue with detailed reproduction steps
 4. For critical issues, contact maintainers directly
