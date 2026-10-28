@@ -103,7 +103,8 @@ create_backup() {
         [[ "$copied" -eq 0 ]] && log_warn "--include-logs: no guard.log found (nothing to copy)"
     fi
 
-    # Backup system configs (if running as root)
+    # Backup system configs (if running as root) — preserve subpaths so
+    # sibling basenames (4× myclaude) don't clobber each other.
     if [[ $EUID -eq 0 ]]; then
         local system_files=(
             "/etc/systemd/system/myclaude.service"
@@ -113,11 +114,13 @@ create_backup() {
             "/usr/local/bin/myclaude"
         )
 
-        mkdir -p "$backup_path/system"
         for file in "${system_files[@]}"; do
             if [[ -e "$file" ]]; then
-                cp "$file" "$backup_path/system/"
-                log_info "Backed up: $file"
+                local rel="${file#/}"
+                local dest="$backup_path/system/$rel"
+                mkdir -p "$(dirname "$dest")"
+                cp -p "$file" "$dest"
+                log_info "Backed up: system/$rel"
             fi
         done
     fi
@@ -166,8 +169,9 @@ restore_backup() {
         exit 1
     fi
 
-    # Restore config files
+    # Restore config files (skip system/ — handled separately below)
     for item in "$extracted_dir"/*; do
+        [[ "$(basename "$item")" == "system" ]] && continue
         local basename
         basename=$(basename "$item")
         if [[ -d "$item" ]]; then
@@ -178,29 +182,20 @@ restore_backup() {
         log_info "Restored: $basename"
     done
 
-    # Restore system files if running as root and they exist
+    # Restore system files if running as root — strip the system/ prefix to
+    # recover the original absolute path (system/etc/… → /etc/…).
     if [[ $EUID -eq 0 ]] && [[ -d "$extracted_dir/system" ]]; then
-        for file in "$extracted_dir/system"/*; do
-            local basename
-            basename=$(basename "$file")
-            case "$basename" in
-                myclaude.service)
-                    cp "$file" "/etc/systemd/system/"
-                    systemctl daemon-reload
-                    ;;
-                myclaude)
-                    cp "$file" "/usr/local/bin/"
-                    chmod +x "/usr/local/bin/myclaude"
-                    ;;
-                myclaude)
-                    cp "$file" "/etc/nginx/sites-available/myclaude"
-                    ;;
-                logrotate.d.myclaude)
-                    cp "$file" "/etc/logrotate.d/myclaude"
-                    ;;
-            esac
-            log_info "Restored system: $basename"
-        done
+        local restored_systemd=0
+        while IFS= read -r -d '' file; do
+            local rel="${file#$extracted_dir/system/}"
+            local dest="/$rel"
+            mkdir -p "$(dirname "$dest")"
+            cp -p "$file" "$dest"
+            [[ "$rel" == usr/local/bin/myclaude ]] && chmod +x "$dest"
+            [[ "$rel" == etc/systemd/system/myclaude.service ]] && restored_systemd=1
+            log_info "Restored system: $rel"
+        done < <(find "$extracted_dir/system" -type f -print0)
+        [[ "$restored_systemd" -eq 1 ]] && systemctl daemon-reload
     fi
 
     rm -rf "$temp_dir"
