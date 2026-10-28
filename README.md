@@ -6,13 +6,7 @@
 
 ## 🚀 Overview
 
-MyClaude is an enterprise-grade, production-ready proxy and orchestration system for Claude Code that provides **unmatched reliability, security, and performance** when accessing NVIDIA NIM models through LiteLLM. It features:
-
-- **Advanced Fallback System**: Declarative fallbacks via LiteLLM `router_settings.fallbacks` (no custom manager)
-- **Enterprise Security**: Rate limiting, API key rotation, and security-hardened services  
-- **Intelligent Routing**: LiteLLM `simple-shuffle` across 12 deployments/key; declarative fallbacks replace fan-out modules
-- **Self-Healing Infrastructure**: LiteLLM `allowed_fails`/`cooldown_time` + `concurrency_guard` sweeper; no auto-compactor module
-- **Multi-Platform Support**: Install on any major Linux distribution with one command
+MyClaude is a production-ready Claude Code → NVIDIA NIM proxy built on declarative LiteLLM behind nginx. Eight modules were deleted by moving their duties into declarative configuration: `router_settings.fallbacks` replaces the fallback manager and circuit breaker; `allowed_fails`/`cooldown_time` replaces health monitoring; per-deployment `max_parallel_requests: 7` × 2 deployments/key replaces the rate limiter; the `concurrency_guard` queue replaces RAM throttling and fan-out; `simple-shuffle` across 12 deployments/key replaces key rotation. Inventory reconciles exactly: 13 nano-omni + 27 ultra + 6 lightning + 28 supervl = **74** deployments across 6 scene YAMLs and 6 NVIDIA API keys (`NVIDIA_API_KEY_1`…`_6`).
 
 ## 🏆 Key Features & Improvements
 
@@ -118,24 +112,23 @@ sudo ./install.sh --dir /opt/myclaude --user myclaude --https --domain api.examp
 
 | Component | Purpose | Key Features |
 |-----------|---------|--------------|
-| **concurrency_guard** | Per-alias queueing semaphore | `MAX_INFLIGHT=14` queues at 14/bucket; 4-layer release (iterator/emitter/post-failure/sweeper); `MAX_HOLD=2400s` |
-| **LiteLLM router_settings** | Declarative fallbacks | `fallbacks:` map per alias; `allowed_fails=2`/`cooldown_time=30s` replaces circuit breaker; `simple-shuffle` routing |
+| **concurrency_guard** | Per-alias queueing semaphore | `MAX_INFLIGHT=14`; 4-layer release (iterator/emitter/post-failure/sweeper); `MAX_HOLD=2400s` |
+| **LiteLLM router_settings** | Declarative fallbacks | `fallbacks:` per alias; `allowed_fails=2`/`cooldown_time=30s` replaces circuit breaker; `simple-shuffle` routing |
 | **nginx rate limit** | Per-key 30 r/m enforcement | `limit_req_zone $http_authorization zone=api_key_limit:10m rate=30r/m` + burst=10 nodelay |
 | **Scene YAMLs (6)** | Model inventory | 74 deployments / 6 aliases; `max_parallel_requests: 7` × 2 deployments/key = 14/key |
-| **systemd drop-in** | Guard caps + PYTHONPATH | `MYCLAUDE_MAX_INFLIGHT=14` `MYCLAUDE_ACQUIRE_TIMEOUT=120` `MYCLAUDE_MAX_HOLD=2400` `PYTHONPATH` |
+| **systemd drop-in** | Guard caps + PYTHONPATH | `MYCLAUDE_MAX_INFLIGHT=14`, `MYCLAUDE_ACQUIRE_TIMEOUT=120`, `MYCLAUDE_MAX_HOLD=2400` |
 
 ### Data Flow
 
-```
-User Request
-    → myclaude.sh (dynamic port allocator, rebuilds config.yaml)
-    → nginx (reverse proxy, per-API-key rate limit: api_key_limit on $http_authorization)
-    → LiteLLM proxy (systemd, security-hardened, single worker, config.yaml with 74 deployments)
-    → concurrency_guard (queues at 14/alias, sweeper at 2400s)
-    → LiteLLM router (simple-shuffle across 12 deployments/key, fallbacks declarative)
-    → NVIDIA NIM (Nemotron-3 Ultra / 3.5-Super / nano-omni / lightning)
-    → Response via nginx → Claude Code
-```
+| Step | What happens |
+|------|--------------|
+| 1 | `myclaude.sh` allocates dynamic ports (`bind(("",0))`), rebuilds `config.yaml` from scene YAMLs |
+| 2 | nginx reverse proxy enforces per-key 30 r/m (`api_key_limit` on `$http_authorization`) |
+| 3 | LiteLLM proxy (systemd, security-hardened, single worker) serves `config.yaml` with 74 deployments |
+| 4 | `concurrency_guard` queues at 14/alias; sweeper force-releases at 2400s |
+| 5 | LiteLLM router `simple-shuffle`s across 12 deployments/key with declarative fallbacks |
+| 6 | NVIDIA NIM serves Nemotron-3 Ultra / 3.5-Super / nano-omni / lightning |
+| 7 | Response returns via nginx → Claude Code |
 
 ### Rate Limiting (NVIDIA Compliant)
 - **Per-API-Key Limit**: 30 requests/minute (meets NVIDIA requirements)
@@ -323,7 +316,7 @@ myclaude/
 | **Global Concurrency** | 84 in-flight (general_settings.global_max_parallel_requests) |
 | **NVIDIA Hard Wall** | 16 workers per key (ResourceExhausted if exceeded) |
 | **Health Endpoints** | nginx `/health` (200), LiteLLM `/health/liveliness` (200) |
-| **Telemetry** | disabled (`telemetry: false`) — no live metrics endpoint |
+| **Metrics** | `/metrics` returns 400 (`telemetry: false`) |
 
 ---
 
