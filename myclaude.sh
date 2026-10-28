@@ -230,7 +230,7 @@ NGINX_EOF
         # --- prove the guard module was actually IMPORTED by the proxy -------
         sleep 2
         if grep -q "guard: module loaded" guard.log 2>/dev/null; then
-            echo "✅ concurrency_guard WIRED (guard.log: $(grep -m1 'module loaded' guard.log))"
+            echo "✅ concurrency_guard WIRED (guard.log: $(grep 'module loaded' guard.log | tail -1))"
         else
             echo "⚠️  guard.log has no 'module loaded' — callbacks not firing?"
             echo "   Check: PYTHONPATH in /etc/systemd/system/myclaude.service.d/myclaude.conf"
