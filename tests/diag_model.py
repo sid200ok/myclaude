@@ -35,9 +35,38 @@ def load_env():
             os.environ.setdefault(k.strip(), v.strip().strip('"'))
 
 
+def _body_has_content(body):
+    """C16: a 200 with no delivered content is NOT an answer.  Mirrors the SSE
+    path's _sse_got_tokens for the non-stream shapes (minimal, think_ns), which
+    previously trusted 'HTTP 200' alone and so passed an empty-body 200 as OK --
+    the exact silent degradation the zero-tolerance gate (C13) exists to catch.
+    Accepts message OR delta (robust to either envelope), and usage with
+    completion_tokens>0 as a secondary proof, exactly as the SSE path does."""
+    if not body:
+        return False
+    try:
+        d = json.loads(body)
+    except Exception:
+        return False
+    if not isinstance(d, dict):
+        return False
+    for ch in d.get("choices") or []:
+        if not isinstance(ch, dict):
+            continue
+        msg = ch.get("message") or ch.get("delta") or {}
+        if isinstance(msg, dict) and (
+                msg.get("content") or msg.get("reasoning_content") or msg.get("tool_calls")):
+            return True
+    usage = d.get("usage") or {}
+    if isinstance(usage, dict) and (usage.get("completion_tokens") or 0) > 0:
+        return True
+    return False
+
+
 def classify(code, body):
     b = (body or "").lower()
-    if code == 200: return "OK"
+    if code == 200:
+        return "OK" if _body_has_content(body) else "EMPTY_200"
     if "missing request extension" in b: return "AXUM_500"
     if "resourceexhausted" in b or "worker local total" in b: return "CONC_503"
     if code == 404: return "RETIRED_404"

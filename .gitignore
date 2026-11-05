@@ -85,3 +85,29 @@ PRD.md
 
 # One-off patch scripts — not part of the runtime system
 L2_patch.py
+
+# >>> myclaude git-hygiene (managed block) >>>
+.env.local
+.env.*.local
+*.pem
+*.key
+*.crt
+.limits.env
+guard.log.[0-9]*
+*.log.[0-9]*
+*.log.[0-9]*.gz
+attic/**/__pycache__/
+*.bak.*
+*.orig
+*.rej
+report*.json
+/tmp/
+
+# Vendored third-party source (rea). The registration runs
+# 'npx -y rea-agents@<ver> mcp' from the npm cache, so this tree is
+# read-only reference: never committed, never scanned by git_hygiene,
+# and never on the proxy's import path (PYTHONPATH=<repo>).
+ext/
+ext/**
+# <<< myclaude git-hygiene <<<
+

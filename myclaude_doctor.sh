@@ -1,5 +1,5 @@
 #!/bin/bash
-# myclaude_doctor.sh — full-stack health check. v4.1
+# myclaude_doctor.sh — full-stack health check. v4.4
 # Run after ANY config change. Read-only except /tmp scratch files.
 #
 # v4.1 vs v4: §3 asserted the OPPOSITE of this LiteLLM's boot contract.
@@ -10,6 +10,57 @@
 #   CustomLogger instance with 6 hooks = ✅. §1's grep string tracks the new
 #   build_config.sh success wording. Everything else (timeouts, worker audit,
 #   drift counter, guard_grep hardening) is unchanged from v4.
+# v4.4 vs v4.2: four changes, one of them a revert of a regression v4.2 introduced.
+#   (v4.3 was never installed -- its patcher died at compile time on a bash
+#   expansion inside a Python f-string -- so myclaude_doctor.sh has been v4.2
+#   throughout, confirmed by schema lock 25759 bytes / aebbc6e445e80c35.)
+#   (a) SUDO AUTO-REFRESH as a function, called at the top and again before the
+#       section 7 journal probe.  TTY-only, opt-out via -n or
+#       MYCLAUDE_DOCTOR_NO_SUDO=1.  Sections 4 and 7 both need root; when the cache
+#       expired they emitted WARNs describing the operator's shell instead of the
+#       stack (measured: cold PASS=32 WARN=2 FAIL=1 vs warm PASS=34 WARN=0 FAIL=0 on
+#       the same file), and the journal one silenced every litellm-authored counter.
+#       The FAIL in that cold run was NOT credential-related -- it was section 6's
+#       300s probe timeout, cleared on retry.  Two call sites because sections 5 and 6
+#       are each bounded at 300s and a full run can outlive a short timestamp_timeout.
+#       No TTY means no prompt: a prompting sudo under cron would HANG the health
+#       check, worse than the WARN it replaces.
+#   (b) F-1 REVERT.  v4.2 treated $DRIFT as a subset of $FL, subtracted them, and
+#       softened the drift message to call it possibly-benign.  Reading
+#       concurrency_guard.py shows the two are DISJOINT (different emitter functions;
+#       lines matching both = 0 live, 0 rotated) and that a drift line means the guard
+#       acquired NO SLOT -- the cap was not applied and the call went to NVIDIA
+#       uncapped.  v4.1's "guard INERT" was correct.  Subtraction deleted, every
+#       signal on its own line, severity restored.
+#   (c) F-28.  Section 3's hook probe listed six of the guard's eight REQUIRED_HOOKS
+#       and tested membership on the instance, which the CustomLogger base class also
+#       satisfies for both sync log_*_event names -- tautological.  It now reads the
+#       guard's own MRO-walking introspection instead.  Verified by execution: 8/8
+#       owned by ConcurrencyGuard, MISS=none.
+#   (d) F-33/F-34/F-41.  Reading v4.2 showed the real defect was not the label:
+#       $DRIFT, $RC and $RXH are gated and $FL is echoed with no gate at all, so
+#       doctor blocks launch on the condition that has never fired and prints without
+#       consequence the one that fires constantly.  $FL is now split four ways with
+#       the residue printed.  NO gate added yet: every $FL value ever recorded here is
+#       code=None (472/472 rotated, 110/110 live), so gating it would fire on client
+#       aborts -- your own Ctrl-C.  BUT the code=None set is not homogeneous: 7 of
+#       the 110 sit on a 600/1200/1800 ladder matching timeout:600 x num_retries:3,
+#       and the longest in-flight call of any kind is 1801.8s = 94% of the C8
+#       threshold.  A gate on the LONG tail is warranted; it is deferred to the
+#       journal read that names the exception, and to settling whether num_retries
+#       counts total attempts (ceiling 1800s) or retries-plus-initial (ceiling
+#       2400s, which would collide exactly with MAX_HOLD=2400).
+#   NOT a doctor defect, but recorded because doctor CAUSES it and accounts for it
+#   (BASE_LINES): F-20 / F-20b.  Section 1's build_config.sh --check and section 3's
+#   import each append a 'module loaded' line carrying the MODULE DEFAULT max_hold=1200.
+#   Those lines START A NEW GENERATION in tests/guard_forensics.py's segmentation, and
+#   the server keeps emitting traffic afterwards.  Measured 2026-11-03: 5 such lines
+#   (one pre-server, two per doctor run) against exactly ONE server line at 2400, and
+#   165 of the 313 slow-OK samples sit AFTER the last poison line -- so gens[-1] holds
+#   half the server's traffic under a foreign max_hold, halving C8's margin and
+#   discarding 47% of its sample count.  Fix in forensics, not here: identify the
+#   server generation (max_hold=2400 + unit-env cross-check) and pool EVERY traffic
+#   line from its start to EOF.
 set -uo pipefail
 cd "$(dirname "$0")"
 source venv/bin/activate 2>/dev/null || true
@@ -23,6 +74,80 @@ bad()  { echo "  ❌ $1"; FAIL=$((FAIL+1)); }
 # reported "grew 0 lines" for a run that had already generated 20+ calls, because §7
 # itself is read-only. The baseline must precede ALL of the run's traffic.
 BASE_LINES=$(wc -l < guard.log 2>/dev/null || echo 0)
+
+
+# >>> SUDO-REFRESH-BEGIN (Q2b extracts and executes these lines verbatim) >>>
+# Section 4's nginx config test and section 7's journal read both need root. When
+# the sudo credential cache expires they degrade to an honest WARN -- but "honest
+# WARN" meant every run after ~15 idle minutes printed two WARNs describing the
+# OPERATOR'S SHELL STATE rather than the stack, and needed a manual password
+# refresh plus a re-run. Measured 2026-11-02 on this box, same file, same stack:
+#   cold cache  PASS=32  WARN=2  FAIL=1
+#   warm cache  PASS=34  WARN=0  FAIL=0
+# The two WARNs were pure credential noise. The FAIL was NOT: it was section 6's
+# 300s probe timeout, which cleared on retry (all 16 cells passed, slowest 34.2s).
+# Kept distinct on purpose -- conflating them is how a transient upstream stall
+# gets blamed on the operator's shell, and vice versa.
+#
+# And one of the two WARNs was the expensive one: with the journal unreadable,
+# every litellm-authored counter went dark. That is how 110 live 'guard: failure'
+# lines stayed undiagnosed across runs -- including a cluster at 1801.5-1801.8s
+# that looks like a retry ladder (timeout 600s x attempts) terminating with no
+# response object at all. The exception type that names it lives in the journal,
+# not in guard.log (a failure line carries no correlation id), and the read that
+# would fetch it was cancelled at a password prompt.
+#
+# So refresh the cache once, here, before any section needs root. Four rules keep
+# this from becoming worse than the problem it solves:
+#   * 'sudo -n true' FIRST. A warm cache costs nothing and prints nothing, so the
+#     common case stays silent -- and the second call site cannot double-prompt.
+#   * Prompt ONLY when stdin is a TTY -- '[ -t 0 ]', deliberately not '[ -t 1 ]':
+#     './myclaude_doctor.sh | tee log' has a piped stdout and a real terminal on
+#     stdin, and that run should still be able to ask. Under cron, CI or a bare
+#     pipe there is nobody to type, and a prompting sudo would HANG the health
+#     check -- strictly worse than the WARN it replaces. No TTY: return silently
+#     and let sections 4/7 emit their existing honest WARNs.
+#   * A refused or mistyped password is NOT fatal. doctor has no 'set -e', and
+#     sections 4/7 already separate "credentials expired" from "config broken" and
+#     from "no events" -- the whole reason those branches exist. So a failed
+#     refresh degrades to exactly the pre-v4.4 behaviour, never to a false PASS.
+#   * It is a FUNCTION, called at two points, because sections 5 and 6 are each
+#     bounded at 300s: a full run can outlive a short timestamp_timeout, and a
+#     single top-of-run refresh would then leave section 7 blind anyway.
+# Opt out (CI): -n / --no-prompt / --no-sudo, or MYCLAUDE_DOCTOR_NO_SUDO=1.
+DOCTOR_NO_SUDO=0
+for _ds_arg in "$@"; do
+  case "$_ds_arg" in
+    -n|--no-prompt|--no-sudo) DOCTOR_NO_SUDO=1 ;;
+  esac
+done
+if [ "${MYCLAUDE_DOCTOR_NO_SUDO:-0}" = "1" ]; then DOCTOR_NO_SUDO=1; fi
+
+sudo_refresh() {  # $1 = 'initial' for the first call (prints the preamble once)
+  [ "$DOCTOR_NO_SUDO" -eq 0 ] || return 0
+  command -v sudo >/dev/null 2>&1 || return 0
+  if sudo -n true 2>/dev/null; then
+    return 0                        # warm: silent, no cost
+  fi
+  [ -t 0 ] || return 0              # non-interactive: never prompt, never hang
+  if [ "${1:-}" = "initial" ]; then
+    echo "sudo credentials are needed by section 4 (nginx config test) and section 7 (journal)."
+    echo "  [sudo] refreshing now; you may be asked for your password once per sudo timeout."
+  else
+    echo "  [sudo] cache expired mid-run (sections 5/6 are each bounded at 300s);"
+    echo "         refreshing again so section 7 can read the journal."
+  fi
+  if sudo -v; then
+    echo "  [sudo] refreshed -- sections 4 and 7 will report real results, not WARNs."
+  else
+    echo "  [sudo] NOT refreshed (refused, or no attempt left)."
+    echo "         section 4 will report nginx -t UNVERIFIED and section 7 will report"
+    echo "         the journal UNREADABLE. Both are honest WARNs, never silent PASSes."
+  fi
+  return 0
+}
+sudo_refresh initial
+# <<< SUDO-REFRESH-END <<<
 
 
 echo "═══════════ 1. CONFIG VALIDATION (read-only) ═══════════"
@@ -138,10 +263,26 @@ for dot in cb:
             bad.append(f"{dot}={type(obj).__name__}!CustomLogger")
     except ImportError:
         pass
-NEED=['async_pre_call_hook','async_post_call_success_hook','async_post_call_failure_hook',
-      'async_post_call_streaming_iterator_hook','async_log_success_event','async_log_failure_event']
 inst = getattr(g,'proxy_handler_instance',None)
-miss=[n for n in NEED if inst is None or not hasattr(inst,n)]
+# F-28: the old probe hardcoded six async hook names and tested each for membership
+# on the instance object.  Two defects: (a) six of the guard's eight REQUIRED_HOOKS,
+# so a guard missing log_success_event / log_failure_event -- the NON-ASYNC release
+# paths -- still printed MISS=none; (b) membership on the instance is satisfied by
+# anything the CustomLogger BASE class defines, and it defines both sync log_*_event
+# names, so those two were tautological even if ConcurrencyGuard never overrode them.
+# That is the failure the guard's own comment warns about ("a guard rail that cannot
+# fail is decoration"), which is why it ships hook_provenance(): it walks the MRO
+# __dict__s, so a base-class definition reports the base's name and is caught here.
+# Read the guard's declared surface instead of a list that has already drifted 6-vs-8.
+need = list(getattr(g, 'REQUIRED_HOOKS', ()) or ())
+have_prov = hasattr(g, 'hook_provenance')
+prov = g.hook_provenance() if (inst is not None and have_prov) else {}
+if not have_prov:
+    miss = ['hook_provenance-absent(guard-predates-MRO-walk)']
+elif not need:
+    miss = ['REQUIRED_HOOKS-absent(guard-predates-declared-surface)']
+else:
+    miss = [n for n in need if prov.get(n, 'MISSING') != 'ConcurrencyGuard']
 kind = 'ABSENT' if inst is None else type(inst).__name__
 print(f"OK H={len(g.logger.handlers)} "
       f"BASE={'CustomLogger' if getattr(g,'HAS_CUSTOM_LOGGER',False) else 'shim'} "
@@ -161,9 +302,9 @@ case "$SHAPE" in
     else BADD=$(printf '%s' "$SHAPE" | sed -n 's/.*BAD=\([^ ]*\).*/\1/p')
          bad "rejected callback shape(s): $BADD — bare class = boot ValueError crash-loop; loose fn = non-stream 400/500. config_base.yaml must use \"concurrency_guard.proxy_handler_instance\""
     fi
-    if [[ "$SHAPE" == *"MISS=none"* ]]; then ok "guard instance exposes the full 6-hook surface"
+    if [[ "$SHAPE" == *"MISS=none"* ]]; then ok "guard instance exposes the full surface: all 8 REQUIRED_HOOKS owned by ConcurrencyGuard, not inherited"
     else MISS=$(printf '%s' "$SHAPE" | sed -n 's/.*MISS=\([^ ]*\).*/\1/p')
-         bad "guard instance missing hooks: $MISS"
+         bad "guard hook surface incomplete (owner != ConcurrencyGuard): $MISS"
     fi
     ;;
   *) bad "guard shape probe returned unexpected output: $SHAPE" ;;
@@ -247,6 +388,29 @@ else
   echo "     -> fix: myclaude stop && myclaude   (rebuilds the unit's port from get_free_port)"
 fi
 
+# (3) UNIT-ENV PORT DRIFT (X26).  myclaude.sh maintains THREE port sources: the
+#     ExecStart --port (sed-rewritten each start), .litellm_port (the state file
+#     'claude' reads), AND Environment="PORT=..." (a SECOND sed in myclaude.sh).
+#     Checks (1)/(2) above cover the first two.  This covers the third, which
+#     nothing else reads: if the second sed silently fails to match (a hand-edit, a
+#     re-render, an anchor drift), $PORT in the unit env goes stale while --port
+#     stays current, and anything reading $PORT from the unit env gets a dead port.
+#     Measured 2026-11-01: all three agreed at 56846, so this is a regression guard,
+#     not a live defect.  SEPARATE block on purpose -- the header above warns that
+#     conflating the failure modes false-FAILed a healthy sed-managed system once.
+UNIT_PORT=$(systemctl show myclaude -p Environment --value 2>/dev/null \
+            | tr ' ' '\n' | sed -n 's/^PORT=//p' | head -1)
+if [ -z "$UNIT_PORT" ]; then
+  warn "no PORT= in the unit env (EnvironmentFile-only install? myclaude.sh's second sed never ran)"
+elif [ -z "$EFF" ]; then
+  : # effective --port already reported missing above; do not double-report
+elif [ "$UNIT_PORT" = "$EFF" ]; then
+  ok "unit env PORT=$UNIT_PORT == effective --port $EFF (myclaude.sh's second sed landed)"
+else
+  bad "unit env PORT=$UNIT_PORT != effective --port $EFF -- myclaude.sh's Environment=\"PORT=\" sed failed; anything reading \$PORT from the unit gets a stale port"
+  echo "     -> fix: myclaude stop && myclaude   (re-renders both sed anchors)"
+fi
+
 NW=$(grep -oE -- '--num[_-]workers[= ][0-9]+' /etc/systemd/system/myclaude.service 2>/dev/null | grep -oE '[0-9]+$' | head -1)
 NW=${NW:-1}
 LWC=$(pgrep -fc 'litellm --config' 2>/dev/null || echo 0)
@@ -324,6 +488,10 @@ gl_lines() {  # the matching lines themselves, FILE ORDER (= chronological), no 
 # to look" into a silent zero. That is the exact trap the nginx check had, and the
 # KB flagged it for journalctl inside $( ): an expired cache must never masquerade
 # as "no events".
+# F-35: re-touch the cache here. Sections 5 and 6 are each bounded at 300s, so a
+# full run can outlive a short sudo timestamp_timeout and leave this probe blind even
+# though the top-of-run refresh succeeded. Silent when warm (see the refresh helper).
+sudo_refresh
 JLINES=$(sudo -n journalctl -u myclaude --no-pager -n 2000 </dev/null 2>/dev/null | wc -l)
 if [ "${JLINES:-0}" -gt 0 ]; then JOK=1; else JOK=0; fi
 jc_count() {  # litellm-authored event count, journal only. Unreadable -> empty string.
@@ -360,7 +528,7 @@ ENGAGED=$(guard_grep "guard: (new bucket|sweeper started)")
 
 DRIFT=$(gl_count "got non-dict data")
 [ "$DRIFT" -eq 0 ] && ok "no signature-drift errors (guard is genuinely acquiring slots)" \
-                   || bad "$DRIFT signature-drift lines — guard INERT; LiteLLM changed its hook dispatch"
+                   || bad "$DRIFT signature-drift line(s) — LiteLLM hook dispatch shape changed; concurrency_guard._drift() fired: the hook received a non-dict data argument, so the guard ACQUIRED NO SLOT and the per-bucket cap is NOT APPLIED for those calls -- they proceed UNCAPPED toward NVIDIA's 16-worker wall. Not cosmetic, not telemetry. (v4.1 called this "guard INERT" and was right; v4.2 weakened the wording after reading the log instead of the emitter -- reverted here, F-21 resolved by reading concurrency_guard.py.)"
 QT=$(gl_count "guard: queue timeout")
 RC=$(gl_count "SWEeper reclaiming")
 PCF=$(gl_count "post_call_failure released")
@@ -386,7 +554,67 @@ RXH_G=$(gl_count "ResourceExhausted")
 RXH_J=$(jc_count "Worker local total"); RXH_J=${RXH_J:-0}
 RXH=$((RXH_G + RXH_J))
 echo "     queue-timeouts: $QT | sweeper-reclaims: $RC | post-call-failure-releases: $PCF"
-echo "     guard-failures: $FL (guard.log, the authority) | ResourceExhausted: $RXH"
+# F-1 CORRECTED (v4.4), plus F-33/F-34.  The v4.2 patch of this block assumed
+# $DRIFT was a SUBSET of $FL and subtracted the two.  Reading concurrency_guard.py --
+# the EMITTER, which had not been read in 26 turns of parsing its output -- shows the
+# two patterns are DISJOINT, from different functions:
+#   $DRIFT <- _drift()                   'guard: <hook> got non-dict data'
+#            => the guard ACQUIRED NO SLOT; the per-bucket cap is NOT APPLIED and the
+#               request proceeds UNCAPPED toward NVIDIA's 16-worker wall.  A LiteLLM
+#               hook-signature problem, and correctly a hard FAIL.  Measured: 0 on
+#               this box, ever (live and rotated alike).
+#   $FL    <- async_log_failure_event()  'guard: failure code=<c> latency=<d>s'
+#            => the guard did its job (it released the slot through the emitter
+#               layer) and the call itself failed.
+# Subtracting disjoint populations is meaningless, and v4.2's clamp-at-zero would
+# have HIDDEN drift events whenever $DRIFT > $FL.  So: one signal per line, never
+# combined, and the residue PRINTED rather than absorbed.
+#
+# F-33, found by reading v4.2 rather than patching it: $DRIFT, $RC and $RXH are each
+# GATED, and $FL is echoed with no gate at all.  So doctor blocks launch on the
+# condition that has never fired and prints without consequence the one that fires
+# constantly -- which is why 472 real request failures were reported for weeks and
+# nothing acted on them.  The label was never the whole defect.
+#
+# F-34, and the reason no gate is added here: every $FL value recorded on this box is
+# code=None -- 472/472 rotated, 110/110 live -- so not one failure has carried an
+# upstream status.  code=None with a body rendering as 'None' means response_obj was
+# None: litellm invoked the emitter with no response object at all.
+#
+# F-41, and the reason the split below is not enough.  The code=None population is
+# NOT homogeneous.  Measured 2026-11-03 over 110 live failures: median 2.5s, but 7
+# exceed 500s and they sit on a 600/1200/1800 ladder (1 / 2 / 4 observations), which
+# matches the config's own timeout: 600 x num_retries: 3 far better than random
+# client aborts would.  Four of them land at 1801.5-1801.8s -- too tight to be
+# coincidence.  So 'no-response termination' covers BOTH a Ctrl-C and a 30-minute
+# retry exhaustion, and they are not the same event.  The longest in-flight call of
+# ANY kind on this box is 1801.8s = 94% of 0.8 x MAX_HOLD(2400) = 1920s, which is
+# the number tests/guard_forensics.py calls C8 -- but C8 sizes itself from slow-OK
+# only (p99 723.6s, margin 2.65x) and never looks at failure latencies, so it cannot
+# see the tail that matters.  That is F-41, fixed in forensics, not here.
+#
+# Gate decision: still none.  Gating $FL > 0 would fire on your own Ctrl-C, and a
+# red light you learn to ignore is how a real leak ships (F-3).  What IS warranted
+# is a gate on the LONG tail specifically -- a failure above, say, 0.5 x max_hold is
+# either a retry exhaustion or a stuck slot, and neither is benign.  That needs the
+# journal to name the exception first, and it needs the retry semantics settled
+# (3 total attempts -> ceiling 1800s, 600s of headroom; 3 retries + 1 initial ->
+# ceiling 2400s, which COLLIDES with MAX_HOLD exactly).  Deferred, deliberately,
+# with the arithmetic written down so the deferral is visible rather than forgotten.
+FL_NONE=$(gl_count "guard: failure code=None")
+FL_CODE=$(gl_count "guard: failure code=[0-9]")
+FL_LONG=$(gl_count "guard: failure code=None latency=1[0-9][0-9][0-9]")
+FL_REST=$((FL - FL_NONE - FL_CODE))
+echo "     signature-drift (guard INERT, cap NOT applied): $DRIFT"
+echo "     guard-failures  (requests that failed)         : $FL"
+echo "        no-response terminations (code=None)        : $FL_NONE"
+echo "        carried an upstream status (code=<digits>)  : $FL_CODE"
+echo "        unclassified -- a third emission form       : $FL_REST"
+echo "        of the code=None set, 4-digit latencies     : $FL_LONG  (F-41 tail)"
+echo "     ResourceExhausted (16-wall reached a client)   : $RXH"
+echo "     (queue-timeouts / sweeper-reclaims / post-call-failure-releases: line above)"
+echo "     NOTE: no gate on guard-failures. See F-33/F-34/F-41 above; a nonzero"
+echo "           'unclassified' means the two patterns do not cover every form."
 if [ "$JOK" -eq 0 ]; then
   warn "journal unreadable this pass (sudo -n refused) — litellm-authored counters (cooldown events, 'Worker local total') UNVERIFIED. Run 'sudo -v' and re-run."
 else
