@@ -1,0 +1,15 @@
+# requirements-dev.txt -- developer / CI extras for MyClaude.
+# Generated 2026-10-31T23:53:48Z alongside requirements.txt; same provenance rules.
+#
+# pytest is listed here AND in requirements.txt on purpose.  Nothing in the
+# runtime provably imports it, but myclaude_doctor.sh has not been read this
+# engagement and it may invoke tests; removing it from the runtime file would
+# be a behaviour change dressed as hygiene.  Duplication is idempotent and
+# free; a broken doctor section is neither.  Move it out only after reading
+# doctor and confirming no runtime caller.
+#
+# Install:  ./venv/bin/pip install -r requirements-dev.txt
+-r requirements.txt
+
+# repeated verbatim from requirements.txt -- see note above
+pytest==9.1.1

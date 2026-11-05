@@ -1,6 +1,15 @@
-litellm[proxy]>=1.96.0
-python-dotenv>=1.0.0
-psutil>=5.9.0
-Pillow>=10.0.0
-PyYAML>=6.0
-pytest>=7.4.0
+# requirements.txt -- MyClaude proxy runtime dependencies, PINNED.
+# Pinned 2026-10-31T23:53:48Z on LAPTOP-B4UTDP8Q under Python 3.14.4, from importlib.metadata of
+# ./venv (the deployment IS the venv, so a floating range only guarantees
+# that a future rebuild produces a different proxy).  Floors preserved as
+# comments so the original intent survives the pin.
+# Regenerate: see requirements-dev.txt / requirements.lock.txt notes.
+# DO NOT re-expand to '>=' without reading models/gen_scenes.py: litellm's
+# callback surface is what concurrency_guard.py subclasses, and a minor bump
+# there is the C1 boot-ValueError loop myclaude.sh v6 exists to survive.
+litellm[proxy]==1.100.0   # was >=1.96.0
+python-dotenv==1.2.3   # was >=1.0.0
+psutil==7.2.2   # was >=5.9.0
+Pillow==13.0.0   # was >=10.0.0
+PyYAML==6.0.3   # was >=6.0
+pytest==9.1.1   # was >=7.4.0

@@ -48,10 +48,16 @@ If you find this project useful, please consider sponsoring its development:
 ### 🚀 One-Command Installation (Recommended)
 
 ```bash
-# Clone and install with automatic dependency detection
+# Clone (HTTPS) and install with automatic dependency detection
 git clone https://github.com/S-V-J/myclaude.git ~/myclaude
 cd ~/myclaude
 sudo ./install.sh
+
+# Or over SSH:
+# git clone git@github.com:S-V-J/myclaude.git ~/myclaude
+
+# Or with the GitHub CLI:
+# gh repo clone S-V-J/myclaude ~/myclaude
 ```
 
 That's it! The installation script **automatically**:
