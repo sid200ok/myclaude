@@ -10,7 +10,7 @@
 #   source tests/env.sh
 _MCDIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DOTENV="$_MCDIR/.env"
-[ -f "$DOTENV" ] || { echo "❌ $DOTENV missing"; return 1 2>/dev/null || exit 1; }
+[ -f "$DOTENV" ] || { echo "❌ $DOTENV missing"; return 1; }
 
 _eval=$(python3 - "$DOTENV" <<'PY'
 import re, shlex, sys
@@ -28,7 +28,7 @@ for line in raw.splitlines():
         print(f"export {k}={shlex.quote(v)}")
 PY
 )
-[ -n "$_eval" ] || { echo "❌ .env parser emitted 0 exports"; return 1 2>/dev/null || exit 1; }
+[ -n "$_eval" ] || { echo "❌ .env parser emitted 0 exports"; return 1; }
 eval "$_eval"
 unset _eval
 
@@ -38,6 +38,6 @@ LP=$(cat "$_MCDIR/.litellm_port" 2>/dev/null || echo "?")
 echo "✅ env loaded: $_n/6 NVIDIA keys | master ${#LITELLM_MASTER_KEY} chars | litellm=$LP nginx=$NP"
 if [ "$_n" -ne 6 ] || [ -z "${LITELLM_MASTER_KEY:-}" ]; then
   echo "⚠️  INCOMPLETE ENV — do not run probes until fixed"
-  return 1 2>/dev/null || exit 1
+  return 1
 fi
-return 0 2>/dev/null || exit 0
+return 0

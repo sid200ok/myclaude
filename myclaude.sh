@@ -61,8 +61,10 @@ get_free_port() {
     python3 -c 'import socket; s=socket.socket(); s.bind(("",0)); print(s.getsockname()[1]); s.close()'
 }
 
-LITELLM_PORT="${MYCLAUDE_LITELLM_PORT:-$(get_free_port)}"
-NGINX_PORT="${MYCLAUDE_NGINX_PORT:-$(get_free_port)}"
+# POLICY (owner directive): DYNAMIC ALLOCATION ONLY. The MYCLAUDE_LITELLM_PORT
+# fallback that lived here is removed so a stray env var can never re-pin a port.
+LITELLM_PORT="$(get_free_port)"
+NGINX_PORT="$(get_free_port)"
 
 wait_for() {   # wait_for <url> <tries> <label>
     local url="$1" tries="$2" label="$3" i
@@ -97,22 +99,7 @@ case "$1" in
 
         echo "⚙️ Ensuring systemd drop-in (WorkingDirectory/PYTHONPATH/guard caps)..."
         sudo mkdir -p /etc/systemd/system/myclaude.service.d
-        sudo tee /etc/systemd/system/myclaude.service.d/myclaude.conf >/dev/null <<EOF
-[Service]
-WorkingDirectory=$MYCLAUDE_DIR
-Environment="PYTHONPATH=$MYCLAUDE_DIR"
-Environment="MYCLAUDE_MAX_INFLIGHT=14"
-Environment="MYCLAUDE_ACQUIRE_TIMEOUT=120"
-# max_hold MUST exceed the longest LEGITIMATE hold. num_retries(3) x timeout(600)
-# = 1800s worst case, and a 1222s hold was measured on 2026-10-26 against the
-# guard default of 1200s. The sweeper has no liveness check (it compares only
-# now-ts > max_hold), so a false reclaim frees the slot WHILE ITS CALL STILL
-# RUNS: in-flight is under-counted and the guard OVER-ADMITS toward NVIDIA's
-# 16-worker wall -- the exact ResourceExhausted 503 this guard exists to
-# prevent. 2400 > 1800 with margin. Consequence: a reclaim at ~2400s is now
-# strong evidence of a GENUINE leak (see doctor s7 warn + tests/probe_cancel.py).
-Environment="MYCLAUDE_MAX_HOLD=2400"
-EOF
+        "${MYCLAUDE_DIR}/utils/dropin_apply.sh" --repo "$MYCLAUDE_DIR" --apply || exit 1
 
         echo "⚙️ Updating myclaude.service with port $LITELLM_PORT..."
         sudo sed -i "s/--port [0-9]\+/--port $LITELLM_PORT/g" /etc/systemd/system/myclaude.service

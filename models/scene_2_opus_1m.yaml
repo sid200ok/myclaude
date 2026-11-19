@@ -1,40 +1,42 @@
 # Scene 2: Opus 1M
 # Alias: claude-opus-5-1m | 12 entries | 6 keys | Ultra -> 3.5-Super -> Ultra
 # super variant: nvidia_nim/nvidia/nemotron-3.5-super-vl-120b-a12b
+# super vision-capable: True
 # 7 max_parallel_requests/deployment => 14/key
+# worst hold: 3 retries x 600s = 1800s (MAX_HOLD 2400s covers it)
 - model_name: claude-opus-5-1m
   litellm_params: {model: nvidia_nim/nvidia/nemotron-3-ultra-550b-a55b, api_key: os.environ/NVIDIA_API_KEY_3, temperature: 1.0, top_p: 0.95, max_tokens: 16384, drop_params: true, num_retries: 3, timeout: 600, max_parallel_requests: 7, chat_template_kwargs: {enable_thinking: true}}
   model_info: {mode: chat}
 - model_name: claude-opus-5-1m
-  litellm_params: {model: nvidia_nim/nvidia/nemotron-3.5-super-vl-120b-a12b, api_key: os.environ/NVIDIA_API_KEY_3, temperature: 1.0, top_p: 0.95, max_tokens: 16384, drop_params: true, num_retries: 3, timeout: 600, max_parallel_requests: 7, chat_template_kwargs: {enable_thinking: true}}
-  model_info: {mode: chat}
+  litellm_params: {model: nvidia_nim/nvidia/nemotron-3.5-super-vl-120b-a12b, api_key: os.environ/NVIDIA_API_KEY_3, temperature: 1.0, top_p: 0.95, max_tokens: 16384, drop_params: true, num_retries: 3, timeout: 600, max_parallel_requests: 7, reasoning_budget: 8192, chat_template_kwargs: {enable_thinking: true}}
+  model_info: {mode: chat, supports_vision: true}
 - model_name: claude-opus-5-1m
   litellm_params: {model: nvidia_nim/nvidia/nemotron-3-ultra-550b-a55b, api_key: os.environ/NVIDIA_API_KEY_4, temperature: 1.0, top_p: 0.95, max_tokens: 16384, drop_params: true, num_retries: 3, timeout: 600, max_parallel_requests: 7, chat_template_kwargs: {enable_thinking: true}}
   model_info: {mode: chat}
 - model_name: claude-opus-5-1m
-  litellm_params: {model: nvidia_nim/nvidia/nemotron-3.5-super-vl-120b-a12b, api_key: os.environ/NVIDIA_API_KEY_4, temperature: 1.0, top_p: 0.95, max_tokens: 16384, drop_params: true, num_retries: 3, timeout: 600, max_parallel_requests: 7, chat_template_kwargs: {enable_thinking: true}}
-  model_info: {mode: chat}
+  litellm_params: {model: nvidia_nim/nvidia/nemotron-3.5-super-vl-120b-a12b, api_key: os.environ/NVIDIA_API_KEY_4, temperature: 1.0, top_p: 0.95, max_tokens: 16384, drop_params: true, num_retries: 3, timeout: 600, max_parallel_requests: 7, reasoning_budget: 8192, chat_template_kwargs: {enable_thinking: true}}
+  model_info: {mode: chat, supports_vision: true}
 - model_name: claude-opus-5-1m
   litellm_params: {model: nvidia_nim/nvidia/nemotron-3-ultra-550b-a55b, api_key: os.environ/NVIDIA_API_KEY_5, temperature: 1.0, top_p: 0.95, max_tokens: 16384, drop_params: true, num_retries: 3, timeout: 600, max_parallel_requests: 7, chat_template_kwargs: {enable_thinking: true}}
   model_info: {mode: chat}
 - model_name: claude-opus-5-1m
-  litellm_params: {model: nvidia_nim/nvidia/nemotron-3.5-super-vl-120b-a12b, api_key: os.environ/NVIDIA_API_KEY_5, temperature: 1.0, top_p: 0.95, max_tokens: 16384, drop_params: true, num_retries: 3, timeout: 600, max_parallel_requests: 7, chat_template_kwargs: {enable_thinking: true}}
-  model_info: {mode: chat}
+  litellm_params: {model: nvidia_nim/nvidia/nemotron-3.5-super-vl-120b-a12b, api_key: os.environ/NVIDIA_API_KEY_5, temperature: 1.0, top_p: 0.95, max_tokens: 16384, drop_params: true, num_retries: 3, timeout: 600, max_parallel_requests: 7, reasoning_budget: 8192, chat_template_kwargs: {enable_thinking: true}}
+  model_info: {mode: chat, supports_vision: true}
 - model_name: claude-opus-5-1m
   litellm_params: {model: nvidia_nim/nvidia/nemotron-3-ultra-550b-a55b, api_key: os.environ/NVIDIA_API_KEY_6, temperature: 1.0, top_p: 0.95, max_tokens: 16384, drop_params: true, num_retries: 3, timeout: 600, max_parallel_requests: 7, chat_template_kwargs: {enable_thinking: true}}
   model_info: {mode: chat}
 - model_name: claude-opus-5-1m
-  litellm_params: {model: nvidia_nim/nvidia/nemotron-3.5-super-vl-120b-a12b, api_key: os.environ/NVIDIA_API_KEY_6, temperature: 1.0, top_p: 0.95, max_tokens: 16384, drop_params: true, num_retries: 3, timeout: 600, max_parallel_requests: 7, chat_template_kwargs: {enable_thinking: true}}
-  model_info: {mode: chat}
+  litellm_params: {model: nvidia_nim/nvidia/nemotron-3.5-super-vl-120b-a12b, api_key: os.environ/NVIDIA_API_KEY_6, temperature: 1.0, top_p: 0.95, max_tokens: 16384, drop_params: true, num_retries: 3, timeout: 600, max_parallel_requests: 7, reasoning_budget: 8192, chat_template_kwargs: {enable_thinking: true}}
+  model_info: {mode: chat, supports_vision: true}
 - model_name: claude-opus-5-1m
   litellm_params: {model: nvidia_nim/nvidia/nemotron-3-ultra-550b-a55b, api_key: os.environ/NVIDIA_API_KEY_1, temperature: 1.0, top_p: 0.95, max_tokens: 16384, drop_params: true, num_retries: 3, timeout: 600, max_parallel_requests: 7, chat_template_kwargs: {enable_thinking: true}}
   model_info: {mode: chat}
 - model_name: claude-opus-5-1m
-  litellm_params: {model: nvidia_nim/nvidia/nemotron-3.5-super-vl-120b-a12b, api_key: os.environ/NVIDIA_API_KEY_1, temperature: 1.0, top_p: 0.95, max_tokens: 16384, drop_params: true, num_retries: 3, timeout: 600, max_parallel_requests: 7, chat_template_kwargs: {enable_thinking: true}}
-  model_info: {mode: chat}
+  litellm_params: {model: nvidia_nim/nvidia/nemotron-3.5-super-vl-120b-a12b, api_key: os.environ/NVIDIA_API_KEY_1, temperature: 1.0, top_p: 0.95, max_tokens: 16384, drop_params: true, num_retries: 3, timeout: 600, max_parallel_requests: 7, reasoning_budget: 8192, chat_template_kwargs: {enable_thinking: true}}
+  model_info: {mode: chat, supports_vision: true}
 - model_name: claude-opus-5-1m
   litellm_params: {model: nvidia_nim/nvidia/nemotron-3-ultra-550b-a55b, api_key: os.environ/NVIDIA_API_KEY_2, temperature: 1.0, top_p: 0.95, max_tokens: 16384, drop_params: true, num_retries: 3, timeout: 600, max_parallel_requests: 7, chat_template_kwargs: {enable_thinking: true}}
   model_info: {mode: chat}
 - model_name: claude-opus-5-1m
-  litellm_params: {model: nvidia_nim/nvidia/nemotron-3.5-super-vl-120b-a12b, api_key: os.environ/NVIDIA_API_KEY_2, temperature: 1.0, top_p: 0.95, max_tokens: 16384, drop_params: true, num_retries: 3, timeout: 600, max_parallel_requests: 7, chat_template_kwargs: {enable_thinking: true}}
-  model_info: {mode: chat}
+  litellm_params: {model: nvidia_nim/nvidia/nemotron-3.5-super-vl-120b-a12b, api_key: os.environ/NVIDIA_API_KEY_2, temperature: 1.0, top_p: 0.95, max_tokens: 16384, drop_params: true, num_retries: 3, timeout: 600, max_parallel_requests: 7, reasoning_budget: 8192, chat_template_kwargs: {enable_thinking: true}}
+  model_info: {mode: chat, supports_vision: true}

@@ -110,7 +110,7 @@ create_backup() {
             "/etc/systemd/system/myclaude.service"
             "/etc/nginx/sites-available/myclaude"
             "/etc/nginx/sites-enabled/myclaude"
-            "/etc/logrotate.d/myclaude"
+            "/etc/logrotate.d/myclaude-guard"
             "/usr/local/bin/myclaude"
         )
 

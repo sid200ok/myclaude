@@ -99,8 +99,8 @@ create_backup() {
     fi
 
     # Backup logrotate config
-    if [[ -f "/etc/logrotate.d/myclaude" ]]; then
-        cp "/etc/logrotate.d/myclaude" "$backup_dir/"
+    if [[ -f "/etc/logrotate.d/myclaude-guard" ]]; then
+        cp "/etc/logrotate.d/myclaude-guard" "$backup_dir/"
     fi
 
     # Backup launcher
@@ -152,7 +152,7 @@ remove_nginx_config() {
 
 remove_logrotate() {
     log_info "Removing logrotate configuration..."
-    rm -f "/etc/logrotate.d/myclaude"
+    rm -f "/etc/logrotate.d/myclaude-guard"
     log_success "Logrotate configuration removed"
 }
 

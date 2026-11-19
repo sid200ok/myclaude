@@ -83,6 +83,9 @@ REQUIRED_PATTERNS=(
   "*.swp"
   "report*.json"
   "/tmp/"
+  "# --- vendored third-party (hallmark design skill) ---"
+  "hallmark/"
+
 )
 
 say()  { printf '%s\n' "$*"; }
@@ -92,11 +95,19 @@ warn() { printf '%s\n' "$*" >&2; }
 # H-1: the classifier. One definition, used by every scan, so tracked-tree,
 # on-disk and history verdicts can never disagree with each other.
 # --------------------------------------------------------------------------- #
-REAL_RX='nvapi-[A-Za-z0-9_-]{24,}|sk-local-[0-9a-f]{16,}|sk-[A-Za-z0-9_-]{24,}'
+REAL_RX='nvapi-[A-Za-z0-9_-]{24,}|sk-local-[0-9a-f]{16,}|sk-[A-Za-z0-9_-]{24,}|gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{60,}'
 # Placeholder stems this project has actually used, plus the obvious generic set.
-PLACEHOLDER_RX='nvapi-(your|place|pla ce|sam|exam|dummy|test|chang|replac|fill|insert|xxx|aaa|todo|fixme|redacted|masked|hidden|none|null|<|\*)'
+PLACEHOLDER_RX='(nvapi|sk-local|sk)-(your|place|sam|exam|dummy|test|chang|replac|fill|insert|xxxxxx|aaaaaa|todo|fixme|redacted|masked|hidden|none|null|<|\*)|(gh[pousr]_|github_pat_)(your|place|sam|exam|dummy|test|chang|replac|fill|insert|xxxxxx|aaaaaa|todo|fixme|redacted|masked|hidden|none|null|000000|123456|abcdef|<|\*)'
 
 classify_hit() {
+  # v2.1: literals this repo SHIPS as examples. Without these, install.sh's
+  # nvapi-placeholder-replace-with-your-key-N and .env.example's
+  # sk-local-your-master-key-here match nvapi-/sk-local-[A-Za-z0-9_-]{8,} and the
+  # gate prints "REAL SECRET(S) PRESENT -- do not push" on a clean repo.
+  case "$1" in
+    *placeholder*|*replace-with*|*your-master-key*|*your-nvidia*|*changeme*|*example*|*xxxx*|*YOUR*|*XXX*)
+      printf 'PLACEHOLDER\n'; return 0 ;;
+  esac
   # $1 = the matched token. Prints REAL | PLACEHOLDER.
   case "$1" in
     *"$MARK_BEGIN"*) printf 'PLACEHOLDER' ;;
@@ -109,7 +120,7 @@ classify_hit() {
   fi
 }
 
-mask_token() { printf '%s' "$1" | sed -E 's/(nvapi-[A-Za-z0-9_-]{4})[A-Za-z0-9_-]+/\1…/; s/(sk-(local-)?[0-9a-f]{4})[0-9a-f]+/\1…/'; }
+mask_token() { printf '%s' "$1" | sed -E 's/(nvapi-[A-Za-z0-9_-]{4})[A-Za-z0-9_-]+/\1…/; s/(sk-(local-)?[0-9a-f]{4})[0-9a-f]+/\1…/; s/(gh[pousr]_[A-Za-z0-9]{4})[A-Za-z0-9]+/\1…/; s/(github_pat_[A-Za-z0-9_]{4})[A-Za-z0-9_]+/\1…/'; }
 
 # Scan a body of "path:linename:content" triples and bucket the hits.
 # Writes counts to globals; never prints a full token.
@@ -249,7 +260,7 @@ scan_worktree() {
   say "── 2/3 secret scan: ON-DISK (excluding .git, venv, .env) ──"
   HYGIENE_REAL=0 HYGIENE_PH=0
   triage_hits "worktree" \
-    "grep -rnIE --exclude-dir=.git --exclude-dir=venv --exclude=./.env '$REAL_RX' ."
+    "grep -rnIE --exclude-dir=.git --exclude-dir=venv --exclude-dir=hallmark --exclude-dir=ext --exclude-dir=.git-upstream --exclude-dir=bin --exclude-dir=node_modules --exclude-dir=__pycache__ --exclude-dir=attic --exclude=.env '$REAL_RX' ."
   if [ "${HYGIENE_REAL:-0}" -gt 0 ]; then
     warn "   H-2 remediation, by file class:"
     warn "     • log / evidence file  -> truncate -s 0 <f>  (keeps the inode for copytruncate)"
@@ -318,7 +329,7 @@ audit_modes() {
   say "── mode + line-ending audit ──"
   local bad
   bad="$(grep -rlU $'\r' --include='*.sh' --include='*.py' --include='*.yaml' \
-            --exclude-dir=venv --exclude-dir=.git . 2>/dev/null || true)"
+            --exclude-dir=venv --exclude-dir=.git --exclude-dir=hallmark --exclude-dir=ext --exclude-dir=.git-upstream --exclude-dir=bin --exclude-dir=node_modules --exclude-dir=__pycache__ --exclude-dir=attic . 2>/dev/null || true)"
   if [ -n "$bad" ]; then
     printf '%s\n' "$bad" | sed 's/^/   🔴 CRLF /'
     say "   ↳ a CRLF shebang makes the kernel reject the interpreter; a CRLF inside"

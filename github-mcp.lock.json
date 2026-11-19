@@ -1,0 +1,10 @@
+{
+  "binary": "bin/github-mcp-server",
+  "binary_policy": "NOT COMMITTED -- materialised from the pinned release on install",
+  "binary_sha256": "4a4eb247b39c0603cc76002b4001764c33d131c73c2b6ee337775f001d454069",
+  "commit": "df32d7ec5786e0e71932767fce9982409cbaec40",
+  "path": "github-mcp-server",
+  "release_tag": "v2.2.0",
+  "url": "https://github.com/github/github-mcp-server.git",
+  "vendor_policy": "source committed; upstream history kept as .git-upstream (ignored)"
+}
