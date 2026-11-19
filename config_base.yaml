@@ -11,12 +11,23 @@ litellm_settings:
   num_retries: 3
   request_timeout: 600          # SECONDS; per-deployment timeout overrides this
   master_key: os.environ/LITELLM_MASTER_KEY
+  # MEASURED (R4, unguessable 6-digit numbers rendered as PNG): images DO reach
+  # the model through this setting -- supervl 1/1, nano-omni 1/1, vision alias
+  # 1/1, claude-sonnet-5 6/6. drop_params discards unknown PARAMS, not image
+  # content blocks. Do not flip this to false chasing a vision bug; it is not
+  # the cause. (Closes the long-running "silent 200 / dropped image" question.)
   drop_params: true             # silently discard fields NIM does not know
   cache: false                  # no redis on this box; true here = boot loop
   log_level: "INFO"
   routing_strategy: "simple-shuffle"
   # true caused 400s on nvidia_nim custom deployments (validates against
   # LiteLLM's internal param/cost table, which does not know these ids).
+  # MEASURED (R3, pinned litellm source): this is a ROUTER kwarg (router.py:606)
+  # and _pre_call_checks (:11343) filters by CONTEXT WINDOW via input_token_count.
+  # supports_vision appears only at :10003/:10042 building model_group_info --
+  # it is NOT a deployment filter. Enabling this would activate the cost-table
+  # 400s above and would NOT fix vision routing. Vision routing is solved
+  # deterministically by the vision-only fallback destination below.
   enable_pre_call_checks: false
   telemetry: false
 
@@ -56,12 +67,27 @@ router_settings:
   # unknown key is silently ignored (or fatal on strict versions).
   #
   # Every target must exist in some scene or assertion 7 fails the build.
+  #
+  # VISION ROUTING (R4-measured, this is the fix):
+  #   claude-sonnet-5 / -1m / opus-5 / -1m each span 12 deployments = 6 ultra
+  #   (text-only, supports_vision ABSENT) + 6 super-vl (supports_vision true).
+  #   claude-haiku-5 spans 2 lightning deployments whose NVIDIA endpoints are
+  #   heterogeneous: one returned HTTP 400 "multimodal processing is not
+  #   enabled", the other read the number correctly (1/2).
+  #   An image landing on a text-only deployment gets a NON-RETRYABLE 400.
+  #   claude-3-5-sonnet-20241022-vision is 12/12 nano-omni, ALL vision-flagged,
+  #   and read every number correctly. Putting it FIRST makes the rescue
+  #   deterministic on the first hop instead of a coin flip across mixed pools.
+  #   Trade-off (accepted): a TEXT request that fails for other reasons now
+  #   reaches a 30B vision model before the larger text models. Correct answers
+  #   beat a 400; text failures are rare because the guard queues rather than
+  #   rejects. The vision alias's own chain stays vision-only, so no loop.
   fallbacks:
-    - claude-opus-5: ["claude-opus-5-1m", "claude-sonnet-5", "claude-sonnet-5-1m", "claude-haiku-5"]
-    - claude-opus-5-1m: ["claude-opus-5", "claude-sonnet-5-1m", "claude-sonnet-5", "claude-haiku-5"]
-    - claude-sonnet-5: ["claude-sonnet-5-1m", "claude-opus-5", "claude-opus-5-1m", "claude-haiku-5"]
-    - claude-sonnet-5-1m: ["claude-sonnet-5", "claude-opus-5-1m", "claude-opus-5", "claude-haiku-5"]
-    - claude-haiku-5: ["claude-sonnet-5", "claude-opus-5"]
+    - claude-opus-5: ["claude-3-5-sonnet-20241022-vision", "claude-opus-5-1m", "claude-sonnet-5", "claude-sonnet-5-1m", "claude-haiku-5"]
+    - claude-opus-5-1m: ["claude-3-5-sonnet-20241022-vision", "claude-opus-5", "claude-sonnet-5-1m", "claude-sonnet-5", "claude-haiku-5"]
+    - claude-sonnet-5: ["claude-3-5-sonnet-20241022-vision", "claude-sonnet-5-1m", "claude-opus-5", "claude-opus-5-1m", "claude-haiku-5"]
+    - claude-sonnet-5-1m: ["claude-3-5-sonnet-20241022-vision", "claude-sonnet-5", "claude-opus-5-1m", "claude-opus-5", "claude-haiku-5"]
+    - claude-haiku-5: ["claude-3-5-sonnet-20241022-vision", "claude-sonnet-5", "claude-opus-5"]
     - claude-3-5-sonnet-20241022-vision: ["myclaude-worker-vision-supervl", "myclaude-worker-vision-nano-omni"]
 
 model_list:

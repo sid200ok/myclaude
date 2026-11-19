@@ -1,0 +1,14 @@
+{
+  "extras": {
+    "ext/rea": {
+      "commit": "71f680d7c1aa7a45ba0325fe87b104744b0c105f",
+      "url": "https://github.com/morluto/rea.git"
+    },
+    "hallmark": {
+      "commit": "407fa689f4a276f2fd389208d271d0fef08f5058",
+      "url": "https://github.com/Nutlope/hallmark.git"
+    }
+  },
+  "note": "Vendored extras. gitignored nested repos; materialised by utils/fetch_extras.sh",
+  "schema": 1
+}

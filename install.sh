@@ -25,7 +25,19 @@ if [[ -z "$ORIGINAL_USER" || "$ORIGINAL_USER" == "root" ]]; then
 fi
 
 if [[ -z "$ORIGINAL_USER" ]]; then
-    log_error "Could not determine original user. Please set MYCLAUDE_SERVICE_USER environment variable."
+    # K5: only trust /home when it names EXACTLY ONE user. `ls | head -1` picked
+    # an arbitrary account on a multi-user box and installed into their home.
+    _homes=(/home/*)
+    if [[ ${#_homes[@]} -eq 1 && -d "${_homes[0]}" ]]; then
+        ORIGINAL_USER="$(basename "${_homes[0]}")"
+    fi
+fi
+
+if [[ -z "$ORIGINAL_USER" ]]; then
+    # K4: log_error is defined ~26 lines BELOW this point; calling it here
+    # produced "log_error: command not found" instead of the real diagnostic.
+    printf '[ERROR] Could not determine the original (non-root) user.\n' >&2
+    printf '        Re-run as: sudo MYCLAUDE_SERVICE_USER=<user> %s\n' "$0" >&2
     exit 1
 fi
 
@@ -65,6 +77,7 @@ Options:
   --https                Enable HTTPS/TLS
   --domain DOMAIN        TLS domain name (required with --https)
   --no-deps              Skip automatic dependency installation
+  --selftest             Run the non-destructive acceptance gate (no root, temp only)
   --help                 Show this help
 
 Environment Variables:
@@ -221,6 +234,15 @@ install_dependencies() {
 check_existing_installation() {
     if [[ -d "$INSTALL_DIR" && "$(ls -A "$INSTALL_DIR")" ]]; then
         log_warn "Installation directory $INSTALL_DIR is not empty"
+        # K6: a bare `read` HANGS FOREVER under curl|bash / CI with no tty.
+        if [[ "${MYCLAUDE_ASSUME_YES:-false}" == "true" ]]; then
+            log_info "MYCLAUDE_ASSUME_YES=true -- continuing without prompting"
+            return 0
+        fi
+        if [[ ! -t 0 ]]; then
+            log_info "non-interactive stdin -- continuing (set MYCLAUDE_ASSUME_YES=false to force a prompt)"
+            return 0
+        fi
         read -rp "Continue anyway? (y/N) " -n 1
         echo
         if [[ ! "$REPLY" =~ ^[Yy]$ ]]; then
@@ -242,51 +264,56 @@ create_directories() {
 discover_ports() {
     log_info "Discovering free ports..."
 
-    # Find nginx port - check 8000-50000 range
-    NGINX_PORT=""
-    for ((port=8000; port<=50000; port++)); do
-        if ! ss -tuln | grep -q ":${port} "; then
-            NGINX_PORT=$port
-            break
-        fi
-    done
+    # POLICY (owner directive): DYNAMIC ALLOCATION ONLY. No fixed ports for any
+    # MyClaude process. The pin-honoring block that lived here is removed, and
+    # generate_env_file no longer writes MYCLAUDE_*_PORT. Consequence accepted
+    # by the owner: a restart re-allocates, so a LIVE claude session's
+    # ANTHROPIC_BASE_URL goes stale -- restart between sessions, or re-run
+    # `claude` (the shell wrapper re-reads .nginx_port at every invocation).
+
+    # K7b: ONE ss snapshot instead of up to 42,001 subprocesses. Same ranges,
+    # same first-free semantics, same match text as the original grep.
+    # M4: the previous predicate still spawned printf+grep per port (measured
+    # 1434ms -> 320ms per 200 ports: only 4.5x). A bash associative array built
+    # from ONE ss snapshot gives O(1) membership with ZERO subprocesses/port.
+    local port
+    local -A _taken=()
+    local _la
+    while read -r _la; do
+        [[ -n "$_la" ]] && _taken["${_la##*:}"]=1
+    done < <( (ss -tulnH 2>/dev/null || ss -tuln 2>/dev/null | tail -n +2) | awk '{print $4}' )
+    _port_free() { [[ ! -v _taken[$1] ]]; }
 
     if [[ -z "$NGINX_PORT" ]]; then
-        log_error "Could not find free nginx port in 8000-50000 range"
-        exit 1
+        for ((port=8000; port<=50000; port++)); do
+            if _port_free "$port"; then NGINX_PORT=$port; break; fi
+        done
+    fi
+    if [[ -z "$NGINX_PORT" ]]; then
+        log_error "Could not find free nginx port in 8000-50000 range"; exit 1
     fi
     log_info "Nginx port: $NGINX_PORT"
 
-    # LiteLLM needs to be close to nginx but different
-    LITELLM_PORT=$((NGINX_PORT + 1))
-    if ss -tuln | grep -q ":${LITELLM_PORT} "; then
-        # Find next available port
-        for ((port=LITELLM_PORT+1; port<=50000; port++)); do
-            if ! ss -tuln | grep -q ":${port} "; then
-                LITELLM_PORT=$port
-                break
-            fi
-        done
+    if [[ -z "$LITELLM_PORT" ]]; then
+        LITELLM_PORT=$((NGINX_PORT + 1))
+        if ! _port_free "$LITELLM_PORT"; then
+            for ((port=LITELLM_PORT+1; port<=50000; port++)); do
+                if _port_free "$port"; then LITELLM_PORT=$port; break; fi
+            done
+        fi
     fi
-
     log_info "LiteLLM port: $LITELLM_PORT"
 
-    # HTTPS port - separate from the above
     HTTPS_PORT=""
     if [[ "$ENABLE_HTTPS" == "true" ]]; then
-        for ((port=8443; port<=50000; port++)); do  # Start from 8443 for HTTPS
-            if ! ss -tuln | grep -q ":${port} "; then
-                HTTPS_PORT=$port
-                break
-            fi
+        for ((port=8443; port<=50000; port++)); do
+            if _port_free "$port"; then HTTPS_PORT=$port; break; fi
         done
-        if [[ -z "$HTTPS_PORT" ]]; then
-            log_error "Could not find free HTTPS port"
-            exit 1
-        fi
+        if [[ -z "$HTTPS_PORT" ]]; then log_error "Could not find free HTTPS port"; exit 1; fi
         log_info "HTTPS port: $HTTPS_PORT"
     fi
 
+    unset -f _port_free
     log_success "Ports discovered: nginx=$NGINX_PORT, litellm=$LITELLM_PORT, https=${HTTPS_PORT:-not-enabled}"
 }
 
@@ -318,7 +345,42 @@ install_python_deps() {
     fi
 }
 
+# Backups of .env contain LIVE KEYS. Writing them inside the repo (a) spreads
+# secret copies through the tree and (b) trips the push gate: its worktree grep
+# excludes basename .env but NOT .env.bak.*. Keep them outside git, readable by
+# the service user (install.sh runs as root, so $HOME would be /root).
+# MYCLAUDE_STATE_DIR lets --selftest redirect this into its scratch dir.
+backup_env_outside_repo() {
+    local d="${MYCLAUDE_STATE_DIR:-${ORIGINAL_HOME}/.local/state/myclaude}" ts
+    ts="$(date +%s)"
+    mkdir -p "$d"; chmod 700 "$d"
+    cp -a "$INSTALL_DIR/.env" "$d/env.bak.$ts"
+    chmod 600 "$d/env.bak.$ts"
+    chown "$SERVICE_USER:$SERVICE_USER" "$d" "$d/env.bak.$ts" 2>/dev/null || true
+    log_info ".env backed up OUTSIDE the repo -> $d/env.bak.$ts"
+}
+
 generate_env_file() {
+    # K3: this function used to `cat > .env` UNCONDITIONALLY, destroying real
+    # NVIDIA keys and the master key on any re-install. Preserve a populated
+    # .env; back up before ever writing; only create when absent/placeholder.
+    if [[ -f "$INSTALL_DIR/.env" ]]; then
+        # L3: the previous first clause used (?!placeholder) -- a PCRE lookahead
+        # inside grep -E (POSIX ERE), which GNU grep does not support. Dead code.
+        # L4: `grep -qv placeholder` also called an ALL-EMPTY .env "real". Now:
+        # strip the value, exclude placeholder markers, require a real key shape.
+        if grep -E '^NVIDIA_API_KEY_[1-6]=' "$INSTALL_DIR/.env" 2>/dev/null \
+           | sed -E 's/^[^=]+=//; s/^"//; s/"$//; s/^'"'"'//; s/'"'"'$//' \
+           | grep -vE 'placeholder|replace-with|your-key|changeme' \
+           | grep -qE '^nvapi-[A-Za-z0-9_-]{20,}$'; then
+            backup_env_outside_repo
+            log_success ".env already holds real keys -- PRESERVED (backup taken)"
+            log_info "Ports in use: nginx=$NGINX_PORT litellm=$LITELLM_PORT (pins in .env win)"
+            return 0
+        fi
+        backup_env_outside_repo
+        log_warn "Existing .env is placeholder-only -- regenerating (backup taken)"
+    fi
     log_info "Generating .env file with discovered ports..."
 
     # Generate a random master key
@@ -347,11 +409,11 @@ LITELLM_USE_CHAT_COMPLETIONS_URL_FOR_ANTHROPIC_MESSAGES="true"
 # Idle Timeout (0 = always on, seconds otherwise)
 IDLE_TIMEOUT="0"
 
-# Port PINS. myclaude.sh reads MYCLAUDE_LITELLM_PORT / MYCLAUDE_NGINX_PORT; setting
-# them pins the ports across restarts (stops a restart re-allocating under a live
-# 'claude' session -- observed 45133 -> 46411). Leave blank for ephemeral allocation.
-MYCLAUDE_LITELLM_PORT=${LITELLM_PORT}
-MYCLAUDE_NGINX_PORT=${NGINX_PORT}
+# DYNAMIC PORTS ONLY (owner directive). Do NOT add MYCLAUDE_LITELLM_PORT or
+# MYCLAUDE_NGINX_PORT here: their presence pins the ports, which is forbidden.
+# myclaude.sh allocates free ports on every start and records the CURRENT values
+# in .litellm_port / .nginx_port. The claude() shell wrapper reads .nginx_port at
+# each invocation, so a fresh session always targets the live edge.
 HTTPS_PORT=${HTTPS_PORT:-}
 
 # After installation:
@@ -393,14 +455,12 @@ install_systemd_service() {
     # `myclaude` once. Values mirror myclaude.sh (incl. MAX_HOLD=2400).
     log_info "Installing systemd drop-in (PYTHONPATH + guard caps)..."
     sudo mkdir -p /etc/systemd/system/myclaude.service.d
-    sudo tee /etc/systemd/system/myclaude.service.d/myclaude.conf >/dev/null <<DROPIN
-[Service]
-WorkingDirectory=${INSTALL_DIR}
-Environment="PYTHONPATH=${INSTALL_DIR}"
-Environment="MYCLAUDE_MAX_INFLIGHT=14"
-Environment="MYCLAUDE_ACQUIRE_TIMEOUT=120"
-Environment="MYCLAUDE_MAX_HOLD=2400"
-DROPIN
+    # Single source of truth: renders ATOMICALLY (temp in target dir + rename)
+    # and verifies FOUR witnesses -- disk bytes, merged unit env, the running
+    # /proc environ, and the proxy's own journal line. The inline heredoc that
+    # lived here duplicated those values; that is what "Values mirror
+    # myclaude.sh" was apologising for.
+    "$INSTALL_DIR/utils/dropin_apply.sh" --repo "$INSTALL_DIR" --apply
     systemctl daemon-reload
     log_success "Systemd service + drop-in installed on port ${LITELLM_PORT}"
 }
@@ -453,7 +513,7 @@ install_logrotate() {
     log_info "Installing logrotate configuration..."
     sed -e "s|__REPO_DIR__|$INSTALL_DIR|g" \
         -e "s|__SERVICE_USER__|$SERVICE_USER|g" \
-        "$INSTALL_DIR/logrotate-myclaude" > /etc/logrotate.d/myclaude
+        "$INSTALL_DIR/logrotate-myclaude" > /etc/logrotate.d/myclaude-guard
     log_success "Logrotate configuration installed"
 }
 
@@ -476,10 +536,10 @@ setup_https() {
 
     certbot --nginx -d "$TLS_DOMAIN" --non-interactive --agree-tos --email "admin@$TLS_DOMAIN" --redirect
 
-    # Update nginx config for HTTPS
-    sed -i "s|__NGINX_HTTPS_PORT__|${HTTPS_PORT}|g" /etc/nginx/sites-available/myclaude
-    sed -i "s|__TLS_DOMAIN__|${TLS_DOMAIN}|g" /etc/nginx/sites-available/myclaude
-    sed -i "s|__REPO_DIR__|${INSTALL_DIR}|g" /etc/nginx/sites-available/myclaude
+    # K10: the three sed lines that lived here substituted __NGINX_HTTPS_PORT__,
+    # __TLS_DOMAIN__ and __REPO_DIR__ -- but install_nginx_config already renders
+    # real values, so those placeholders never existed. Dead no-ops, removed.
+    # certbot --nginx edits the live server block itself.
 
     nginx -t && systemctl reload nginx
     log_success "HTTPS configured for $TLS_DOMAIN on port ${HTTPS_PORT}"
@@ -503,11 +563,30 @@ set_permissions() {
     log_info "Setting permissions..."
     chown -R "$SERVICE_USER:$SERVICE_USER" "$INSTALL_DIR"
     chmod 750 "$INSTALL_DIR"
-    chmod 640 "$INSTALL_DIR/.env"
+    chmod 600 "$INSTALL_DIR/.env"   # K8: doctor asserts 600, not 640
     chmod 644 "$INSTALL_DIR/config.yaml"
     chmod 755 "$INSTALL_DIR/myclaude.sh"
     chmod 755 "$INSTALL_DIR/build_config.sh"
     log_success "Permissions set"
+}
+
+install_extras() {
+    # hallmark/ and ext/rea/ are gitignored NESTED repos, so a fresh clone has
+    # neither. extras.lock.json (tracked) pins them by URL+commit; fetch_extras
+    # materialises them, builds REA, and installs both Claude Code skills.
+    # Runs AFTER set_permissions so the tree is already owned by SERVICE_USER,
+    # and AS that user -- under sudo, $HOME would be /root and the skills would
+    # land somewhere the operator never sees.
+    if [[ ! -x "$INSTALL_DIR/utils/fetch_extras.sh" ]]; then
+        log_warn "utils/fetch_extras.sh missing; run it manually after install"
+        return 0
+    fi
+    log_info "Provisioning vendored extras as $SERVICE_USER (Hallmark + REA + skills)..."
+    if sudo -u "$SERVICE_USER" -H bash "$INSTALL_DIR/utils/fetch_extras.sh" --install; then
+        log_success "Vendored extras provisioned"
+    else
+        log_warn "extras incomplete; run: bash $INSTALL_DIR/utils/fetch_extras.sh --install"
+    fi
 }
 
 start_services() {
@@ -520,21 +599,46 @@ start_services() {
 }
 
 verify_installation() {
-    log_info "Verifying installation..."
-    sleep 3
+    log_info "Verifying installation (bounded readiness polls, real HTTP codes)..."
 
-    if curl -s --max-time 10 "http://localhost:${NGINX_PORT}/health" >/dev/null 2>&1; then
-        log_success "Nginx health check passed on port ${NGINX_PORT}"
+    # K9: `curl -s ... >/dev/null` exits 0 on a 404, so the old checks were
+    # false greens. And LiteLLM needs 7-13s to bind, so `sleep 3` always warned.
+    local code="" i
+    for ((i=1; i<=45; i++)); do
+        code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 3 \
+               "http://127.0.0.1:${LITELLM_PORT}/health/liveliness" 2>/dev/null || true)
+        [[ "$code" == "200" ]] && break
+        sleep 2
+    done
+    if [[ "$code" == "200" ]]; then
+        log_success "LiteLLM liveness 200 on port ${LITELLM_PORT} (after $((i*2))s)"
     else
-        log_warn "Nginx health check failed (may need time to start)"
+        log_warn "LiteLLM not ready (last HTTP '${code:-none}') -- journalctl -u myclaude -n 40"
     fi
 
-    local master_key
-    master_key=$(grep "LITELLM_MASTER_KEY" "$INSTALL_DIR/.env" | cut -d= -f2 | sed "s/^[\"']//; s/[\"']$//")
-    if curl -s --max-time 10 -H "Authorization: Bearer $master_key" "http://localhost:${LITELLM_PORT}/health" >/dev/null 2>&1; then
-        log_success "LiteLLM health check passed on port ${LITELLM_PORT}"
+    code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 \
+           "http://127.0.0.1:${NGINX_PORT}/health" 2>/dev/null || true)
+    if [[ "$code" == "200" ]]; then
+        log_success "Nginx edge 200 on port ${NGINX_PORT}"
     else
-        log_warn "LiteLLM health check failed (may need time to start)"
+        log_warn "Nginx edge not ready (last HTTP '${code:-none}')"
+    fi
+
+    # Anchored + -m1: an unanchored grep also matches comment lines.
+    local master_key
+    master_key=$(grep -m1 '^LITELLM_MASTER_KEY=' "$INSTALL_DIR/.env" \
+                 | cut -d= -f2- | tr -d '"'"'"'' | tr -d '\r')
+    if [[ -n "$master_key" ]]; then
+        code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 \
+               -H "x-api-key: $master_key" -H "anthropic-version: 2023-06-01" \
+               -H "content-type: application/json" \
+               -d '{"model":"claude-haiku-5","max_tokens":64,"messages":[{"role":"user","content":"ping"}]}' \
+               "http://127.0.0.1:${NGINX_PORT}/v1/messages" 2>/dev/null || true)
+        if [[ "$code" == "200" ]]; then
+            log_success "Anthropic path 200 through the edge (what Claude Code speaks)"
+        else
+            log_warn "Anthropic path HTTP '${code:-none}' -- expected until real NVIDIA keys are in .env"
+        fi
     fi
 }
 
@@ -567,6 +671,129 @@ print_summary() {
     echo
 }
 
+# =============================================================================
+# --selftest : acceptance gate that NEVER installs anything.
+#   * REFUSES to run as root.
+#   * Writes only inside a mktemp -d, removed on exit.
+#   * Calls the REAL functions with INSTALL_DIR pointed at that temp dir and
+#     the log_* functions stubbed inside subshells, so nothing leaks.
+#   * Never touches systemd, nginx, /etc, the live .env, or the running stack.
+# This exists because running the installer on a working machine is destructive;
+# it gives the same confidence without the risk.
+# =============================================================================
+selftest() {
+    if [[ $EUID -eq 0 ]]; then
+        printf '[SELFTEST] refusing to run as root -- run as your normal user\n' >&2
+        return 2
+    fi
+    local fails=0 tdir self
+    self="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/$(basename -- "${BASH_SOURCE[0]}")"
+    tdir="$(mktemp -d)"
+    printf '[SELFTEST] scratch=%s  (nothing outside this directory is written)\n' "$tdir"
+
+    _ok()  { printf '  OK   %s\n' "$*"; }
+    _bad() { printf '  FAIL %s\n' "$*"; fails=$((fails+1)); }
+
+    # 1. structural invariants, comment-stripped (the N12 lesson)
+    local code
+    code="$(grep -v '^[[:space:]]*#' "$self")"
+    # M1: count INVOCATION lines only. The previous grep -c matched this very
+    # test's own pattern string, so it always reported 2. Anchoring on the
+    # quoted $INSTALL_DIR path excludes any grep/echo argument.
+    local deleg
+    deleg="$(grep -cE '^[[:space:]]*"\$INSTALL_DIR/utils/dropin_apply\.sh" --repo' "$self")"
+    [[ "$deleg" == "1" ]] && _ok "one drop-in delegation" || _bad "delegation count=$deleg"
+    # M2 (5th self-match lesson): changing the SEARCH STRING is not enough --
+    # the test's own grep argument contains it on a non-comment line. The fix
+    # must be STRUCTURAL: read only install_systemd_service()'s body, exactly
+    # as M3 reads only main()'s body. No self-match is possible there.
+    local sysd_body
+    sysd_body="$(awk '/^install_systemd_service\(\) \{/{f=1} f{print} f&&/^\}/{exit}' "$self")"
+    printf '%s\n' "$sysd_body" | grep -qE '^[[:space:]]*Environment=' \
+        && _bad "inline drop-in still rendered in install_systemd_service" \
+        || _ok "no inline drop-in values"
+    grep -q 'install_extras() {' "$self" && _ok "install_extras defined" || _bad "install_extras missing"
+    # M3: grep -z does NOT make \n in a pattern a newline -- that test could
+    # never pass. Read main()'s body and check the three calls in order.
+    awk '/^main\(\) \{/{f=1} f{print} f&&/^\}/{exit}' "$self" \
+      | grep -E '^[[:space:]]+(set_permissions|install_extras|start_services)$' \
+      | tr -d ' ' | paste -sd, - | grep -q '^set_permissions,install_extras,start_services$' \
+      && _ok "extras ordered after permissions" || _bad "extras ordering"
+    grep -q 'chmod 600 "$INSTALL_DIR/.env"' "$self" && _ok ".env mode 600" || _bad ".env mode"
+
+    # 2. .env preservation: the three-case control, on temp dirs only
+    local c d before after kept
+    for c in real placeholder absent; do
+        d="$tdir/$c"; mkdir -p "$d"
+        case "$c" in
+            real)        printf 'NVIDIA_API_KEY_1="nvapi-TESTTESTTESTTESTTESTTEST"\n' > "$d/.env";;
+            placeholder) printf 'NVIDIA_API_KEY_1="nvapi-placeholder-replace-with-your-key-1"\n' > "$d/.env";;
+        esac
+        before="$( [ -f "$d/.env" ] && sha256sum "$d/.env" | cut -c1-12 || echo none )"
+        ( INSTALL_DIR="$d"; NGINX_PORT=46097; LITELLM_PORT=47443; HTTPS_PORT=""
+          MYCLAUDE_STATE_DIR="$tdir/state"
+          log_info(){ :; }; log_warn(){ :; }; log_success(){ :; }
+          generate_env_file ) >/dev/null 2>&1
+        # AA3/AA4: no secret backup may ever land inside the install tree.
+        if compgen -G "$d/.env.bak.*" >/dev/null 2>&1; then
+            _bad "secret backup written INSIDE INSTALL_DIR ($c)"
+        else
+            _ok "no .env backup inside INSTALL_DIR ($c)"
+        fi
+        after="$(sha256sum "$d/.env" 2>/dev/null | cut -c1-12)"
+        kept="$(grep -c 'nvapi-TESTTEST' "$d/.env" 2>/dev/null || true)"
+        if [[ "$c" == "real" ]]; then
+            [[ "$before" == "$after" && "$kept" == "1" ]] && _ok "real .env PRESERVED byte-for-byte" || _bad "real .env was modified"
+        else
+            [[ "$kept" == "0" && -s "$d/.env" ]] && _ok "$c .env regenerated" || _bad "$c .env not regenerated"
+        fi
+    done
+
+    # 3. DYNAMIC-ONLY POLICY: pins present in .env must be IGNORED.
+    d="$tdir/pins"; mkdir -p "$d"
+    printf 'MYCLAUDE_LITELLM_PORT=47443\nMYCLAUDE_NGINX_PORT=46097\n' > "$d/.env"
+    local out
+    out="$( INSTALL_DIR="$d"; NGINX_PORT=""; LITELLM_PORT=""; ENABLE_HTTPS=false
+            log_info(){ :; }; log_error(){ :; }; log_success(){ :; }
+            discover_ports; printf '%s/%s' "$NGINX_PORT" "$LITELLM_PORT" )"
+    if [[ "$out" != "46097/47443" && "$out" =~ ^[0-9]+/[0-9]+$ ]]; then
+        _ok "pins IGNORED, dynamic allocation ($out)"
+    else
+        _bad "pins were honoured ($out) -- policy is DYNAMIC ONLY"
+    fi
+
+    # 4a. M4 NEGATIVE CONTROL: the hash set must mark KNOWN-LIVE ports as taken.
+    # If the awk field parse were wrong, discover_ports would hand out an
+    # occupied port. Compare against ss for the live proxy/edge ports.
+    local live_l live_n hp
+    live_l="$(cat "$HOME/myclaude/.litellm_port" 2>/dev/null || echo 47443)"
+    live_n="$(cat "$HOME/myclaude/.nginx_port"  2>/dev/null || echo 46097)"
+    for hp in "$live_l" "$live_n"; do
+        if ss -tuln 2>/dev/null | grep -q ":${hp} "; then
+            out="$( INSTALL_DIR="$tdir/none"; NGINX_PORT=""; LITELLM_PORT=""; ENABLE_HTTPS=false
+                    log_info(){ :; }; log_error(){ :; }; log_success(){ :; }
+                    discover_ports >/dev/null 2>&1
+                    printf '%s' "$NGINX_PORT" )"
+            [[ "$out" != "$hp" ]] && _ok "occupied port $hp correctly avoided" \
+                                  || _bad "scanner selected OCCUPIED port $hp"
+        fi
+    done
+
+    # 4. free-port scan still works when nothing is pinned
+    out="$( INSTALL_DIR="$tdir/none"; NGINX_PORT=""; LITELLM_PORT=""; ENABLE_HTTPS=false
+            log_info(){ :; }; log_error(){ :; }; log_success(){ :; }
+            discover_ports; printf '%s/%s' "$NGINX_PORT" "$LITELLM_PORT" )"
+    [[ "$out" =~ ^[0-9]+/[0-9]+$ ]] && _ok "free-port scan produced $out" || _bad "scan failed ($out)"
+
+    # 5. user resolution
+    [[ -n "$ORIGINAL_USER" && "$ORIGINAL_USER" != "root" ]] && _ok "ORIGINAL_USER=$ORIGINAL_USER" || _bad "ORIGINAL_USER unresolved"
+
+    rm -rf -- "$tdir"
+    unset -f _ok _bad
+    if [[ $fails -eq 0 ]]; then printf '[SELFTEST] PASS\n'; return 0; fi
+    printf '[SELFTEST] FAIL: %s check(s)\n' "$fails"; return 1
+}
+
 main() {
     parse_args "$@"
     check_root
@@ -583,9 +810,18 @@ main() {
     setup_https
     install_launcher
     set_permissions
+    install_extras
     start_services
     verify_installation
     print_summary
 }
+
+# --selftest is dispatched BEFORE main(), so check_root and every privileged
+# step are bypassed. Sourcing this file only defines functions and assigns
+# variables; nothing privileged runs until main() is reached.
+if [[ "${1:-}" == "--selftest" ]]; then
+    selftest
+    exit $?
+fi
 
 main "$@"
