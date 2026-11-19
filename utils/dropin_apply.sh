@@ -1,7 +1,29 @@
 #!/usr/bin/env bash
 # =============================================================================
 # utils/dropin_apply.sh -- write the systemd drop-in ATOMICALLY and prove it took.
-# Version: 1.7   Date: 2026-11-19   Owner: myclaude
+# Version: 1.8   Date: 2026-11-20   Owner: myclaude
+#
+# v1.7 -> v1.8, N13: two witnesses compared ONE field and certified THREE
+#
+#   The unit branch parsed ua (acquire) and PRINTED it, but the comparison was
+#   `[ uh = HOLD ] && [ uc = CAP ]`. The guard branch parsed only max_hold. A
+#   proxy booting with the right hold and the WRONG cap or acquire was therefore
+#   certified agree. Both witnesses now compare all three.
+#   Why it is reachable HERE: the unit carries EnvironmentFile=.env, and systemd
+#   EnvironmentFile OVERRIDES Environment= for the same key. One stray
+#   MYCLAUDE_ACQUIRE_TIMEOUT line in .env would retune the queueing contract with
+#   every witness green. See DECISIONS.md D-08.
+#
+#   The rendered drop-in now carries the D-17 acquire rationale, not just this
+#   script. An operator reading /etc/.../myclaude.conf saw a bare 258 beside a
+#   fully explained MAX_HOLD and could restore 120, reintroducing the guard's
+#   OWN 503 under a legal 30-request burst.
+#
+#   PROVENANCE OF 258, recorded because it was mis-investigated: ACQUIRE=258 is a
+#   deliberate measurement-backed change made in THIS repo (D-17). A later review
+#   treated it as unexplained drift and demanded to trace its writer. The writer
+#   was this file and the rationale was already above the assignment. Do not
+#   revert it to 120. See DECISIONS.md D-02.
 #
 # v1.5 -> v1.6, N11: the /proc witness was gated on a FALSE-NEGATIVE ORACLE
 #
@@ -172,7 +194,12 @@ REAL_DROPIN="/etc/systemd/system/${UNIT}.service.d/myclaude.conf"
 REPO_DIR="${MYCLAUDE_REPO_DIR:-$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)}"
 
 CAP="14"
-ACQUIRE="120"
+# D-17, MEASURED by tests/guard_forensics.py: at MAX_INFLIGHT=14 a legal
+# 30-request burst needs ~3 rounds x p95 76.3s = ~229s of queueing. At 120s the
+# guard emitted its OWN 503 under legitimate load -- a self-inflicted outage,
+# not an upstream one. 258 = 229 + ~13% margin. This is independent of MAX_HOLD:
+# acquire_timeout bounds WAITING FOR A SLOT, max_hold bounds HOLDING one.
+ACQUIRE="258"
 HOLD="2400"
 USE_PROC=1
 
@@ -209,6 +236,13 @@ render() {
 WorkingDirectory=${REPO_DIR}
 Environment="PYTHONPATH=${REPO_DIR}"
 Environment="MYCLAUDE_MAX_INFLIGHT=${CAP}"
+# acquire_timeout bounds WAITING FOR A SLOT; max_hold bounds HOLDING one. They are
+# independent contracts. D-17, measured by tests/guard_forensics.py: at
+# MAX_INFLIGHT=14 a legal 30-request burst needs ~3 rounds x p95 76.3s = ~229s of
+# queueing. At 120s the guard emitted its OWN 503 under legitimate load -- a
+# self-inflicted outage, not an upstream one. 258 = 229 + ~13% margin.
+# DO NOT restore 120 without re-measuring. The compiled default in
+# concurrency_guard.py is 120; that is the bare-import fallback, NOT a target.
 Environment="MYCLAUDE_ACQUIRE_TIMEOUT=${ACQUIRE}"
 # max_hold MUST exceed the longest LEGITIMATE hold, and the generator emits TWO:
 #   scenes 1-4 chat   : num_retries 3 x timeout 600  = 1800s
@@ -351,11 +385,15 @@ verify() {
   ua="$(printf '%s' "${uenv}" | tr ' ' '\n' | sed -n 's/^MYCLAUDE_ACQUIRE_TIMEOUT=\([0-9]*\)$/\1/p' | head -1)"
   say "   unit env  : hold=${uh:-∅} cap=${uc:-∅} acquire=${ua:-∅}"
   if [ "${DROPIN_FILE}" = "${REAL_DROPIN}" ]; then
-    if [ "${uh}" = "${HOLD}" ] && [ "${uc}" = "${CAP}" ]; then
+    # N13: ua was parsed and printed but never compared. EnvironmentFile=.env
+    # OVERRIDES Environment= for the same key, so an acquire drift in .env would
+    # pass here. Compare ALL THREE. See DECISIONS.md D-08.
+    if [ "${uh}" = "${HOLD}" ] && [ "${uc}" = "${CAP}" ] && [ "${ua}" = "${ACQUIRE}" ]; then
       unit_state="agree"
     else
       unit_state="disagree"
-      warn "   🔴 the MERGED unit does not carry the expected values (hold=${uh:-∅} cap=${uc:-∅})."
+      warn "   🔴 the MERGED unit does not carry the expected values (hold=${uh:-∅} cap=${uc:-∅} acquire=${ua:-∅})."
+      warn "      want hold=${HOLD} cap=${CAP} acquire=${ACQUIRE}. Check .env: EnvironmentFile= OVERRIDES Environment=."
       rc=1
     fi
   else
@@ -409,7 +447,7 @@ verify() {
     say "   ⚪ ${GUARD_LOG} absent"
   else
     # N7: attribution first, comparison second. See the header note.
-    local loaded="" lts="" lhi="" le=""
+    local loaded="" lts="" lhi="" le="" lcap="" laq=""
     loaded="$(journal_load_line "${pid}" "${pstart_e}")"
     if [ -n "${loaded}" ]; then
       GUARD_SRC="journal"
@@ -425,7 +463,12 @@ verify() {
       lts="$(printf '%s' "${loaded}" | sed -n 's/^\[guard\] \([0-9:]*\).*/\1/p' | head -1)"
       lhi="$(printf '%s' "${loaded}" | sed -n 's/.*max_hold=\([0-9.]*\)s.*/\1/p' | head -1)"
       lhi="${lhi%.*}"
-      say "   guard said: hold=${lhi:-∅}  time=${lts:-?}  src=${GUARD_SRC}  line: ${loaded:0:80}"
+      # N13: the load line carries cap and acquire_timeout too. Comparing only
+      # max_hold certified a proxy with the right hold and the wrong cap/acquire.
+      lcap="$(printf '%s' "${loaded}" | sed -n 's/.*cap=\([0-9]*\).*/\1/p' | head -1)"
+      laq="$(printf '%s' "${loaded}" | sed -n 's/.*acquire_timeout=\([0-9.]*\)s.*/\1/p' | head -1)"
+      laq="${laq%.*}"
+      say "   guard said: hold=${lhi:-∅} cap=${lcap:-∅} acquire=${laq:-∅}  time=${lts:-?}  src=${GUARD_SRC}"
       if [ -n "${lts}" ]; then le="$(date -d "today ${lts}" +%s 2>/dev/null || echo "")"; fi
       if [ -n "${le}" ] && [ -n "${pstart_e}" ] && [ "${le}" -lt "${pstart_e}" ]; then
         local le2=$((le + 86400))
@@ -435,12 +478,13 @@ verify() {
         guard_state="undated"
         warn "   ⚠️  cannot place the load line relative to the proxy start."
       elif [ "${le}" -ge "${pstart_e}" ]; then
-        if [ "${lhi}" = "${HOLD}" ]; then
+        if [ "${lhi}" = "${HOLD}" ] && [ "${lcap}" = "${CAP}" ] && [ "${laq}" = "${ACQUIRE}" ]; then
           guard_state="agree"
-          say "   ✅ load line AT/AFTER the proxy start says ${HOLD}s (src=${GUARD_SRC})"
+          say "   ✅ load line AT/AFTER the proxy start says cap=${CAP} acquire=${ACQUIRE}s hold=${HOLD}s (src=${GUARD_SRC})"
         elif [ "${GUARD_SRC}" = "journal" ]; then
           guard_state="proxy-wrong"
-          warn "   🔴 the unit's OWN journal line announces ${lhi:-∅}s, not ${HOLD}s."
+          warn "   🔴 the unit's OWN journal line announces cap=${lcap:-∅} acquire=${laq:-∅}s hold=${lhi:-∅}s,"
+          warn "        not cap=${CAP} acquire=${ACQUIRE}s hold=${HOLD}s."
           warn "        -> THE PROXY ITSELF MISREAD THE DROP-IN."
           rc=1
         else

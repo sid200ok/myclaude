@@ -19,9 +19,13 @@ NC='\033[0m'
 # Use SUDO_USER (set by sudo) or logname to get the real user
 # ============================================================
 ORIGINAL_USER="${SUDO_USER:-$(logname 2>/dev/null || echo "")}"
+# JJ3: the `ls /home | head -1` guess that lived here picked the alphabetically
+# FIRST home. It reported ML only by luck of sort order; on a box where another
+# user sorts first it would install into THEIR home. Removed. id -un needs no
+# utmp entry, unlike logname, and is correct for a non-sudo invocation.
 if [[ -z "$ORIGINAL_USER" || "$ORIGINAL_USER" == "root" ]]; then
-    # Fallback: try to detect from /home directory if only one user exists
-    ORIGINAL_USER=$(ls /home 2>/dev/null | head -1 || echo "")
+    _id="$(id -un 2>/dev/null || true)"
+    [[ -n "$_id" && "$_id" != "root" ]] && ORIGINAL_USER="$_id"
 fi
 
 if [[ -z "$ORIGINAL_USER" ]]; then
@@ -41,7 +45,10 @@ if [[ -z "$ORIGINAL_USER" ]]; then
     exit 1
 fi
 
-ORIGINAL_HOME="/home/${ORIGINAL_USER}"
+# Derive the home from passwd, not a hardcoded /home/<user> layout.
+ORIGINAL_HOME="$(getent passwd "$ORIGINAL_USER" 2>/dev/null | cut -d: -f6 || true)"
+[[ -n "$ORIGINAL_HOME" ]] || ORIGINAL_HOME="/home/${ORIGINAL_USER}"
+ORIGINAL_HOME="${ORIGINAL_HOME%/}"
 
 # Defaults - can be overridden by environment variables or command line
 # Use ORIGINAL_HOME/ORIGINAL_USER to preserve correct paths under sudo
@@ -470,7 +477,14 @@ install_nginx_config() {
     sudo mkdir -p /etc/nginx/conf.d
     cat << 'LIMIT_EOF' | sudo tee /etc/nginx/conf.d/myclaude-limit.conf > /dev/null
 # Per-API-key rate limit (30 r/m) -- NVIDIA free tier ~40 r/m; stay under 30.
-limit_req_zone $http_authorization zone=api_key_limit:10m rate=30r/m;
+# MUST stay byte-identical to myclaude.sh's block: two writers, one contract.
+# Claude Code sends x-api-key (ANTHROPIC_API_KEY), not Authorization; a zone
+# keyed on $http_authorization alone is SKIPPED by nginx (empty key).
+map $http_x_api_key $myclaude_client_key {
+    default $http_x_api_key;
+    ""      $http_authorization;
+}
+limit_req_zone $myclaude_client_key zone=api_key_limit:10m rate=30r/m;
 LIMIT_EOF
     cat << NGINX_EOF | sudo tee /etc/nginx/sites-available/myclaude > /dev/null
 server {
@@ -557,6 +571,27 @@ install_launcher() {
     # never starts Claude Code. The proxy is selected via ANTHROPIC_BASE_URL / the
     # .nginx_port file, not by hijacking the command name.
     log_info "Launcher installed at /usr/local/bin/myclaude (the 'claude' CLI is left untouched)"
+
+    # II1: without a shell wrapper NOTHING sets ANTHROPIC_BASE_URL, so a fresh
+    # clone's `claude` bypasses the proxy entirely. Source the tracked wrapper
+    # from the user's rc. Idempotent; skipped if a claude() already exists.
+    local rc="$ORIGINAL_HOME/.bashrc" mark="# MyClaude: Claude Code edge wrapper"
+    if [[ ! -f "$INSTALL_DIR/utils/claude_wrapper.sh" ]]; then
+        log_warn "utils/claude_wrapper.sh missing; Claude Code will NOT use the proxy"
+    elif [[ -f "$rc" ]] && grep -qE '^[[:space:]]*claude\(\)[[:space:]]*\{' "$rc"; then
+        log_info "existing claude() wrapper found in $rc — left untouched"
+    elif [[ -f "$rc" ]] && grep -qF "$mark" "$rc"; then
+        log_info "Claude Code wrapper already wired in $rc"
+    else
+        cp -a "$rc" "$rc.myclaude-bak.$(date +%s)" 2>/dev/null || true
+        {
+            printf '\n%s\n' "$mark"
+            printf '[ -f "%s/utils/claude_wrapper.sh" ] && . "%s/utils/claude_wrapper.sh"\n' \
+                   "$INSTALL_DIR" "$INSTALL_DIR"
+        } >> "$rc"
+        chown "$SERVICE_USER:$SERVICE_USER" "$rc" 2>/dev/null || true
+        log_success "Claude Code wrapper wired into $rc (open a NEW shell)"
+    fi
 }
 
 set_permissions() {
