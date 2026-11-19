@@ -38,8 +38,12 @@ for line in raw.splitlines():
         print(f"export {k}={shlex.quote(v)}")
 PY
 )
+# HARDENING (EE6): eval executes whatever the child printed. If python3 is ever
+# an alias or wrapper that writes a banner to stdout, that banner becomes a
+# command. Accept ONLY well-formed export statements.
+_ENV_EXPORTS=$(printf '%s\n' "$_ENV_EXPORTS" | grep -E '^export [A-Za-z_][A-Za-z0-9_]*=' || true)
 if [ -z "$_ENV_EXPORTS" ]; then
-    echo "❌ .env parser produced 0 exports — file unreadable/empty?"; exit 1
+    echo "❌ .env parser produced 0 usable exports — file unreadable/empty, or stdout polluted"; exit 1
 fi
 eval "$_ENV_EXPORTS"
 
@@ -93,9 +97,11 @@ case "$1" in
         # record the EXACT bytes this launch will serve (doctor compares sha)
         sha256sum config.yaml | awk '{print $1}' > .config_sha
 
-        echo "$LITELLM_PORT" > .litellm_port
-        echo "$NGINX_PORT"   > .nginx_port
-        echo "✅ LiteLLM port: $LITELLM_PORT    Nginx port: $NGINX_PORT"
+        # DD3: the state files are NOT written here. dropin_apply.sh --apply can
+        # abort below (|| exit 1), and writing them first is exactly what left
+        # .litellm_port pointing at a port nothing ever bound. They are written
+        # only after nginx health confirms, further down.
+        echo "✅ LiteLLM port: $LITELLM_PORT    Nginx port: $NGINX_PORT (state files written after health)"
 
         echo "⚙️ Ensuring systemd drop-in (WorkingDirectory/PYTHONPATH/guard caps)..."
         sudo mkdir -p /etc/systemd/system/myclaude.service.d
@@ -110,7 +116,17 @@ case "$1" in
         sudo mkdir -p /etc/nginx/conf.d
         cat << LIMIT_EOF | sudo tee /etc/nginx/conf.d/myclaude-limit.conf >/dev/null
 # Per-API-key rate limit (30 r/m) — NVIDIA free tier is ~40 r/m; stay under 30.
-limit_req_zone \$http_authorization zone=api_key_limit:10m rate=30r/m;
+# MEASURED: the claude() wrapper exports ANTHROPIC_API_KEY, so Claude Code sends
+# x-api-key, NOT Authorization. nginx SKIPS a limit_req whose key is empty, so
+# keying this zone on \$http_authorization alone made the 30 r/m limit INERT for
+# the primary client. Map x-api-key first, fall back to Authorization for
+# OpenAI-style callers. Both empty -> empty key -> no per-key limit (the guard
+# still caps at 14/alias, so this is not an unbounded path).
+map \$http_x_api_key \$myclaude_client_key {
+    default \$http_x_api_key;
+    ""      \$http_authorization;
+}
+limit_req_zone \$myclaude_client_key zone=api_key_limit:10m rate=30r/m;
 LIMIT_EOF
 
         cat << NGINX_EOF | sudo tee /etc/nginx/sites-available/myclaude >/dev/null
@@ -201,17 +217,69 @@ NGINX_EOF
             }
         fi
 
+        # MM2: LiteLLM readiness is INDEPENDENT of the edge. Publish its port
+        # now. Gating it on nginx health (the previous DD3 behaviour) erased the
+        # backend's coordinates whenever the edge failed, turning one edge FAIL
+        # into four doctor FAILs and a vision gate that could not even run.
+        echo "$LITELLM_PORT" > .litellm_port
+        echo "📍 .litellm_port published: $LITELLM_PORT (backend confirmed ready)"
+
         echo "⚙️ Reloading nginx (backend is warm, no cold-proxy window)..."
-        if systemctl is-active --quiet nginx; then
-            sudo systemctl reload nginx
+        # MM1: the reload's exit code was DISCARDED. A rejected SIGHUP left nginx
+        # on the old config, and the only symptom was a generic warning 20s later.
+        # NG1: a reload CANNOT apply every change. Measured 2026-11-19:
+        #   [emerg] limit_req "api_key_limit" uses the "$myclaude_client_key" key
+        #           while previously it used the "$http_authorization" key
+        # A limit_req_zone shared-memory key is owned by the RUNNING master and
+        # cannot be re-keyed by SIGHUP. nginx -t PASSED (fresh process, fresh
+        # zones) and systemctl reload returned 0 (nginx -s reload exits 0 once
+        # the signal is sent; the master rejects ASYNCHRONOUSLY). systemd said
+        # "Reloaded" while nginx stayed on the OLD port for two hours.
+        # So: choose the apply mode from the collateral, then VERIFY the bound
+        # socket. Behaviour is the only proof that a config was applied.
+        NG_SITES=$(ls -1 /etc/nginx/sites-enabled/ 2>/dev/null | wc -l)
+        if ! sudo nginx -t >/dev/null 2>&1; then
+            echo "❌ nginx -t FAILS — not touching a running edge. Error:"
+            sudo nginx -t 2>&1 | sed 's/^/     /'
+        elif ! systemctl is-active --quiet nginx; then
+            sudo systemctl start nginx || echo "❌ nginx start failed"
+        elif [ "${NG_SITES:-0}" -le 1 ]; then
+            # Sole site is ours: a restart has no collateral and applies EVERY
+            # change class, including zone re-keying and listen-port changes.
+            echo "   nginx serves ${NG_SITES} site(s) -> full restart (deterministic apply)"
+            sudo systemctl restart nginx || echo "❌ nginx restart failed"
         else
-            sudo systemctl start nginx
+            echo "   nginx serves ${NG_SITES} sites -> reload first (collateral-safe)"
+            if ! sudo systemctl reload nginx; then
+                echo "❌ reload command failed:"
+                sudo journalctl -u nginx -n 20 --no-pager | sed 's/^/     /'
+            fi
+            # rc 0 does NOT mean applied. Compare the bound socket to the intent.
+            sleep 1
+            NG_BOUND=$(sudo ss -ltnp 2>/dev/null | grep -i nginx | awk '{print $4}' | sed 's/.*://' | sort -un | tr '\n' ' ')
+            case " ${NG_BOUND} " in
+                *" $NGINX_PORT "*) : ;;
+                *)
+                    echo "⚠️  reload did NOT apply: bound [$NG_BOUND] != intended $NGINX_PORT"
+                    echo "   nginx says:"; sudo journalctl -u nginx -n 12 --no-pager | grep -E 'emerg|warn' | sed 's/^/     /'
+                    echo "⚙️  Escalating to a full restart (nginx -t already passed)..."
+                    sudo systemctl restart nginx || echo "❌ nginx restart failed"
+                    ;;
+            esac
         fi
 
         if wait_for "http://127.0.0.1:$NGINX_PORT/health" 20 "MyClaude Proxy (nginx)"; then
+            # Only the EDGE port is gated on edge health.
+            echo "$NGINX_PORT" > .nginx_port
             echo "✅ MyClaude Proxy is healthy and ready on port $NGINX_PORT!"
         else
-            echo "⚠️  nginx health check failed — sudo journalctl -u nginx -n 30"
+            # MM4: never leave the operator without the attempted coordinates.
+            echo "❌ nginx edge NOT ready. Attempted edge port: $NGINX_PORT"
+            echo "   Backend IS up: .litellm_port=$(cat .litellm_port 2>/dev/null)"
+            echo "   .nginx_port deliberately NOT written (claude() must not target a dead edge)"
+            echo "   nginx says:"; sudo journalctl -u nginx -n 20 --no-pager | sed 's/^/     /'
+            echo "   bound sockets:"; sudo ss -ltnp 2>/dev/null | grep -i nginx | sed 's/^/     /'
+            echo "   Recover: sudo nginx -t && sudo systemctl restart nginx && ./myclaude.sh restart"
         fi
 
         # --- prove the guard module was actually IMPORTED by the proxy -------
@@ -252,8 +320,11 @@ NGINX_EOF
         # 14*N in-flight per key and NVIDIA's 16-worker wall returns. Match on
         # the config path (not the binary name) so unrelated litellm installs
         # on this host are never touched.
-        PAT="--config $MYCLAUDE_DIR/config.yaml"
-        STRAYS=$(pgrep -f -- "$PAT" 2>/dev/null || true)
+        # DD4: pgrep -f takes an ERE. Escape the path so a repo move into a
+        # directory containing . + ( ) [ ] cannot match unrelated processes --
+        # this branch KILLS what it matches. Also exclude our own PID.
+        PAT="--config $(python3 -c 'import sys;print("".join("\\"+c if c in "[]\\.^$*+?(){}|" else c for c in sys.argv[1]))' "$MYCLAUDE_DIR/config.yaml")"
+        STRAYS=$(pgrep -f -- "$PAT" 2>/dev/null | grep -vw "$$" || true)
         if [ -n "$STRAYS" ]; then
             echo "🧹 Stray litellm process(es) holding our config.yaml: $(echo $STRAYS | tr '\n' ' ')"
             echo "   (they double the guard cap; terminating)"

@@ -457,6 +457,28 @@ else
   esac
 fi
 
+echo "═══════════ 6b. VISION ROUTING DETERMINISM (unguessable-number gate) ═══════════"
+# Why this is a GATE and not a probe: the Claude-Code aliases span a pool that is
+# half text-only (6 ultra + 6 super-vl per alias). An image landing on a text-only
+# deployment gets a NON-RETRYABLE 400. The vision-first fallback chain makes that
+# deterministic, and this proves it with a FRESH RANDOM 6-DIGIT NUMBER rendered
+# per call -- a colour question can pass on a guess, a number cannot.
+if [ ! -f tests/probe_vision_routing.py ]; then
+  warn "tests/probe_vision_routing.py missing — vision routing UNVERIFIED"
+else
+  timeout 300 ./venv/bin/python tests/probe_vision_routing.py --trials 4 \
+    --aliases claude-sonnet-5 claude-haiku-5 claude-3-5-sonnet-20241022-vision \
+    >/tmp/vr.log 2>&1
+  case $? in
+    0)   ok "vision routing deterministic on every probed alias (4 trials each)"
+         grep -E 'required|GATE:' /tmp/vr.log | sed 's/^/     /' ;;
+    124) bad "vision gate exceeded 300s and was KILLED — upstream stalling"
+         tail -12 /tmp/vr.log | sed 's/^/     /' ;;
+    *)   bad "VISION ROUTING REGRESSED — an image reached a text-only deployment"
+         tail -20 /tmp/vr.log | sed 's/^/     /' ;;
+  esac
+fi
+
 echo "═══════════ 7. GUARD VISIBILITY (guard.log / litellm.log / journal) ═══════════"
 # PER-SOURCE AUTHORITY -- forced by measurement on 2026-10-26, not by taste.
 # The guard's logger has TWO handlers by design:
