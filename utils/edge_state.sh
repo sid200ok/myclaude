@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # =============================================================================
 # utils/edge_state.sh -- authoritative edge/backend coordinates, by MEASUREMENT.
-# Version: 1.2   Date: 2026-11-20   Owner: myclaude
+# Version: 1.3   Date: 2026-11-23   Owner: myclaude
 #
 # WHY THIS FILE EXISTS
 #   On 2026-11-19 nginx was bound to one port while nginx -T advertised another,
@@ -221,7 +221,20 @@ if [ "$PINS" != "dynamic-only" ]; then
   RC=1
   EDGE_NOTE="${EDGE_NOTE}; .env PINS ports -- owner directive is DYNAMIC ONLY. Remove MYCLAUDE_*_PORT from .env (DECISIONS.md D-01)"
 fi
-if [ -n "$UNKNOWN" ] && [ "$RC" -eq 0 ]; then RC=3; fi
+# D-18: UNKNOWN outranks a RED that was DERIVED from the unreadable source.
+# The old guard only upgraded GREEN -> UNKNOWN. With sudo expired, ss -ltnp
+# cannot attribute owning pids and nginx -T cannot be read, so NGINX_BOUND is
+# empty BY CONSTRUCTION -> AUTH_EDGE empty -> RC=1 guaranteed. UNKNOWN could
+# never fire, and the 1) branch then prescribed `systemctl restart nginx`.
+# MEASURED 2026-11-23: edge=NONE rc=1 while the installer selftest's own
+# `ss -tuln` confirmed 45041 and 45855 LISTENING in the same session. The RED
+# was an artifact of blindness, not a divergence. D-04 corollary / D-15 rule 5.
+if [ -n "$UNKNOWN" ]; then
+  if [ "$RC" -ne 0 ]; then
+    EDGE_NOTE="${EDGE_NOTE}; RED DOWNGRADED to UNKNOWN -- it was derived while [$UNKNOWN], so it is not evidence of a divergence"
+  fi
+  RC=3
+fi
 
 if [ "$MODE" = json ]; then
   printf '{"edge":{"auth":"%s","bound":"%s","disk":"%s","declared":"%s","disk_match":"%s","declared_match":"%s","ok":%s},"backend":{"port":"%s","mainpid":"%s","bound":"%s","owner":"%s","foreign_listeners":"%s","declared":"%s","declared_match":"%s","ok":%s},"nginx":{"started":"%s","emerg_since_start":"%s","emerg_last400":"%s"},"port_pins":"%s","unknown":"%s","rc":%s}\n' \
@@ -231,7 +244,7 @@ if [ "$MODE" = json ]; then
 elif [ "$MODE" = quiet ]; then
   printf 'edge=%s backend=%s pins=%s rc=%s\n' "${AUTH_EDGE:-NONE}" "${BACK_CAND:-NONE}" "$PINS" "$RC"
 else
-  say "== EDGE STATE v1.2 (coordinates only; measured, never inferred) =="
+  say "== EDGE STATE v1.3 (coordinates only; measured, never inferred) =="
   printf '  %-28s %s\n' "nginx bound (kernel)"    "${NGINX_BOUND:-UNKNOWN}"
   printf '  %-28s %s\n' "nginx disk intent"       "${DISK_PORTS:-UNKNOWN}"
   printf '  %-28s %s\n' "authoritative edge"      "${AUTH_EDGE:-NONE}"
