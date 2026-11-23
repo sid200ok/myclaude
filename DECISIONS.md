@@ -596,6 +596,44 @@ behaviour change, and it must be tested on the path it disables.
 
 Reverting costs: an unattended install that stops and waits for a keystroke.
 
+CORRECTION to commit a7da495: its message carries a paragraph headed "PRD
+corrections", but the PRD patcher REFUSED (ACQUIRE_TIMEOUT=120 occurs twice, the
+count!=1 guard fired) and the commit touched only DECISIONS.md and bootstrap.sh.
+The message describes a fix the diff does not contain. The PRD is corrected in a
+LATER commit, replacing BOTH occurrences. a7da495 is pushed, so it is corrected
+here rather than rewritten.
+
+TENTH self-matching assertion: the check grep -c "printf 'y" counted the D-24
+comment that quotes the deleted line. Anchored to code it is 0. Seventh
+override of the stop rule in the same session -- the gate also printed PRD
+1/2 against a stated 0/0 and the commit went ahead.
+
+The verification claimed for D-24 did not test the change. --yes --dry-run ran
+the gate suite and printed the summary; it never printed "DRY-RUN: would
+execute", so the patched function was NOT reached. End-to-end forwarding is NOT
+OBSERVED. What IS proven: the export mechanism reaches a callee, and the export
+line precedes the single invocation.
+
+---
+
+## D-25 -- A dry run must not announce an install, and a test must reach the code it claims.
+
+Measured 2026-11-23. bootstrap --yes --dry-run printed "MyClaude installed and
+gated" after running only gates. Nothing was installed. The tool that gates the
+install emitted the exact false green this ledger exists to prevent.
+
+And the same run was used to claim D-24 was verified. It was not: the DRY branch
+inside the install function prints "DRY-RUN: would execute: bash ./install.sh"
+and that line never appeared, so the function containing the new export was
+never entered. A test that does not reach the changed line proves nothing about
+it, however green its output.
+
+Rule: a verification must name the line it exercised. If the marker printed by
+the changed branch is absent from the output, the change is UNVERIFIED -- say so
+and design a control that reaches it, rather than reporting the suite's green.
+
+Reverting costs: a false install claim, and a regression shipped as verified.
+
 STATUS 2026-11-23 (closing): callers measured. backup.sh guards with
 [[ -e ]], git_hygiene.sh with [ -f ] || continue, bootstrap.sh with
 [ -f ] || continue -- three of four SAFE. export_bundle.sh listed the retired
