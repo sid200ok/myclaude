@@ -340,7 +340,7 @@ audit_modes() {
     say "   ✅ no CRLF"
   fi
   local nm
-  for nm in myclaude.sh build_config.sh install.sh uninstall.sh setup-tls.sh \
+  for nm in myclaude.sh build_config.sh install.sh uninstall.sh \
             myclaude_doctor.sh bootstrap.sh utils/export_bundle.sh utils/git_hygiene.sh \
             utils/mem_gate.sh tests/guard_forensics.py tests/assert_zero_tolerance.py; do
     [ -f "$nm" ] || continue
