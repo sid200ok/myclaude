@@ -1,8 +1,8 @@
 # MyClaude: Production-Ready AI Proxy System
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![GitHub stars](https://img.shields.io/github/stars/S-V-J/myclaude?style=social)](https://github.com/S-V-J/myclaude/stargazers)
-[![GitHub forks](https://img.shields.io/github/forks/S-V-J/myclaude?style=social)](https://github.com/S-V-J/myclaude/network/members)
+[![GitHub stars](https://img.shields.io/github/stars/sid200ok/myclaude?style=social)](https://github.com/sid200ok/myclaude/stargazers)
+[![GitHub forks](https://img.shields.io/github/forks/sid200ok/myclaude?style=social)](https://github.com/sid200ok/myclaude/network/members)
 
 ## 🚀 Overview
 
@@ -36,8 +36,8 @@ MyClaude is a production-ready Claude Code → NVIDIA NIM proxy built on declara
 
 If you find this project useful, please consider sponsoring its development:
 
-[![Sponsor](https://img.shields.io/static/v1?label=Sponsor&message=%E2%9D%A4&logo=GitHub&color=EA4AAA&style=for-the-badge)](https://github.com/sponsors/S-V-J)
-[![GitHub Sponsors](https://img.shields.io/badge/GitHub-Sponsor-EA4AAA?style=for-the-badge&logo=github&logoColor=white)](https://github.com/sponsors/S-V-J)
+[![Sponsor](https://img.shields.io/static/v1?label=Sponsor&message=%E2%9D%A4&logo=GitHub&color=EA4AAA&style=for-the-badge)](https://github.com/sponsors/sid200ok)
+[![GitHub Sponsors](https://img.shields.io/badge/GitHub-Sponsor-EA4AAA?style=for-the-badge&logo=github&logoColor=white)](https://github.com/sponsors/sid200ok)
 
 *Even a small contribution (e.g., $2) or a ⭐ star on this repository is highly appreciated. Thank you for believing in practical, open-source engineering!*
 
@@ -49,15 +49,15 @@ If you find this project useful, please consider sponsoring its development:
 
 ```bash
 # Clone (HTTPS) and install with automatic dependency detection
-git clone https://github.com/S-V-J/myclaude.git ~/myclaude
+git clone https://github.com/sid200ok/myclaude.git ~/myclaude
 cd ~/myclaude
 sudo ./install.sh
 
 # Or over SSH:
-# git clone git@github.com:S-V-J/myclaude.git ~/myclaude
+# git clone git@github.com:sid200ok/myclaude.git ~/myclaude
 
 # Or with the GitHub CLI:
-# gh repo clone S-V-J/myclaude ~/myclaude
+# gh repo clone sid200ok/myclaude ~/myclaude
 ```
 
 That's it! The installation script **automatically**:
@@ -429,7 +429,7 @@ MyClaude is licensed under the [MIT License](LICENSE).
 
 If you encounter issues or have questions:
 1. Check the 🔧 Troubleshooting section above
-2. Review existing [GitHub Issues](https://github.com/S-V-J/myclaude/issues)
+2. Review existing [GitHub Issues](https://github.com/sid200ok/myclaude/issues)
 3. Submit a new issue with detailed reproduction steps
 4. For critical issues, contact maintainers directly
 
