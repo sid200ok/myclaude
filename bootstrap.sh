@@ -197,13 +197,17 @@ assert_install_contract() {
     grep -qF -- "$tok" install.sh || warn "install.sh no longer references $tok -- its rendering may be stale"
   done
   grep -qE 'limit_req_zone' install.sh || warn "install.sh contains no limit_req_zone: the two
-     zones (myclaude_global, myclaude_apikey) may be unmet, and a missing zone is
+     zone (api_key_limit, keyed on the x-api-key/Authorization map) may be unmet.
+     myclaude_global and myclaude_apikey were RETIRED as unreferenced orphans (D-05).
+     A missing zone is
      a HARD 'nginx -t' failure that bricks the start path."
   # The one defect that makes install.sh unusable unattended.
-  if grep -qE 'read -rp? .*Continue anyway' install.sh; then
+  # D-22: warn only when the prompt exists AND there is no non-interactive escape.
+  if grep -qE 'read -rp? .*Continue anyway' install.sh && ! grep -qF 'MYCLAUDE_ASSUME_YES' install.sh; then
     warn "install.sh's check_existing_installation() prompts interactively. Under
      'curl | bash' or CI with no tty this HANGS FOREVER. bootstrap answers it
-     below, but install.sh should grow a --yes flag (see patch spec B-2)."
+     below. install.sh ALREADY honours MYCLAUDE_ASSUME_YES=true and a non-tty
+     check, so the unattended hang this warns about is closed (patch spec B-2)."
     INTERACTIVE_PROMPT=1
   else
     INTERACTIVE_PROMPT=0
