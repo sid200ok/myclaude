@@ -217,7 +217,7 @@ bash utils/rotate_keys.sh --rotate
 ./myclaude.sh restart
 
 # Enable HTTPS/TLS
-sudo ./setup-tls.sh --domain api.example.com
+sudo ./install.sh --https --domain api.example.com
 ```
 
 ### Backup & Recovery

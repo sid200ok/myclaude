@@ -483,3 +483,45 @@ bound socket on the multi-site path. One writer, one contract.
 
 Action: git mv setup-tls.sh attic/setup-tls.sh.retired. Reverting costs a
 second broken TLS entry point and a cp that can clobber the live site.
+
+CORRECTION 2026-11-23 (later still): the retirement was ITSELF partial, in the
+same shape as the defect it names. Moving the artifact left SEVEN callers
+pointing at it -- README:220 (a user-facing invocation that now fails),
+README:336 and :382, PRD:289, utils/export_bundle.sh:108, utils/backup.sh:84,
+utils/git_hygiene.sh:343, bootstrap.sh:349. bootstrap guards with
+[ -f "$f" ] || continue and is safe; the other three shell callers were NOT
+OBSERVED at the time of the move. Removing a script while leaving its callers
+is the same error as removing the seds while leaving the cp.
+
+Also measured: NGINX_CONF is /etc/nginx/sites-ENABLED/myclaude, so the cp at 209
+would have written the retired template directly over the ENABLED path,
+bypassing sites-available. And .env carries HTTPS_PORT=0 lines on this box, so
+the abort fires at the FIRST grep (line 180), not merely at NGINX_PORT -- an
+earlier note reasoned that install.sh writes HTTPS_PORT and therefore the grep
+would succeed. That code exists; this .env predates it. Both facts are true and
+the reasoning was wrong.
+
+Process: the staging gate printed ^attic/ = 1 against a stated must-be-0 and
+the commit went ahead anyway. THIRD occurrence, after dropin rc=3 and
+dead-sed=1. git mv stages an ignored destination when the source was tracked,
+so a tracked file ended up inside an ignored directory. Resolved by
+git rm --cached and an amend of the unpushed commit, keeping the local archive.
+
+---
+
+## D-21 — A retirement is not finished until its callers are repointed.
+
+Measured 2026-11-23: setup-tls.sh was moved to attic and seven references
+survived, one of them an instruction a user would copy and run.
+
+The unit of change is the CONTRACT, not the file. Moving or deleting an
+artifact changes every call site, and a retirement that stops at the artifact
+has moved the failure from runtime to the next person who follows the docs.
+
+Rule, mechanical: before moving any script, enumerate its callers with
+grep -rn over *.sh and *.md, classify each as guarded or unguarded, and repoint
+or guard every one in the SAME commit. A gate that prints a non-zero count
+against a stated zero is a STOP, not a note -- three times now it has been
+overridden, and twice the override hid a real defect.
+
+Reverting costs: a documented command that cannot run.
