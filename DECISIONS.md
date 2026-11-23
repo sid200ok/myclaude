@@ -634,6 +634,39 @@ and design a control that reaches it, rather than reporting the suite's green.
 
 Reverting costs: a false install claim, and a regression shipped as verified.
 
+---
+
+## D-26 -- Measure the BRANCH, not the line number.
+
+Measured 2026-11-23, one turn after writing D-24 ("read the branch you change")
+and D-25 ("a test must reach the code it claims").
+
+The D-25 patch replaced the summary string "MyClaude installed and gated" with
+"gates passed (DRY-RUN: nothing was installed)". The measurement taken first was
+grep -n, which returned ONE line number, 390. It did not show whether that line
+sits inside a DRY branch or is the shared final summary. The write went ahead.
+
+It is the shared summary. So a REAL bootstrap run, with no --dry-run, announced
+that nothing was installed. A false claim in the opposite direction, in the
+installer's own success path -- created by the patch whose stated purpose was to
+remove a false claim.
+
+The note accompanying that patch even named the hazard and said to SKIP the
+write if the summary was shared. The hazard was named, the check was not run.
+
+Fix: the message is conditional on DRY, which is correct whether the line is
+shared or dry-only. Verified by a run that DOES reach the summary.
+
+Also corrected: PRD still described install.sh as generating "port pins", which
+D-01 removed and --selftest asserts are IGNORED; and its "container-verified 8/8"
+is now marked NOT RE-OBSERVED rather than reading as current evidence.
+
+Rule: a line number is a location, not a context. Before changing a statement,
+read the enclosing branch and every path that reaches it. grep -n answers
+"where", never "when".
+
+Reverting costs: an installer that tells the operator it did nothing.
+
 STATUS 2026-11-23 (closing): callers measured. backup.sh guards with
 [[ -e ]], git_hygiene.sh with [ -f ] || continue, bootstrap.sh with
 [ -f ] || continue -- three of four SAFE. export_bundle.sh listed the retired

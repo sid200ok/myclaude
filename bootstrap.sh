@@ -387,7 +387,15 @@ sys.exit(1 if bad else 0)"
 summary() {
   local lp np
   lp="$(cat .litellm_port 2>/dev/null || echo '?')"; np="$(cat .nginx_port 2>/dev/null || echo '?')"
-  printf '\n🟢 MyClaude gates passed (DRY-RUN: nothing was installed).\n'
+  # D-26: this summary is reached by BOTH paths. Labelling it DRY-RUN
+  # unconditionally made a REAL install announce that nothing was installed --
+  # a false claim in the opposite direction, introduced by the D-25 patch after
+  # measuring only the line NUMBER and not its BRANCH.
+  if [ "${DRY:-0}" -eq 1 ]; then
+    printf '\n🟢 MyClaude gates passed (DRY-RUN: nothing was installed).\n'
+  else
+    printf '\n🟢 MyClaude installed and gated.\n'
+  fi
   printf '   LiteLLM  : http://127.0.0.1:%s\n' "$lp"
   printf '   Edge     : http://127.0.0.1:%s   <- point Claude Code here\n' "$np"
   printf '   Control  : ./myclaude.sh [start|restart|status|stop]\n'
