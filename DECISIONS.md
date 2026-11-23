@@ -263,8 +263,13 @@ recommendation. D-13 forbids proposing rotation and none is proposed.
 PRECISION 2026-11-23: the shape regex nvapi-[A-Za-z0-9_-]{20,} ALSO matches the
 shipped placeholder nvapi-placeholder-replace-with-your-key-1, so a shape hit
 is not evidence of a live credential. At ef44102d71 the shape hits are in
-README.md, install.sh and readme.txt; install.sh is expected to classify as
-PLACEHOLDER. Only the REAL count is an exposure claim. Counts, never values.
+README.md, install.sh and readme.txt. CLASSIFIED 2026-11-23 by counts only:
+README.md REAL=0 PLACEHOLDER=4; install.sh REAL=0 PLACEHOLDER=4;
+readme.txt REAL=5 PLACEHOLDER=0. So the published exposure is exactly FIVE
+real credentials in ONE file, readme.txt, at ef44102d71, which is an ancestor
+of origin/master. readme.txt is absent from the working tree -- history only.
+The install.sh and README.md hits were shape-match false positives, as
+predicted. Repository is now PRIVATE. No rotation is proposed (D-13).
 
 ---
 
@@ -371,3 +376,55 @@ rationale. That is a guard_forensics finding ID, not this entry. The ledger
 entry for ACQUIRE is D-02. Read those comments as D-02.
 
 Reverting costs: every fresh install silently bypasses the proxy.
+STATUS 2026-11-23: myclaude.sh, the OTHER publisher, was READ and is EXONERATED.
+It writes .litellm_port at line 224 and .nginx_port at 273, each after a
+positive probe, and line 279 explicitly refuses to write .nginx_port on a dead
+edge. It already obeyed D-09. Only install.sh lacked the obligation.
+
+---
+
+## D-18 — UNKNOWN outranks a RED derived from an unreadable source.
+
+Measured 2026-11-23. edge_state.sh v1.2 reported `edge=NONE ... rc=1` and
+prescribed `sudo systemctl restart nginx`, while dropin_apply.sh reported
+rc=3 UNKNOWN for the SAME expired credential cache.
+
+The RED was an artifact. edge_state guards with
+`if [ -n "$UNKNOWN" ] && [ "$RC" -eq 0 ]; then RC=3; fi` -- it only upgrades
+GREEN. With sudo expired, ss -ltnp cannot attribute owning pids and nginx -T
+cannot be read, so NGINX_BOUND is empty BY CONSTRUCTION, AUTH_EDGE is empty,
+and RC=1 is guaranteed. UNKNOWN can never fire on the path that needs it most.
+
+Independent proof it was blindness, not divergence: the installer selftest in
+the SAME session printed "occupied port 45855 correctly avoided" and
+"occupied port 45041 correctly avoided". That check runs `ss -tuln | grep -q`
+and only prints OK when the port IS listening. nginx was alive throughout.
+
+This is D-04's corollary and D-15 rule 5 -- both already in this ledger. The
+rule was recorded; the code was never fixed. Recording a rule is not applying
+it. v1.3 downgrades ANY non-zero RC to 3 when a source was unreadable, and
+says so in the note.
+
+Reverting costs: a false RED that prescribes a restart of a healthy edge.
+
+---
+
+## D-19 — A root-running script must not hand the service user's files to root.
+
+Measured 2026-11-23 in setup-tls.sh: `set -euo pipefail` at line 6, an EUID
+refusal at line 60, and at line 189 `sed -i` on $REPO_DIR/.env. GNU sed -i
+writes a replacement file owned by the INVOKING user. Under sudo that is root,
+and .env is mode 600 -- so the service user loses read access to its own
+credentials. State at measurement was ML:ML 600, so it had not yet fired.
+
+This is NOT a D-13 violation: HTTPS_PORT is a non-secret line. The defect is
+that the edit can lock the owner out of the file that holds the keys. Fixed by
+capturing owner+mode, editing, and restoring both.
+
+Also measured: line 218 wrote to $REPO_DIR/nginx-myclaude.conf, which is absent
+-- both copies are attic/*.retired. Under set -e the first such sed aborts the
+script AFTER certbot has already edited the live nginx block, leaving TLS half
+configured. Those __PLACEHOLDER__ tokens also never existed in the rendered
+site (install.sh K10). All dead sed lines targeting that path were removed.
+
+Reverting costs: a TLS run that half-applies and a .env the service cannot read.

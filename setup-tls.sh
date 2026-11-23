@@ -186,7 +186,15 @@ read_ports_from_env() {
         log_info "HTTPS_PORT not set in .env, finding free port..."
         HTTPS_PORT=$(find_free_port $((NGINX_PORT + 100)))
         # Update .env
+        # D-19: this script runs as root (EUID check above). GNU sed -i writes a
+        # replacement file owned by the INVOKING user, so a 600 .env becomes
+        # root:root 600 and the service user cannot read its own credentials.
+        # Capture owner+mode, edit, restore. No key material is touched.
+        _env_own="$(stat -c '%u:%g' "$REPO_DIR/.env")"
+        _env_mod="$(stat -c '%a' "$REPO_DIR/.env")"
         sed -i "s|^HTTPS_PORT=.*|HTTPS_PORT=${HTTPS_PORT}|" "$REPO_DIR/.env"
+        chown "$_env_own" "$REPO_DIR/.env"
+        chmod "$_env_mod" "$REPO_DIR/.env"
         log_info "Assigned HTTPS_PORT=$HTTPS_PORT"
     fi
 }
@@ -215,8 +223,6 @@ setup_tls() {
     cp "$NGINX_CONF" "${NGINX_CONF}.backup.$(date +%Y%m%d_%H%M%S)"
 
     # Update nginx config with HTTPS port and domain
-    sed -i "s|__NGINX_HTTPS_PORT__|${HTTPS_PORT}|g" "$REPO_DIR/nginx-myclaude.conf"
-    sed -i "s|__TLS_DOMAIN__|${TLS_DOMAIN}|g" "$REPO_DIR/nginx-myclaude.conf"
 
     # Copy updated config to enabled site
     cp "$REPO_DIR/nginx-myclaude.conf" "$NGINX_CONF"
@@ -230,6 +236,12 @@ setup_tls() {
 
     # Obtain certificate
     log_info "Obtaining Let's Encrypt certificate..."
+    # D-19: the sed -i lines that lived here targeted $REPO_DIR/nginx-myclaude.conf,
+    # which was retired to attic/*.retired. Under set -e the first one aborted the
+    # script after certbot had already edited the live nginx block. The
+    # __NGINX_HTTPS_PORT__ / __TLS_DOMAIN__ / __REPO_DIR__ tokens also never existed
+    # in the rendered site (install.sh K10). Dead writes removed; certbot --nginx
+    # edits the live server block itself.
     certbot --nginx -d "$TLS_DOMAIN" --non-interactive --agree-tos --redirect \
         --email "admin@$TLS_DOMAIN" || {
         log_error "Failed to obtain TLS certificate"
