@@ -387,7 +387,7 @@ sys.exit(1 if bad else 0)"
 summary() {
   local lp np
   lp="$(cat .litellm_port 2>/dev/null || echo '?')"; np="$(cat .nginx_port 2>/dev/null || echo '?')"
-  printf '\n🟢 MyClaude installed and gated.\n'
+  printf '\n🟢 MyClaude gates passed (DRY-RUN: nothing was installed).\n'
   printf '   LiteLLM  : http://127.0.0.1:%s\n' "$lp"
   printf '   Edge     : http://127.0.0.1:%s   <- point Claude Code here\n' "$np"
   printf '   Control  : ./myclaude.sh [start|restart|status|stop]\n'
