@@ -346,7 +346,7 @@ gates() {
   local PY=./venv/bin/python; [ -x "$PY" ] || PY="$PYBIN"
 
   run_gate "bash -n on every shell entrypoint" \
-    bash -c 'for f in myclaude.sh build_config.sh install.sh uninstall.sh setup-tls.sh myclaude_doctor.sh utils/*.sh tests/*.sh bootstrap.sh; do [ -f "$f" ] || continue; bash -n "$f" || { echo "SYNTAX FAIL $f" >&2; exit 1; }; done'
+    bash -c 'for f in myclaude.sh build_config.sh install.sh uninstall.sh myclaude_doctor.sh utils/*.sh tests/*.sh bootstrap.sh; do [ -f "$f" ] || continue; bash -n "$f" || { echo "SYNTAX FAIL $f" >&2; exit 1; }; done'
   run_gate "python AST gate (no __pycache__ written)" \
     "$PY" -c "
 import ast, pathlib, sys

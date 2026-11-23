@@ -81,7 +81,6 @@ create_backup() {
         "install.sh"
         "uninstall.sh"
         "litellm.service.template"
-        "setup-tls.sh"
     )
 
     for item in "${config_files[@]}"; do
