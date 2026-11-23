@@ -444,3 +444,42 @@ configured. Those __PLACEHOLDER__ tokens also never existed in the rendered
 site (install.sh K10). All dead sed lines targeting that path were removed.
 
 Reverting costs: a TLS run that half-applies and a .env the service cannot read.
+
+CORRECTION 2026-11-23 (later): the D-19 patch was PARTIAL and commit 2caac54
+OVERCLAIMED. Reading the whole region showed three MORE live references to the
+retired template -- a guard at 192 that aborts, its error at 193, and a cp at
+209 that would overwrite the LIVE rendered site with the retired template.
+Removing the placeholder substitutions while LEAVING that cp is worse than
+leaving both: restore the file from attic and an unsubstituted template gets
+installed. Two further defects in the same region:
+  - read_ports_from_env greps NGINX_PORT= and LITELLM_PORT= from .env. Those
+    keys do not exist there; the ports live in .nginx_port / .litellm_port.
+    Under set -euo pipefail a failing grep in a pipeline makes the ASSIGNMENT
+    return non-zero and the script exits before doing anything. utils/status.sh
+    documents this same failure at its lines 10-11 and was fixed there, never
+    here.
+  - the rollback mv recomputes $(date +%Y%m%d_%H%M%S) seconds after the backup
+    cp computed it, so the restore targets a filename that does not exist.
+
+---
+
+## D-20 — Retire a script with the artifact it depends on.
+
+setup-tls.sh is built on $REPO_DIR/nginx-myclaude.conf, a repo-resident nginx
+template. That template was retired to attic/*.retired when the architecture
+changed: myclaude.sh and install.sh now RENDER the live site directly. The
+script was left in the tree, pointing at a file that no longer exists.
+
+Patching it piecemeal was the wrong instrument. Every defect found -- the dead
+seds, the aborting guard, the destructive cp, the broken rollback, the wrong
+port source -- is a symptom of ONE fact: it targets an architecture that is
+gone. A script whose central artifact has been retired must be retired with
+it, not repaired line by line.
+
+TLS is not lost. install.sh --https --domain already does it correctly:
+certbot --nginx edits the live server block, then the D-04 apply gates on
+nginx -t, counts enabled sites, restarts when sole-site, and verifies the
+bound socket on the multi-site path. One writer, one contract.
+
+Action: git mv setup-tls.sh attic/setup-tls.sh.retired. Reverting costs a
+second broken TLS entry point and a cp that can clobber the live site.
