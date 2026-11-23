@@ -526,6 +526,39 @@ overridden, and twice the override hid a real defect.
 
 Reverting costs: a documented command that cannot run.
 
+---
+
+## D-23 — A gate must cover exactly what the measurement covered.
+
+Measured 2026-11-23, two failures in one session, both mine.
+
+NINTH self-matching assertion. The bootstrap patch replaced a warning naming
+myclaude_global/myclaude_apikey with text saying they were RETIRED -- and the
+verification was grep -c 'myclaude_global' with a stated expectation of 0. The
+token survives in the sentence explaining its retirement. The check counted my
+own prose. Same shape as the sudo -n test -r changelog, the sed/nginx-myclaude
+comment and the __NGINX_HTTPS_PORT__ note. The question is SEMANTIC -- does the
+script still ASSERT the retired zones are required -- so the check is
+grep -cE 'zone=(myclaude_global|myclaude_apikey)' plus reading the warn text.
+
+SCOPE MISMATCH. Step 1 grepped *.md AND *.sh and found S-V-J in four files.
+Step 3 patched two. Step 5 gated two and printed "S-V-J in docs: 0" -- true for
+docs, silent about the shell files. The worst survivor was
+git_hygiene.sh:315, the git clone --mirror command an operator runs BEFORE a
+history rewrite to protect against loss. Pointed at the old namespace, it would
+mirror a stranger's repo if that name is ever reclaimed. The hazard I fixed for
+origin was left standing in the safety net.
+
+Rule: the gate's file set, pattern and anchoring must be DERIVED from the
+measurement that found the problem, not retyped narrower. And a count whose
+expectation is zero must be checked against CODE, never against the changelog
+that names the thing being removed.
+
+Sixth override of the stop rule, and the second time the override hid a real
+defect. A printed count against a stated expectation is a STOP.
+
+Reverting costs: a backup command that mirrors the wrong repository.
+
 STATUS 2026-11-23 (closing): callers measured. backup.sh guards with
 [[ -e ]], git_hygiene.sh with [ -f ] || continue, bootstrap.sh with
 [ -f ] || continue -- three of four SAFE. export_bundle.sh listed the retired
