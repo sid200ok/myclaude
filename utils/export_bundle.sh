@@ -105,7 +105,7 @@ declare -a EXCLUDES=()
 declare -a WHOLE=(
   config.yaml config_base.yaml
   myclaude.sh build_config.sh install.sh uninstall.sh myclaude_doctor.sh
-  concurrency_guard.py setup-tls.sh bootstrap.sh
+  concurrency_guard.py bootstrap.sh
   requirements.txt requirements-dev.txt requirements.lock.txt
   logrotate-myclaude litellm.service.template
   models/gen_scenes.py

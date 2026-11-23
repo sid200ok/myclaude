@@ -525,3 +525,28 @@ against a stated zero is a STOP, not a note -- three times now it has been
 overridden, and twice the override hid a real defect.
 
 Reverting costs: a documented command that cannot run.
+
+STATUS 2026-11-23 (closing): callers measured. backup.sh guards with
+[[ -e ]], git_hygiene.sh with [ -f ] || continue, bootstrap.sh with
+[ -f ] || continue -- three of four SAFE. export_bundle.sh listed the retired
+file in WHOLE; the entry was removed. README:220 repointed, README:336 tree
+entry removed, README:382 and PRD:289 corrected (PRD said KEEP for a retired
+file).
+
+COST OF THE REPOINT, stated rather than hidden: setup-tls.sh was a TLS-only
+operation on an existing install. install.sh --https re-runs the whole
+installer, including discover_ports, so enabling TLS now re-allocates ports
+and restarts the stack. It works; it is heavier. The README line says so.
+
+EIGHTH pipeline-status instance, and the sharpest: the probe
+`git check-ignore -v attic/setup-tls.sh.retired | sed ... || printf NOT-ignored`
+printed nothing and neither fallback fired. Two causes stacked. git check-ignore
+SUPPRESSES TRACKED PATHS by default -- it needs --no-index -- so it was blind to
+exactly the anomaly under investigation, a tracked file inside an ignored
+directory. And | sed made the pipeline status sed's, so || was unreachable.
+The .gitignore grep is what settled it. Lesson: when a probe reports silence
+about the very thing you suspect, check whether the probe can see it at all.
+
+PROCESS: one repoint paste produced ZERO output, not even the trailing marker.
+It was re-run. A block that prints nothing has not been shown to run; silence
+is not success. Every block now ends with an explicit MARKER.

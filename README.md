@@ -333,7 +333,6 @@ myclaude/
 ├── build_config.sh       # Combines scene YAML files into config.yaml
 ├── install.sh            # One-command installer (multi-distro support)
 ├── myclaude.sh           # Dynamic port manager & systemd launcher
-├── setup-tls.sh          # Let's Encrypt TLS/SSL setup script
 ├── uninstall.sh          # Complete removal utility
 ├── models/               # Scene YAMLs + generator (NOT under utils/)
 │   ├── gen_scenes.py
@@ -379,7 +378,7 @@ myclaude/
 | **nginx** | Security headers (X-Content-Type-Options, X-Frame-Options, Referrer-Policy), admin surface denied (`/admin`, `/config`, `/keys`, `/spend` → 404), SSE unbuffered (`proxy_buffering off`) |
 | **Rate Limiting** | Per-API-key 30 r/m via one nginx `limit_req` zone keyed on the `x-api-key`/`Authorization` map (see Rate Limiting above) |
 | **File Permissions** | `.env` = 600, install directory = 750, owned by service user |
-| **TLS/SSL** | TLS 1.2/1.3 only, modern cipher suites, HSTS, OCSP stapling (when enabled via setup-tls.sh) |
+| **TLS/SSL** | TLS 1.2/1.3 only, modern cipher suites, HSTS, OCSP stapling (when enabled via `install.sh --https --domain`; note this re-runs the installer and re-allocates ports) |
 | **Process Isolation** | systemd service isolation, nginx worker process separation |
 | **Secrets Management** | API keys never logged, master key auto-generated, .env file protected |
 
