@@ -3,7 +3,7 @@
 # bootstrap.sh -- non-interactive front-end + quality gates for MyClaude. v1.0
 # Date: 2026-10-30
 #
-#   git clone git@github.com:S-V-J/myclaude.git && cd myclaude \
+#   git clone git@github.com:sid200ok/myclaude.git && cd myclaude \
 #     && ./bootstrap.sh --keys 'k1,k2,k3,k4,k5,k6,master'
 #
 # WHY THIS IS NOT A SECOND INSTALLER

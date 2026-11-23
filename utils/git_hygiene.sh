@@ -312,7 +312,7 @@ EOF
   if [ "${MYCLAUDE_ALLOW_HISTORY_REWRITE:-NO}" = "YES" ]; then
     warn "   Gate OPEN (MYCLAUDE_ALLOW_HISTORY_REWRITE=YES). Commands, for the record:"
     warn "     pip install git-filter-repo"
-    warn "     git clone --mirror git@github.com:S-V-J/myclaude.git /tmp/mc-backup-mirror  # FIRST"
+    warn "     git clone --mirror git@github.com:sid200ok/myclaude.git /tmp/mc-backup-mirror  # FIRST"
     warn "     git filter-repo --invert-paths --path-glob '*.log' --path .env --path-glob '*.bak*'"
     warn "     git push --force --all origin && git push --force --tags origin"
     warn "   Every existing clone must re-clone. Announce it."
