@@ -559,6 +559,43 @@ defect. A printed count against a stated expectation is a STOP.
 
 Reverting costs: a backup command that mirrors the wrong repository.
 
+---
+
+## D-24 -- Forward a CONTRACT, do not fake an answer. And read the branch you change.
+
+Measured 2026-11-23. The D-22 patch made bootstrap's INTERACTIVE_PROMPT condition
+require the ABSENCE of MYCLAUDE_ASSUME_YES in install.sh. install.sh has it, so
+the flag became 0 and the --yes branch could never fire. Reading the region
+showed the consequence: the else branch runs install.sh with an INHERITED TTY,
+and bootstrap's export block carries seven variables, NONE of them
+MYCLAUDE_ASSUME_YES. So `bootstrap --yes` PROMPTED. A change intended to remove
+a false warning broke the unattended install path -- the product's core promise.
+
+The branch it replaced was already dead: `printf 'y\n' | bash ./install.sh ...
+< /dev/null`. The REDIRECTION OVERRIDES THE PIPE, so stdin was empty from the
+first read and the y was discarded. Its comment claimed it answered the prompt.
+It never did; it only appeared to work once install.sh grew a non-tty escape.
+
+Fix: export MYCLAUDE_ASSUME_YES=true when ASSUME_YES=1, delete the pipe hack,
+one invocation for both modes. The env var IS the contract; faking keystrokes
+into a pipe is not.
+
+Two prose defects from the same patch, both mine: the zone warning read "the two
+zone (api_key_limit...)" after I removed the plural noun and left the quantifier;
+and the interactive warn said the hang "is closed" inside a branch that fires
+ONLY when the escape is ABSENT. A sentence must be true in the branch that
+prints it.
+
+Also corrected in PRD: hardcoded ports 45275/46411 sat inside the sentence that
+says "Never assume a port", and ACQUIRE_TIMEOUT=120 contradicted D-02's measured
+258 -- a reader following PRD would reintroduce the guard's own 503.
+
+Rule: before changing a condition, read what BOTH branches do and what the
+callee actually receives. A flag that no longer fires is not a cleanup; it is a
+behaviour change, and it must be tested on the path it disables.
+
+Reverting costs: an unattended install that stops and waits for a keystroke.
+
 STATUS 2026-11-23 (closing): callers measured. backup.sh guards with
 [[ -e ]], git_hygiene.sh with [ -f ] || continue, bootstrap.sh with
 [ -f ] || continue -- three of four SAFE. export_bundle.sh listed the retired

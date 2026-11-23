@@ -196,7 +196,7 @@ assert_install_contract() {
   for tok in __REPO_DIR__ __SERVICE_USER__ __PORT__; do
     grep -qF -- "$tok" install.sh || warn "install.sh no longer references $tok -- its rendering may be stale"
   done
-  grep -qE 'limit_req_zone' install.sh || warn "install.sh contains no limit_req_zone: the two
+  grep -qE 'limit_req_zone' install.sh || warn "install.sh contains no limit_req_zone: the
      zone (api_key_limit, keyed on the x-api-key/Authorization map) may be unmet.
      myclaude_global and myclaude_apikey were RETIRED as unreferenced orphans (D-05).
      A missing zone is
@@ -207,7 +207,7 @@ assert_install_contract() {
     warn "install.sh's check_existing_installation() prompts interactively. Under
      'curl | bash' or CI with no tty this HANGS FOREVER. bootstrap answers it
      below. install.sh ALREADY honours MYCLAUDE_ASSUME_YES=true and a non-tty
-     check, so the unattended hang this warns about is closed (patch spec B-2)."
+     check, so this branch fires ONLY when that escape is ABSENT -- the hang is REAL."
     INTERACTIVE_PROMPT=1
   else
     INTERACTIVE_PROMPT=0
@@ -287,20 +287,20 @@ delegate() {
          MYCLAUDE_SELINUX="$SELINUX" \
          MYCLAUDE_HAVE_SYSTEMD="$HAVE_SYSTEMD" \
          MYCLAUDE_AUTO_INSTALL_DEPS="${MYCLAUDE_AUTO_INSTALL_DEPS:-true}"
+  # D-24: install.sh honours MYCLAUDE_ASSUME_YES. Export the CONTRACT instead of
+  # trying to answer a prompt through a pipe. Without this, --yes falls through
+  # to the plain invocation with an inherited TTY and install.sh PROMPTS.
+  if [ "${ASSUME_YES:-0}" -eq 1 ]; then export MYCLAUDE_ASSUME_YES=true; fi
   if [ "$DRY" -eq 1 ]; then
     say "DRY-RUN: would execute:  bash ./install.sh ${args[*]-}"
     return 0
   fi
-  if [ "$ASSUME_YES" -eq 1 ] && [ "${INTERACTIVE_PROMPT:-0}" -eq 1 ]; then
-    # Answer the known prompt once, then close stdin so a SECOND unexpected
-    # prompt fails fast instead of hanging -- a hang is far harder to debug
-    # than an immediate EOF error.
-    printf 'y\n' | bash ./install.sh "${args[@]+"${args[@]}"}" < /dev/null \
-      || die "install.sh exited non-zero. If the message above mentions EOF, an
-     unexpected interactive prompt remains -- add --yes handling to install.sh."
-  else
-    bash ./install.sh "${args[@]+"${args[@]}"}" || die "install.sh failed; its output above is the diagnostic"
-  fi
+  # D-24: the old branch was `printf 'y\n' | bash ./install.sh ... < /dev/null`.
+  # The REDIRECTION OVERRIDES THE PIPE: stdin was empty from the first read and
+  # the y was discarded. It never answered anything -- it only appeared to work
+  # once install.sh grew a non-tty escape. MYCLAUDE_ASSUME_YES is exported above,
+  # so one invocation is correct for both --yes and interactive runs.
+  bash ./install.sh "${args[@]+"${args[@]}"}" || die "install.sh failed; its output above is the diagnostic"
   ok "install.sh completed"
 
   if [ "$SELINUX" = "Enforcing" ] && have setsebool; then
