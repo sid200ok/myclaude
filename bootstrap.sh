@@ -402,9 +402,15 @@ summary() {
   printf '   Diagnose : ./myclaude_doctor.sh\n'
   printf '   Forensics: ./venv/bin/python tests/guard_forensics.py --journal\n'
   printf '   Re-gate  : ./bootstrap.sh --verify\n'
-  printf '\n   ⚠ PUSH GATE: git history currently holds 92 REAL key occurrences in\n'
-  printf '     readme.txt (absent from the tree) and .env @ f407fc7190. Run\n'
-  printf '     utils/git_hygiene.sh and resolve the overlap BEFORE pushing.\n'
+  # D-27: this block hardcoded counts that drifted (92 occurrences vs 5 unique
+  # REAL values measured at ef44102d71), named a commit measured LOCAL-ONLY, and
+  # said "BEFORE pushing" unconditionally while D-14 permits a PRIVATE push.
+  # It also implied rotation, which D-13 forbids. State the POLICY, not a count.
+  printf '\n   ⚠ PUSH POLICY (D-13 / D-14): git history holds real credentials.\n'
+  printf '     Rotation is FORBIDDEN by owner directive, so the remedy is\n'
+  printf '     DISTRIBUTION: PRIVATE or LOCAL only. Never a public remote.\n'
+  printf '     Check before pushing: gh repo view <owner>/<repo> --json visibility\n'
+  printf '     Counts and commit ids: run utils/git_hygiene.sh, do not trust prose.\n'
 }
 
 case "$MODE" in
