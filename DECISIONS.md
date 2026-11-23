@@ -667,6 +667,44 @@ read the enclosing branch and every path that reaches it. grep -n answers
 
 Reverting costs: an installer that tells the operator it did nothing.
 
+---
+
+## D-27 -- A truncated view is not a measurement. CORRECTS D-25.
+
+Measured 2026-11-23. D-25 asserts, and commit 2f36a1c's message repeats, that
+"the function containing the new export was never entered" during
+bootstrap --yes --dry-run. THAT IS FALSE.
+
+The next run, filtered with grep instead of tail, printed
+"[bootstrap] DRY-RUN: would execute:  bash ./install.sh" -- line 295, inside
+delegate(), AFTER the export at 293 and BEFORE the DRY return at 296. The
+function WAS entered and the export DID execute. The earlier evidence was
+`tail -20`, and the summary block alone is about nineteen lines, so the marker
+was cut off the top. A truncation was read as an absence.
+
+The accurate statement is narrower and different: the export EXECUTES in
+dry-run; what is NOT OBSERVED is install.sh RECEIVING it, because dry-run returns
+before the invocation. The subshell control proves receipt semantics separately.
+Two claims, collapsed into the wrong one.
+
+Also corrected here: summary()'s PUSH GATE hardcoded "92 REAL key occurrences"
+(a different metric from the 5 unique REAL values measured at ef44102d71), named
+.env @ f407fc7190 which was measured LOCAL-ONLY, said "BEFORE pushing"
+unconditionally while D-14 permits a PRIVATE push, and implied rotation which
+D-13 forbids. It now states the POLICY and tells the operator to run
+git_hygiene for counts rather than trusting prose.
+
+Third scope mismatch: the discovery grep returned PRD 181, 185 and 284; the patch
+covered 284 only. Both remaining container-verified claims are now marked
+NOT RE-OBSERVED.
+
+Rule: never conclude absence from a windowed view. Use grep for a marker, or
+count the whole output. tail and head answer "what is at the edge", never "what
+is present".
+
+Reverting costs: a false impossibility claim in the ledger, used to justify not
+testing the path that actually runs.
+
 STATUS 2026-11-23 (closing): callers measured. backup.sh guards with
 [[ -e ]], git_hygiene.sh with [ -f ] || continue, bootstrap.sh with
 [ -f ] || continue -- three of four SAFE. export_bundle.sh listed the retired
