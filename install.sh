@@ -190,7 +190,7 @@ install_dependencies() {
             PKG_MANAGER="apk"
             PKG_UPDATE="apk update >/dev/null 2>&1"
             PKG_INSTALL="apk add --no-cache"
-            DEPS=(nginx python3 py3-virtualenv curl jq procps)
+            DEPS=(nginx python3 py3-virtualenv curl jq procps bash)
             CERTBOT_DEPS=(certbot certbot-nginx)
             PKG_CHECK="apk info -e"
             ;;
@@ -382,7 +382,7 @@ generate_env_file() {
            | grep -qE '^nvapi-[A-Za-z0-9_-]{20,}$'; then
             backup_env_outside_repo
             log_success ".env already holds real keys -- PRESERVED (backup taken)"
-            log_info "Ports in use: nginx=$NGINX_PORT litellm=$LITELLM_PORT (pins in .env win)"
+            log_info "Ports allocated: nginx=$NGINX_PORT litellm=$LITELLM_PORT (DYNAMIC; pins in .env are IGNORED)"
             return 0
         fi
         backup_env_outside_repo
@@ -425,7 +425,7 @@ HTTPS_PORT=${HTTPS_PORT:-}
 
 # After installation:
 # 1. Edit this file and replace the placeholder NVIDIA API keys with your actual keys
-# 2. Run: sudo systemctl restart myclaude
+# 2. Run: myclaude start   (allocates ports, renders nginx, publishes .nginx_port)
 # 3. Test with: myclaude
 EOF
     log_success ".env file created at $INSTALL_DIR/.env"
@@ -519,7 +519,27 @@ server {
 }
 NGINX_EOF
     sudo ln -sf /etc/nginx/sites-available/myclaude /etc/nginx/sites-enabled/myclaude
-    sudo nginx -t && sudo systemctl reload nginx
+    # D-04: nginx -t runs in a FRESH process with FRESH shared zones, so it
+    # cannot see a zone-key conflict with the RUNNING master. reload returns 0
+    # once the signal is sent; the master rejects ASYNCHRONOUSLY. Measured
+    # 2026-11-19: three green signals while nginx stayed on the old port.
+    if ! sudo nginx -t; then
+        printf '%s\n' 'nginx -t FAILED -- refusing to apply' >&2
+        return 1
+    fi
+    _mc_sites=$(find /etc/nginx/sites-enabled -maxdepth 1 -type l 2>/dev/null | wc -l)
+    if [ "${_mc_sites:-0}" -le 1 ]; then
+        sudo systemctl restart nginx
+    else
+        sudo systemctl reload nginx
+        sleep 1
+        _mc_bound=$(sudo ss -ltnp 2>/dev/null | awk '/nginx/ {print $4}' | sed 's/.*://' | sort -un | tr '\n' ' ')
+        case " ${_mc_bound} " in
+            *" ${NGINX_PORT} "*) : ;;
+            *) printf '%s\n' "reload did not apply (bound: ${_mc_bound}); restarting" >&2
+               sudo systemctl restart nginx ;;
+        esac
+    fi
     log_success "Nginx configured on port ${NGINX_PORT} (per-key zone only)"
 }
 
@@ -555,7 +575,18 @@ setup_https() {
     # real values, so those placeholders never existed. Dead no-ops, removed.
     # certbot --nginx edits the live server block itself.
 
-    nginx -t && systemctl reload nginx
+    # D-04: same rule on the TLS path. certbot edits the live server block,
+    # so a reload may not apply every change class.
+    if ! nginx -t; then
+        printf '%s\n' 'nginx -t FAILED after certbot -- refusing to apply' >&2
+        return 1
+    fi
+    _mc_sites=$(find /etc/nginx/sites-enabled -maxdepth 1 -type l 2>/dev/null | wc -l)
+    if [ "${_mc_sites:-0}" -le 1 ]; then
+        systemctl restart nginx
+    else
+        systemctl reload nginx
+    fi
     log_success "HTTPS configured for $TLS_DOMAIN on port ${HTTPS_PORT}"
 }
 
@@ -580,7 +611,7 @@ install_launcher() {
         log_warn "utils/claude_wrapper.sh missing; Claude Code will NOT use the proxy"
     elif [[ -f "$rc" ]] && grep -qE '^[[:space:]]*claude\(\)[[:space:]]*\{' "$rc"; then
         log_info "existing claude() wrapper found in $rc — left untouched"
-    elif [[ -f "$rc" ]] && grep -qF "$mark" "$rc"; then
+    elif [[ -f "$rc" ]] && grep -qF 'utils/claude_wrapper.sh' "$rc"; then
         log_info "Claude Code wrapper already wired in $rc"
     else
         cp -a "$rc" "$rc.myclaude-bak.$(date +%s)" 2>/dev/null || true
@@ -677,6 +708,38 @@ verify_installation() {
     fi
 }
 
+publish_state_files() {
+    # D-17: the installer DISCOVERED these ports and rendered them into the unit
+    # and the nginx site, but nothing PUBLISHED them. utils/claude_wrapper.sh
+    # tests -f "$mc/.nginx_port" first; when it is absent it unsets
+    # ANTHROPIC_BASE_URL and execs the real CLI, so a fresh install silently
+    # bypasses the proxy. D-09 governs when to publish: only after a positive
+    # probe, and split by tier so an edge failure cannot erase backend truth.
+    local code
+    code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 \
+           "http://127.0.0.1:${LITELLM_PORT}/health/liveliness" 2>/dev/null || true)
+    if [[ "$code" == "200" ]]; then
+        printf '%s\n' "$LITELLM_PORT" > "$INSTALL_DIR/.litellm_port"
+        log_success ".litellm_port published: $LITELLM_PORT"
+    else
+        log_warn "backend HTTP '${code:-none}'; .litellm_port NOT written (attempted $LITELLM_PORT)"
+    fi
+    code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 \
+           "http://127.0.0.1:${NGINX_PORT}/health" 2>/dev/null || true)
+    if [[ "$code" == "200" ]]; then
+        printf '%s\n' "$NGINX_PORT" > "$INSTALL_DIR/.nginx_port"
+        log_success ".nginx_port published: $NGINX_PORT"
+    else
+        log_warn "edge HTTP '${code:-none}'; .nginx_port NOT written (attempted $NGINX_PORT)"
+    fi
+    if [[ -f "$INSTALL_DIR/config.yaml" ]]; then
+        sha256sum "$INSTALL_DIR/config.yaml" | awk '{print $1}' > "$INSTALL_DIR/.config_sha"
+    fi
+    chown "$SERVICE_USER:$SERVICE_USER" \
+        "$INSTALL_DIR/.litellm_port" "$INSTALL_DIR/.nginx_port" "$INSTALL_DIR/.config_sha" \
+        2>/dev/null || true
+}
+
 print_summary() {
     echo
     echo -e "${CYAN}════════════════════════════════════════════════════════════${NC}"
@@ -695,7 +758,7 @@ print_summary() {
     echo -e "${YELLOW}NEXT STEPS (REQUIRED):${NC}"
     echo "  1. Edit $INSTALL_DIR/.env and replace placeholder NVIDIA API keys with your actual keys"
     echo "  2. Get keys from: https://build.nvidia.com/"
-    echo "  3. Run: sudo systemctl restart myclaude"
+    echo "  3. Run: myclaude start   (NOT systemctl restart: that bypasses port allocation)"
     echo "  4. Test with: myclaude"
     echo
     echo -e "${CYAN}Useful commands:${NC}"
@@ -848,15 +911,15 @@ main() {
     install_extras
     start_services
     verify_installation
+    publish_state_files
     print_summary
 }
 
 # --selftest is dispatched BEFORE main(), so check_root and every privileged
 # step are bypassed. Sourcing this file only defines functions and assigns
 # variables; nothing privileged runs until main() is reached.
-if [[ "${1:-}" == "--selftest" ]]; then
-    selftest
-    exit $?
-fi
+for _a in "$@"; do
+    if [[ "$_a" == "--selftest" ]]; then selftest; exit $?; fi
+done
 
 main "$@"

@@ -213,7 +213,7 @@ while [ $# -gt 0 ]; do
     --file)         DROPIN_FILE="$2"; shift ;;
     --expect-hold)  HOLD="$2"; shift ;;
     --no-proc)      USE_PROC=0 ;;
-    --help|-h)      sed -n '2,110p' "$0"; exit 0 ;;
+    --help|-h)      awk 'NR>1{if(/^set -/)exit; print}' "$0"; exit 0 ;;
     *)              printf '%s\n' "unknown arg: $1" >&2; exit 2 ;;
   esac
   shift
@@ -517,7 +517,7 @@ verify() {
   case "${rc}" in
     0) if [ "${disk_state}" = agree ] && [ "${unit_state}" = agree ] \
         && { [ "${proc_state}" = agree ] || [ "${proc_state}" = n/a ] || [ "${proc_state}" = unavailable ]; }; then
-         say "   🟢 CONSISTENT: disk, merged unit and the running process all carry cap=${CAP} hold=${HOLD}"
+         say "   🟢 CONSISTENT: disk, merged unit and the running process all carry cap=${CAP} acquire=${ACQUIRE} hold=${HOLD}"
        else
          say "   🟡 NO BLOCKING DISAGREEMENT, but not every witness was applicable"
        fi ;;
