@@ -1,180 +1,373 @@
 # MyClaude — Decision Ledger
 
-Every entry is a decision that was **measured**, not assumed. Each one names the
-measurement, the reason, and what breaks if it is reverted. This file exists
-because a deliberate, documented change (`ACQUIRE=258`) was later investigated
-as unexplained drift by the same author, and a false "origin untraced" claim
-reached a commit message. Consult this ledger before calling anything an anomaly.
+Every entry is a decision that was MEASURED, not assumed. Each names the
+measurement, the reason, and what breaks if it is reverted. Consult this ledger
+before calling anything an anomaly.
+
+An entry marked SUPERSEDED is kept, not deleted: the measurement still stands,
+only the chosen action changed. A STATUS line records what was measured on a
+named date. NOT OBSERVED means the thing was not read — it is not absent.
 
 ---
 
 ## D-01 — Ports are DYNAMIC ONLY. Pins are forbidden.
 
-**Owner directive, verbatim:** keep dynamic ports allocation only; no fixed ports
-system to any processes in myclaude processes.
+Owner directive: keep dynamic ports allocation only; no fixed ports system to
+any processes in myclaude processes.
 
-**Why it is viable:** `claude()` in the shell rc re-reads `.nginx_port` on EVERY
-invocation, and `utils/edge_state.sh` derives the authoritative edge from the
-kernel socket plus a live probe. A moving edge therefore self-heals; nothing
-needs a stable port.
+Viable because claude() re-reads .nginx_port on EVERY invocation and
+utils/edge_state.sh derives the edge from the kernel socket plus a live probe.
+A moving edge self-heals.
 
-**Enforcement:** `.env` must contain zero `MYCLAUDE_*_PORT` lines.
-`install.sh`'s `generate_env_file` must not write them.
-`utils/edge_state.sh` reports a pin as `PINNED-violates-directive` and returns 1.
+Enforcement: .env contains zero MYCLAUDE_*_PORT lines; install.sh must not
+write them; edge_state reports a pin as PINNED-violates-directive.
 
-**Reverting costs:** nothing operational. It only re-breaks the directive.
-Twice in this engagement pins were added as a convenience; both were wrong.
+STATUS 2026-11-20: .env port pins = 0. Satisfied.
+SCOPE CLARIFIED 2026-11-23: this entry forbids MYCLAUDE_LITELLM_PORT and
+MYCLAUDE_NGINX_PORT, which freeze the DYNAMIC edge. It does NOT forbid
+HTTPS_PORT. Measured readers: install.sh:424 writes it, setup-tls.sh:180 reads
+and :189 rewrites it, utils/status.sh:135 reads and :205 health-checks it.
+HTTPS_PORT is an opt-in TLS listener that exists only with --https. An earlier
+review called it a contradiction of the no-pins comment; that was REFUTED by
+reading the consumers. Do not remove it.
+REFUTED 2026-11-23: install.sh line 789 was READ. It is inside a self-test
+negative control that writes pins into a scratch $tdir/pins/.env precisely to
+assert that discover_ports IGNORES them (_ok "pins IGNORED, dynamic allocation"
+/ _bad "pins were honoured -- policy is DYNAMIC ONLY"). That is D-01
+ENFORCEMENT, not violation. The earlier alarm came from a grep count without
+the enclosing function. Do not re-investigate.
+STILL OPEN: install.sh:385 logs "(pins in .env win)", which contradicts the
+self-test. Prose asserting a state the code does not implement is D-15.
 
 ---
 
 ## D-02 — ACQUIRE_TIMEOUT = 258, not 120. Do not restore 120.
 
-**Measured** by `tests/guard_forensics.py`: at `MAX_INFLIGHT=14` a legal
-30-request burst needs ~3 rounds x p95 76.3 s = **~229 s** of queueing. At 120 s
-the guard emitted its **own** 503 under legitimate load — a self-inflicted
-outage, not an upstream one. `258 = 229 + ~13% margin`.
+Measured by tests/guard_forensics.py: at MAX_INFLIGHT=14 a legal 30-request
+burst needs ~3 rounds x p95 76.3s = ~229s of queueing. At 120s the guard
+emitted its OWN 503 under legitimate load — a self-inflicted outage.
+258 = 229 + ~13% margin.
 
-**Independent of MAX_HOLD:** `acquire_timeout` bounds WAITING FOR A SLOT;
-`max_hold` bounds HOLDING one. They are different contracts.
+acquire_timeout bounds WAITING FOR A SLOT; max_hold bounds HOLDING one.
 
-**Writer:** `utils/dropin_apply.sh`, `ACQUIRE="258"`. The rationale is in the
-comment above the assignment AND, since v1.8, in the rendered drop-in itself.
+Writer: utils/dropin_apply.sh, ACQUIRE="258" (line 202). The compiled default
+in concurrency_guard.py is 120 — that is the bare-import fallback, NOT a
+target. Never reconcile the drop-in down to the default.
 
-**The compiled default in `concurrency_guard.py` is still 120.** That is the
-fallback for a bare `python3` import with no unit environment — which is why
-probe imports announce `120s/1200s`. It is NOT evidence of drift. Never
-reconcile the drop-in down to the default.
+STATUS 2026-11-20: writer constant confirmed at 258. The running unit value
+is NOT OBSERVED this date; read it from systemctl show -p Environment.
 
 ---
 
 ## D-03 — MAX_HOLD = 2400, derived from the generator, not chosen.
 
-`models/gen_scenes.py` emits two timeouts: scenes 1-4 chat `num_retries 3 x 600
-= 1800 s`; scene 5 vision `num_retries 2 x 900 = 1800 s`. A fallback walk happens
-inside ONE acquisition, so the worst legitimate hold is retries x timeout.
-2400 covers both with margin. A 1222 s hold was measured on 2026-10-26 against
-the old 1200 s default.
+gen_scenes.py emits two timeouts: scenes 1-4 chat num_retries 3 x 600 = 1800s;
+scene 5 vision num_retries 2 x 900 = 1800s. A fallback walk happens inside ONE
+acquisition, so the worst legitimate hold is retries x timeout. 2400 covers
+both. A 1222s hold was measured on 2026-10-26 against the old 1200s default.
 
-**The sweeper has no liveness check** — it compares only `now - ts > max_hold`.
-A false reclaim frees a slot WHILE ITS CALL STILL RUNS, under-counts in-flight,
-and over-admits toward NVIDIA's 16-worker wall. If vision `num_retries` returns
-to 3, MAX_HOLD must exceed 2700 **first**.
+The sweeper has no liveness check — it compares only now-ts > max_hold. A false
+reclaim frees a slot WHILE ITS CALL STILL RUNS and over-admits toward the
+NVIDIA 16-worker wall. If vision num_retries returns to 3, MAX_HOLD must
+exceed 2700 FIRST.
 
 ---
 
 ## D-04 — nginx apply mode is chosen from the collateral, then verified.
 
-**Measured 2026-11-19:** `[emerg] limit_req "api_key_limit" uses the
+Measured 2026-11-19: [emerg] limit_req "api_key_limit" uses the
 "$myclaude_client_key" key while previously it used the "$http_authorization"
-key`. A `limit_req_zone` shared-memory key is owned by the RUNNING master and
-**cannot be re-keyed by SIGHUP**.
+key. A limit_req_zone shared-memory key is owned by the RUNNING master and
+cannot be re-keyed by SIGHUP.
 
-Three signals were green while the config was rejected:
-- `nginx -t` passed — a fresh process with fresh zones cannot see the conflict.
-- `systemctl reload nginx` returned 0 — `nginx -s reload` exits 0 once the
-  signal is sent; the master rejects **asynchronously**.
-- systemd printed `Reloaded`.
+Three signals were green while the config was rejected: nginx -t passed (a
+fresh process has fresh zones); systemctl reload returned 0 (the signal was
+sent; the master rejects asynchronously); systemd printed Reloaded.
 
-nginx stayed on the old port for hours. **Rule:** sole enabled site -> full
-restart (no collateral, applies every change class). Multi-site -> reload, then
-compare the bound socket to the intent and escalate. Every path gated on
-`nginx -t`. Behaviour, not exit status, is the proof of apply.
+Rule: sole enabled site -> full restart. Multi-site -> reload, then compare the
+bound socket to the intent and escalate. Every path gated on nginx -t.
+Behaviour, not exit status, is the proof of apply.
+
+STATUS 2026-11-20: myclaude.sh restart=3 reload=1 nginx -t=8 (apply logic
+present). install.sh restart=0 reload=2 nginx -t=2 — it CANNOT apply a
+restart-class change. Bound-socket verification inside install.sh is NOT
+OBSERVED. Section paste required before any edit.
+STATUS 2026-11-23 (later): section READ and PATCHED. install.sh now gates on
+nginx -t, counts enabled sites, restarts when sole-site, and on the multi-site
+path reloads then compares the bound socket to NGINX_PORT and escalates.
+Measured after: restart=3, _mc_sites=4, bash -n clean. Same rule on the TLS path.
+
+Corollary: an instrument must not prescribe a mutation while its own UNKNOWN
+list says it could not read the subject.
 
 ---
 
-## D-05 — The zone key is the client key, not `$http_authorization`.
+## D-05 — The zone key is the client key, not $http_authorization.
 
-Claude Code sends `x-api-key`. nginx **skips** a `limit_req` whose key evaluates
-to empty, so a zone keyed on `$http_authorization` alone never limited the
-primary client. Both writers emit `map $http_x_api_key $myclaude_client_key`
-with an `Authorization` fallback. The retired `myclaude_global` /
-`myclaude_apikey` zones were unreferenced orphans and were removed.
+Claude Code sends x-api-key. nginx SKIPS a limit_req whose key evaluates to
+empty, so a zone keyed on $http_authorization alone never limited the primary
+client. Both writers emit map $http_x_api_key $myclaude_client_key with an
+Authorization fallback.
+
+STATUS 2026-11-20: install.sh mentions myclaude_client_key 2 times,
+http_authorization 2; myclaude.sh 3 and 3. The claim that install.sh lacks the
+client key is REFUTED by measurement. Presence confirmed in both; emitted
+semantics NOT OBSERVED. Counts alone never proved a divergence.
 
 ---
 
-## D-06 — Guard provenance comes from the unit JOURNAL, never `guard.log | tail -1`.
+## D-06 — Guard provenance comes from the unit JOURNAL, never guard.log | tail -1.
 
-`guard.log` is written by ANY process that imports `concurrency_guard`:
-`build_config.sh`, `myclaude_doctor.sh`, the probe battery. Those run in the
+guard.log is written by ANY process that imports concurrency_guard:
+build_config.sh, myclaude_doctor.sh, the probe battery. Those run in the
 operator shell WITHOUT the unit environment and announce compiled defaults.
-`journalctl -u myclaude` is provenance-scoped **by construction** — a shell-side
-import can never appear there.
+journalctl -u myclaude is provenance-scoped by construction.
 
 v1.4 compared only the timestamp, so a post-start probe import satisfied
-`le >= pstart_e`, mismatched hold, and printed "THE PROXY ITSELF MISREAD THE
-DROP-IN" while `/proc` and the merged unit both said 2400. The proxy was
-innocent, and the start path aborted repeatedly on that verdict.
+le >= pstart_e, mismatched hold, and printed "THE PROXY ITSELF MISREAD THE
+DROP-IN" while /proc and the merged unit both said 2400. The proxy was innocent.
 
-**Never re-add `export MYCLAUDE_*` to `.bashrc`.** It makes every probe announce
-unit values and destroys this distinction.
+Never re-add export MYCLAUDE_* to .bashrc. It makes every probe announce unit
+values and destroys the distinction; and once unit and shell disagree it
+manufactures a THIRD provenance class matching neither.
+
+STATUS 2026-11-20: grep -c MYCLAUDE_ ~/.bashrc = 0. Satisfied.
 
 ---
 
-## D-07 — `/proc/<pid>/environ`: attempt the READ, never `test -r`.
+## D-07 — /proc/<pid>/environ: attempt the READ, never test -r.
 
-Measured on this host: `sudo -n test -r` -> NO while `sudo -n cat` -> SUCCEEDS;
-plain `test -r` -> YES while plain `cat` -> EMPTY. `access(2)` looks at mode
-bits; `environ`'s `open()` additionally requires ptrace read access
-(YAMA `ptrace_scope=1`, and the operator shell is not an ancestor of the
-service). The two disagree in **both** directions. The sudo fallback is
-load-bearing. An unreadable file is a DISTINCT state, never absent, never wrong.
+Measured: sudo -n test -r -> NO while sudo -n cat -> SUCCEEDS; plain test -r ->
+YES while plain cat -> EMPTY. access(2) looks at mode bits; environ open
+additionally requires ptrace read access (YAMA ptrace_scope=1, and the operator
+shell is not an ancestor of the service). The two disagree in BOTH directions.
+The sudo fallback is load-bearing. Unreadable is a DISTINCT state.
 
-**NUL trap:** never capture the raw file into a bash variable — command
-substitution discards NUL. `tr '\0' '\n'` runs INSIDE the pipe, before capture.
+NUL trap: never capture the raw file into a bash variable — command
+substitution discards NUL. tr '\0' '\n' runs INSIDE the pipe, before capture.
 
 ---
 
 ## D-08 — All three caps are compared in EVERY witness.
 
-v1.7 parsed `acquire` in the unit branch and printed it, but compared only hold
-and cap; the guard branch compared only hold. A proxy could boot with the right
-hold and the wrong cap/acquire and be certified `agree`.
+v1.7 parsed acquire in the unit branch and printed it, but compared only hold
+and cap; the guard branch compared only hold.
 
-**Why it is reachable:** the unit carries `EnvironmentFile=.env`, and systemd
-**EnvironmentFile OVERRIDES Environment=** for the same key. One stray
-`MYCLAUDE_ACQUIRE_TIMEOUT` line in `.env` would retune the queueing contract
-silently. Since v1.8 both witnesses compare cap AND acquire AND hold.
+Reachable because the unit carries EnvironmentFile=.env, and systemd
+EnvironmentFile OVERRIDES Environment= for the same key. One stray
+MYCLAUDE_ACQUIRE_TIMEOUT line in .env would retune the queueing contract
+silently.
+
+Corollary: the verdict STRING must name all three too. A comparison that
+checks three fields and a summary that reports two is the same defect one
+layer up.
+
+STATUS 2026-11-20: .env guard caps = 0, so the override path is closed. The
+verdict string at line 520 still named only cap and hold; patched this session.
 
 ---
 
-## D-09 — State files are published only after a positive probe, and split by tier.
+## D-09 — State files are published only after a positive probe, split by tier.
 
-`.litellm_port` is published as soon as LiteLLM answers; `.nginx_port` only after
+.litellm_port is published as soon as LiteLLM answers; .nginx_port only after
 the edge answers. Gating BOTH on edge health erased the backend coordinates
-whenever the edge failed, turning one edge failure into four doctor FAILs and a
-vision gate that could not run. On edge failure the attempted port is printed,
-never written.
+whenever the edge failed, turning one edge failure into four doctor FAILs.
+On edge failure the attempted port is printed, never written.
 
 ---
 
 ## D-10 — Assertions about code must not match prose or themselves.
 
-Recurring failure, six instances: a check for `"X" not in file` fired on the
-changelog explaining X; a check for a command fired on the comment forbidding
-it; a section-scoped rule was tested file-wide; a `:` delimiter collided with a
-regex payload and silently truncated the test. **Rule:** strip comment lines
-before asserting on code; scope the assertion to the section it governs; never
-parse a delimiter that can appear in the payload.
+Six instances: a check for "X not in file" fired on the changelog explaining X;
+a check for a command fired on the comment forbidding it; a section-scoped rule
+was tested file-wide; a delimiter collided with a regex payload and truncated
+the test.
+
+Rule: strip comment lines before asserting on code; scope the assertion to the
+section it governs; never parse a delimiter that can appear in the payload.
 
 ---
 
-## D-11 — Rotation is a provider action, and it gates the PUSH only.
+## D-11 — Rotation is a provider action. SUPERSEDED BY D-13.
 
-Six NVIDIA keys and the master key exist in git history and in an external
-transcript. `filter-repo` cannot un-send strings that already left the box.
-**Rotate, do not rewrite.** Verified by sha256-12 fingerprint against
-`~/.local/state/myclaude/rotation/before.txt` — never by length, because a
-reissued `nvapi` key is the same length as its predecessor.
+Measurement, still valid: six NVIDIA keys and the master key exist in git
+history and in an external transcript. filter-repo cannot un-send strings that
+already left the box. Verification is by sha256-12 fingerprint, never by
+length, because a reissued nvapi key is the same length as its predecessor.
 
-Current state: `rotation_verified_rc=7`, all seven UNCHANGED. Local commits are
-permitted; the push is not. A private repository is a legitimate alternative
-launch that does not require rotation.
+STATUS 2026-11-20: 7/7 fingerprints IDENTICAL to baseline, zero prerotate
+backups, mode 600. The aborted rotation block wrote nothing.
+
+Action withdrawn: the owner has declined rotation permanently (D-13).
 
 ---
 
 ## D-12 — Vendored trees are ignored and pruned, never committed.
 
-`ext/` (34,856 files) and `hallmark/` (879 files) are gitignored and pruned from
+ext/ (34,856 files) and hallmark/ (879 files) are gitignored and pruned from
 the export expression. Measured cost of an unpruned tree: 8161 files / 94 MB in
-one bundle. Prune coverage is proven by running the **expression**, never by
+one bundle. Prune coverage is proven by running the EXPRESSION, never by
 running the exporter.
+
+---
+
+## D-13 — .env is not edited. Keys are not rotated or revoked. Ever.
+
+Owner directive, verbatim: do not play with the .env file or revoke the current
+system API key in any condition.
+
+Forbids: rotation prompts, revocation instructions, rewriting key values,
+minting a new LITELLM_MASTER_KEY, any tool that writes key material. Does NOT
+forbid reading .env for verification, nor changing NON-secret lines when a
+separate decision requires it (D-01 removed port pins; a policy line, not a
+credential).
+
+Rotation is one remedy for credential exposure, not the only one. The exposure
+is confined to git history and an external transcript. Controlling
+DISTRIBUTION removes the remaining risk surface without touching a working
+credential. Replaced by D-14.
+
+Enforcement: no script in this repo writes NVIDIA_API_KEY_* or
+LITELLM_MASTER_KEY. install.sh generates them ONLY on a fresh install where
+.env does not exist. Any future proposal to rotate violates this entry.
+
+---
+
+## D-14 — Launch target is PRIVATE or LOCAL. Public push is out of scope.
+
+Because the credentials in git history remain valid, a PUBLIC repository would
+publish working keys.
+
+Permitted: local commits, local tags, a PRIVATE GitHub repository, a
+self-hosted private remote, or no remote at all.
+Not permitted: pushing this history to a public remote.
+
+utils/git_hygiene.sh will keep reporting history findings and printing "do not
+push". That is a correct REPORT, not a launch blocker. Read it as "do not push
+PUBLICLY".
+
+A fresh clone is unaffected: install.sh generates a NEW master key and
+placeholder NVIDIA slots; the committed tree contains no live credential.
+
+STATUS 2026-11-23: visibility MEASURED = PUBLIC. This violated D-14 outright,
+not merely by the UNKNOWN rule. Remedy applied: gh repo edit --visibility
+private. Whether the key-bearing commits (f407fc7190, 387ec7e970, ef44102d71)
+were already served is recorded by git branch -r --contains; making the repo
+private stops further reads but does not retract copies already taken.
+No rotation, no revocation, no .env write is proposed or performed (D-13).
+EXPOSURE MEASURED 2026-11-23: f407fc7190 local-only; 387ec7e970 local-only;
+ef44102d71 IS an ancestor of origin/master, so its blobs were served while the
+repository was PUBLIC. Visibility is now PRIVATE, which stops further reads
+and does not retract copies already taken. Recorded as a fact, not a
+recommendation. D-13 forbids proposing rotation and none is proposed.
+PRECISION 2026-11-23: the shape regex nvapi-[A-Za-z0-9_-]{20,} ALSO matches the
+shipped placeholder nvapi-placeholder-replace-with-your-key-1, so a shape hit
+is not evidence of a live credential. At ef44102d71 the shape hits are in
+README.md, install.sh and readme.txt; install.sh is expected to classify as
+PLACEHOLDER. Only the REAL count is an exposure claim. Counts, never values.
+
+---
+
+## D-15 — A diagnostic verdict must be COMPUTED from the measurement it prints.
+
+Measured 2026-11-20. One read-only audit block printed four conclusions its own
+output refuted on the same screen:
+
+  install.sh ... client_key=0 ... That is P0   | measured client_key=2
+  the shell export above says 120              | grep MYCLAUDE_ ~/.bashrc = 0
+  uninstall should too (SUDO_USER)             | count = 3, already present
+  commit message claims it exists (--dry-run)  | count = 6, implemented
+
+Every one was a printf with no if. The measurements were correct; the sentences
+were unconditional.
+
+Why this is the most expensive defect class in the project: it produced a false
+P0, a false drift alarm on a deliberate ACQUIRE=258, and a false "origin
+untraced" that reached a commit message. A reader acts on the sentence, not the
+number.
+
+Rule, mechanical:
+1. Every verdict is an if on a variable assigned in the SAME block.
+2. No prose asserts a state the block did not read. Use NOT OBSERVED.
+3. An empty grep means NOT OBSERVED, never absent and never zero.
+4. grep -c ... || true collapses grep error into 0. Test existence first.
+5. A tool must not prescribe a mutation while its own UNKNOWN list says it
+   could not read the subject.
+6. A causal claim carries its preconditions.
+
+---
+
+## D-16 — The WSL host disk is a launch dependency, not background scenery.
+
+Measured 2026-11-20 during a total write outage:
+
+  chmod: changing permissions of tests/env.sh: Read-only file system
+  cp: cannot create regular file ...: Read-only file system
+
+Root cause chain, all three links measured:
+  /proc/mounts:  /dev/sdc / ext4 rw,...,errors=remount-ro
+  df -h /mnt/c:  477G total, 464G used, 14G avail, 98%
+  The WSL vhdx lives on C: and expands dynamically.
+
+When C: cannot satisfy a growth write, ext4 sees an I/O error and
+errors=remount-ro fires. Every write then fails with EROFS.
+
+Consequences observed, none of them code defects:
+- sudo appeared broken (it was not; the cache was cold)
+- git appeared to have no remote and to ignore nothing (transient failure)
+- two patch blocks produced ZERO output: bash materialises a heredoc as a temp
+  file, and set -e then exited before the first print
+- a commit message asserted three states that had never been achieved
+
+STATUS 2026-11-20 after a WSL restart: / is rw, /tmp is rw, all three write
+probes WRITABLE, 658G free on /, inodes 10%, nginx active, myclaude active,
+edge /health = 200. The incident cleared; the CAUSE did not.
+STATUS 2026-11-23: C: avail fell 14G -> 7.5G, 98% -> 99%. The threshold is
+breached and trending down. Sequencing lesson: headroom must be checked
+BEFORE bulk writes, not after -- this session wrote 13 KB of ledger and only
+then measured df. Check first.
+REPEATED 2026-11-23: 39776 B of install.sh and 16202 B of ledger were written
+before df was run. The writes succeeded; the ORDER violated this entry twice
+in one week. The check belongs at the top of the first block, not in the
+verification block at the end.
+
+Rule: before any bulk write, check df -h /mnt/c. Below ~20G free, stop and free
+Windows space first. A read-only root is an infrastructure incident, never a
+MyClaude regression, and it must be diagnosed with mount state and free space
+before any code is touched.
+
+Reverting costs: the outage repeats, and the next session re-diagnoses it as a
+code bug for an hour.
+
+---
+
+## D-17 — The installer must PUBLISH the coordinates it discovers.
+
+Measured 2026-11-23 by reading install.sh in full: discover_ports sets
+NGINX_PORT and LITELLM_PORT, install_systemd_service renders them into the
+unit, install_nginx_config renders them into the site -- and NO function writes
+.litellm_port, .nginx_port or .config_sha.
+
+Why that defeats the product: utils/claude_wrapper.sh tests -f "$mc/.nginx_port"
+FIRST. When the file is absent it unsets ANTHROPIC_BASE_URL and execs the real
+CLI. So a fresh `git clone && sudo ./install.sh` produces a healthy stack that
+Claude Code bypasses entirely. The one-command install worked at the service
+layer and failed at the integration layer, silently.
+
+D-09 governs WHEN to publish (after a positive probe, split by tier). It does
+not say WHO publishes. install.sh is a second publisher alongside myclaude.sh
+and was missing the obligation entirely.
+
+Compounding it: print_summary and the generated .env comment both instructed
+`sudo systemctl restart myclaude`, which reuses the template port and never
+runs the allocator. Following the printed instruction reproduced the gap.
+
+Rule: any path that brings the stack up must publish the coordinates it used,
+after a positive probe, or state plainly that it did not. An installer that
+prints a port but writes no state file has not finished.
+
+Numbering note: dropin_apply.sh comments cite "D-17" for the ACQUIRE=258
+rationale. That is a guard_forensics finding ID, not this entry. The ledger
+entry for ACQUIRE is D-02. Read those comments as D-02.
+
+Reverting costs: every fresh install silently bypasses the proxy.

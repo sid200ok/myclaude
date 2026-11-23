@@ -74,7 +74,7 @@ for a in "$@"; do
   case "$a" in
     --json)  MODE=json ;;
     --quiet) MODE=quiet ;;
-    -h|--help) sed -n '2,62p' "$0"; exit 0 ;;
+    -h|--help) awk 'NR>1{if(/^set -/)exit; print}' "$0"; exit 0 ;;
     *) printf '%s\n' "unknown arg: $a" >&2; exit 2 ;;
   esac
 done
@@ -231,7 +231,7 @@ if [ "$MODE" = json ]; then
 elif [ "$MODE" = quiet ]; then
   printf 'edge=%s backend=%s pins=%s rc=%s\n' "${AUTH_EDGE:-NONE}" "${BACK_CAND:-NONE}" "$PINS" "$RC"
 else
-  say "== EDGE STATE v1.1 (coordinates only; measured, never inferred) =="
+  say "== EDGE STATE v1.2 (coordinates only; measured, never inferred) =="
   printf '  %-28s %s\n' "nginx bound (kernel)"    "${NGINX_BOUND:-UNKNOWN}"
   printf '  %-28s %s\n' "nginx disk intent"       "${DISK_PORTS:-UNKNOWN}"
   printf '  %-28s %s\n' "authoritative edge"      "${AUTH_EDGE:-NONE}"
