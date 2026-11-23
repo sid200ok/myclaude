@@ -186,6 +186,16 @@ the test.
 Rule: strip comment lines before asserting on code; scope the assertion to the
 section it governs; never parse a delimiter that can appear in the payload.
 
+SEVENTH INSTANCE 2026-11-23, and the clearest one yet. The setup-tls patcher
+REMOVED dead lines with an ANCHORED regex (^\s*sed -i ...) and then VERIFIED
+with an UNANCHORED grep ('sed -i .*nginx-myclaude.conf'). The changelog comment
+inserted by that same patch says "the sed -i lines that lived here targeted
+$REPO_DIR/nginx-myclaude.conf" -- so the checker counted the prose explaining
+the removal and printed 1 against a stated must-be-0. The remover was right;
+the checker was wrong; and the commit went ahead with the discrepancy
+unresolved. Two lessons, both already in this ledger: anchor the assertion to
+code, and never commit past a failing check without measuring why it failed.
+
 ---
 
 ## D-11 — Rotation is a provider action. SUPERSEDED BY D-13.
@@ -269,7 +279,9 @@ readme.txt REAL=5 PLACEHOLDER=0. So the published exposure is exactly FIVE
 real credentials in ONE file, readme.txt, at ef44102d71, which is an ancestor
 of origin/master. readme.txt is absent from the working tree -- history only.
 The install.sh and README.md hits were shape-match false positives, as
-predicted. Repository is now PRIVATE. No rotation is proposed (D-13).
+predicted. SPLIT MEASURED 2026-11-23: nvapi=4, sk-local=1, total=5. So four
+provider keys and one proxy master, NOT six provider keys. Repository is now
+PRIVATE. No rotation is proposed (D-13).
 
 ---
 
@@ -335,6 +347,10 @@ REPEATED 2026-11-23: 39776 B of install.sh and 16202 B of ledger were written
 before df was run. The writes succeeded; the ORDER violated this entry twice
 in one week. The check belongs at the top of the first block, not in the
 verification block at the end.
+THIRD 2026-11-23: a further ~44 KB (edge_state 14929, setup-tls 9056, ledger
+20414) written with no df at the top of the session. C: still 7.4G / 99%.
+The rule is now three-for-three violated by its own author. Put df in the
+FIRST block of every session, before any patcher.
 
 Rule: before any bulk write, check df -h /mnt/c. Below ~20G free, stop and free
 Windows space first. A read-only root is an infrastructure incident, never a
