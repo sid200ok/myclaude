@@ -528,6 +528,23 @@ Reverting costs: a documented command that cannot run.
 
 ---
 
+## D-22 — Warn only when the hazard is real. (Retro-recorded.)
+
+This entry was CITED in bootstrap.sh ("D-22: warn only when the prompt exists
+AND there is no non-interactive escape") but never written to the ledger, so
+the ID sequence jumped D-21 -> D-23 and a reader following the citation found
+nothing. Recorded here on 2026-11-24 from the code that carries it.
+
+Decision: bootstrap's interactive-hang warning fires only when install.sh has
+the prompt AND lacks MYCLAUDE_ASSUME_YES. Warning about a hang that cannot occur
+trains the operator to ignore warnings.
+
+SUPERSEDED IN PART by D-24: making the flag depend on the escape's absence also
+disabled the --yes branch, because bootstrap did not export the contract. The
+warning logic was right; the consequence for the neighbouring branch was not
+read. Both are fixed; the citation now resolves.
+
+---
 ## D-23 — A gate must cover exactly what the measurement covered.
 
 Measured 2026-11-23, two failures in one session, both mine.
@@ -754,8 +771,7 @@ separating two things that had been conflated for the whole arc.
 PROVEN on a running system: 74 deployments / 16 aliases, doctor FAIL=0, vision
 routing deterministic against unguessable numbers, four drop-in witnesses
 agreeing from the journal, edge coordinates agreeing across disk/kernel/
-behaviour/state, dynamic-only ports enforced by a negative control, and -- as of
-this session -- git_hygiene satisfiable with all FOUR visibility arms exercised
+behaviour/state, dynamic-only ports enforced by a negative control, and -- in the D-29 session -- git_hygiene satisfiable with all FOUR visibility arms exercised
 (PRIVATE 0, PUBLIC 1, UNKNOWN 0, TREE-REAL 1).
 
 NOT PROVEN: that `git clone && sudo ./install.sh` works on a clean tree.
@@ -784,11 +800,51 @@ one line, and a printed mismatch is a stop.
 Still open, product-scoped: install.sh --selftest is dispatched before
 parse_args, so it ignores --dir; utils/status.sh fell back to 8000/8001
 silently, which on any Linux box could report a foreign service as MyClaude
-healthy (patched this session); and uninstall.sh's destructive path has only
+healthy (patched in commit 9f21dc4, an EARLIER session; this session's patch
+reported SKIP already-patched); and uninstall.sh's destructive path has only
 been rehearsed with --dry-run.
 
 Dev-box disk headroom is EXCLUDED from product readiness by owner directive.
 It is a development-environment concern, not a property of the application.
+
+CORRECTED 2026-11-24: two claims above said "this session" for work done in
+earlier sessions. git_hygiene's four visibility arms were exercised in the D-29
+session; utils/status.sh was patched in commit 9f21dc4 and this session's patch
+reported SKIP already-patched. Same defect as D-28's "all measured on the same
+session", which was already corrected once. A ledger that misdates its own
+evidence invites the next session to re-investigate settled facts.
+
+---
+## D-32 — An acceptance test must not read the host it is supposed to be independent of.
+
+MEASURED 2026-11-24. The fresh-clone acceptance PASSED: shallow clone rc=0,
+786 tracked files, install.sh mode 755, 18/18 installer inputs present, missing
+0, and install.sh --selftest 16/16 PASS from a tree with no venv and no .env.
+That is the one-command promise verified for the tracked tree, and it stands.
+
+But the selftest printed "occupied port 45855 correctly avoided" and "occupied
+port 45041 correctly avoided" -- the LIVE box's ports -- while running inside
+/home/ML/tmp.eKrjHvN151/clone. The M4 negative control read
+$HOME/myclaude/.litellm_port and .nginx_port, i.e. the ORIGINAL repo, not the
+tree under test. So D-31's phrase "no state files" was true of the clone and
+false of the control's inputs.
+
+Consequences: on a --dir /opt/myclaude install the control reads the wrong
+tree; on a box with no ~/myclaude it falls back to hardcoded 47443/46097 and
+becomes a silent no-op. The control now derives its port source from
+$(dirname "$self") -- the repo the script lives in -- which the selftest already
+computes for its structural checks.
+
+Also recorded: commit bf06530 changed ONE file (DECISIONS.md) but its message
+described utils/status.sh as newly patched. That work was real and committed in
+9f21dc4. Second instance of the a7da495 class: a commit message must describe
+its OWN diff; prior work is cited by hash, not restated as new.
+
+Rule: an acceptance test's inputs must come from the artifact under test. Any
+absolute path into the developer's home directory makes the test a measurement
+of the developer's machine. Grep the test for $HOME before trusting its green.
+
+Reverting costs: a fresh-clone acceptance that silently tests the host.
 
 ---
 ## D-29 -- A gate must be satisfiable. TREE is fatal; HISTORY is policy.
