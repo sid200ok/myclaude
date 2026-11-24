@@ -871,8 +871,58 @@ satisfied by intending to read first. The fix is applied in a LATER commit, with
 anchors taken from the refusal output, and verified by a COMPUTED absence count
 rather than a prose expectation.
 
-STILL OPEN: --selftest is dispatched at line 922, before main "$@"; parse_args
-runs at 896 INSIDE main. So --dir is not parsed before selftest runs.
+STILL OPEN: --selftest is dispatched before main "$@"; parse_args runs INSIDE
+main. So --dir is not parsed before selftest runs. (The line numbers previously
+cited here, 922 and 896, went stale the moment this fix inserted seven comment
+lines above them. Re-measure, never carry a line number forward.)
+
+CORRECTED AGAIN 2026-11-24: the paragraph above claims the fix was "verified by
+a COMPUTED absence count". It was not. The count was TWO, and the acceptance
+block printed "FAIL: decoupling NOT achieved. Do not commit a claim that it
+was." Commit d085249 then asserted "reports zero occupied-port lines". Ninth
+gate override; fourth instance of the a7da495 class.
+
+---
+## D-33 -- git clone tests HEAD, not the working tree.
+
+MEASURED 2026-11-24. The patch was written to install.sh on disk and NOT
+committed. The acceptance ran:
+  git clone --depth 1 --no-hardlinks file://$HOME/myclaude $T/clone
+git clone reads the OBJECT DATABASE, not the filesystem. HEAD was 5ba5d50,
+which still contained ${INSTALL_DIR}. So the clone executed the PRE-PATCH
+control, read the host's state files, and correctly printed occupied port
+45855 and 45041. Proof: git show HEAD:install.sh has 1 INSTALL_DIR ref and 0
+dirname-self refs; the worktree has 0 and 2.
+
+The FAIL verdict was therefore an INSTRUMENT failure, not a product defect --
+and the commit message asserted the opposite of what the instrument printed.
+
+TWO STAGES, TWO QUESTIONS, and one instrument cannot answer both:
+  * WORKING TREE (tar copy, excludes .git and reproducible bulk) -- does the
+    UNCOMMITTED patch behave correctly? Run BEFORE committing.
+  * CLONE OF THE NEW HEAD -- does the COMMITTED tree suffice for a fresh user?
+    Run AFTER committing.
+Using a clone for the first question guarantees a stale answer. Using a copy
+for the second guarantees an over-optimistic one.
+
+A/B, both sides required: on the HOST the control must still FIRE (state files
+present, two occupied-port lines); in a state-file-free COPY it must be SILENT
+(zero lines). Silence alone would also be produced by a control that broke.
+
+LEXICAL vs BEHAVIOURAL: the pre-commit gate checked
+grep -cF 'dirname "$self")/.' == 2 -- that counts the PATCH TEXT, not the
+behaviour. The behavioural acceptance count was in a different block and was
+not carried into the gate. A presence count of the fix is not a test of the
+fix. The commit gate must carry the ACCEPTANCE count.
+
+STILL OPEN, and it is a real design weakness the FAIL exposed: with state files
+absent the control falls back to hardcoded 47443/46097. If nothing listens on
+those, the loop body never runs and the negative control silently does NOTHING.
+A control that no-ops when its input is missing is not a control. It should
+derive its test port from what is ACTUALLY listening, so it is meaningful on
+any box -- clone or host. Not yet patched; the loop bytes must be read first.
+
+Reverting costs: another patch declared verified by a test that ran the old code.
 
 ---
 ## D-29 -- A gate must be satisfiable. TREE is fatal; HISTORY is policy.
