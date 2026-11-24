@@ -748,6 +748,13 @@ ef44102d71, published while the repo was PUBLIC, now PRIVATE.
 ---
 ## D-29 -- A gate must be satisfiable. TREE is fatal; HISTORY is policy.
 
+NUMBERING CORRECTED 2026-11-24: this entry and the stderr entry were BOTH
+written as D-29, because both were appended after the same D-28 anchor. The
+gate printed "D-29 present: 2 (want 1)" and the commit went ahead anyway --
+the eighth override, and the check was right. The later entry is now D-30.
+git_hygiene.sh cites D-29 for the TREE/HISTORY contract; that citation is
+this entry and is now unambiguous.
+
 CONFIRMED BY READING THE RETURN, 2026-11-24. scan_history returns 0 when its
 REAL count is 0 and 1 otherwise. main did `scan_history || rc=1`. bootstrap's
 run_gate counts any non-zero as a failure and then `[ "$fails" -eq 0 ] || die`.
@@ -795,7 +802,7 @@ session measured 3.1G/100%. Both numbers were stale on arrival.
 
 ---
 
-## D-29 -- A discarded stderr is not a test result, and a sourced file is not an entrypoint.
+## D-30 -- A discarded stderr is not a test result, and a sourced file is not an entrypoint.
 
 DISK, and it is now the only blocker. C: fell 7.2G -> 3.1G, 99% -> 100%, in one
 session. The 4.1G drop is NOT OBSERVED; it predates this block, so it is not
