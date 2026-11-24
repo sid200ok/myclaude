@@ -973,6 +973,49 @@ detect, and construct that failure.
 
 Reverting costs: an installer that hands out an occupied port.
 
+CORRECTED 2026-11-24, one turn later. This entry claims "the control now asserts
+the set CONTAINS each live port, which fails on a column regression". AS WRITTEN
+IT DID NOT. The control HARDCODED $5, mirroring discover_ports' expression rather
+than testing it. Revert discover_ports to $4 and the control still uses $5 and
+still passes. A COPY of an expression is not a TEST of it -- the same shape as
+every other instrument failure in this ledger, committed one turn after writing
+the rule against it.
+
+---
+## D-35 -- Derive the instrument's parameter from the code under test.
+
+The D-34 membership control read `awk '{print $5}'` literally. That is the
+correct value today, hardcoded into the checker. It cannot observe the thing it
+claims to guard: a regression in discover_ports changes discover_ports, not the
+checker's own copy.
+
+Fix: extract the field index from the source line at run time --
+  _line="$(grep -F 'done < <( (ss -tulnH' "$self" | head -1)"
+  [[ "$_line" =~ \{print\ \$([0-9]+)\} ]] && _idx="${BASH_REMATCH[1]}"
+then run the pipeline with `awk -v n="$_idx" '{print $n}'`. A revert to $4 now
+makes the control report MISSES and fail. Proven by simulating both indices
+read-only: index 5 -> PASS, index 4 -> FAIL. A control that can fail.
+
+Also settled this session, and it corrects an earlier suspicion: the selftest's
+port source IS self-contained. It reads $(dirname "$self")/.litellm_port, patched
+in the D-32 turn. That is WHY the state-file-free copy reports occupied=0 (no
+state files, control correctly skips) while the host reports 2. The A/B is valid,
+not lucky, and the earlier host-coupling concern is CLOSED.
+
+Two product defects closed alongside:
+- utils/status.sh fell back to 8000/8001 silently. Those are guesses; on any
+  Linux box a foreign service on 8000 answering 200 would read as MyClaude
+  healthy. It now says so on stderr before falling back.
+- utils/git_hygiene.sh said "do not push" unconditionally, contradicting D-14,
+  which permits a PRIVATE push. It now says PUBLICLY and names the visibility
+  check. The gate's wording must match the policy it enforces.
+
+Rule: when a checker needs a parameter that also lives in the code under test,
+READ IT FROM THERE. Duplicating the value creates a second source of truth that
+drifts silently -- exactly the failure D-04 was written to end for nginx.
+
+Reverting costs: a control that certifies a regression it cannot see.
+
 ---
 ## D-29 -- A gate must be satisfiable. TREE is fatal; HISTORY is policy.
 

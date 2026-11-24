@@ -144,6 +144,14 @@ read_ports_from_env() {
         printf '%s\n' "   Falling back to 8000/8001 GUESSES. A 200 there is NOT proof of MyClaude." >&2
         printf '%s\n' "   Start the stack: ./myclaude.sh start" >&2
     fi
+    # D-35: 8000/8001 are GUESSES, not measurements. On any Linux box another
+    # service may own 8000 and answer 200, which this tool would then report as
+    # MyClaude healthy. Say so BEFORE falling back, on stderr.
+    if [[ -z "$NGINX_PORT" || -z "$LITELLM_PORT" ]]; then
+        printf '%s\n' "no .nginx_port/.litellm_port and no .env port keys." >&2
+        printf '%s\n' "Falling back to 8000/8001 GUESSES. A 200 there is NOT proof of MyClaude." >&2
+        printf '%s\n' "Start the stack: ./myclaude.sh start" >&2
+    fi
     NGINX_PORT="${NGINX_PORT:-8000}"
     LITELLM_PORT="${LITELLM_PORT:-8001}"
     HTTPS_PORT="${HTTPS_PORT:-}"
