@@ -392,10 +392,20 @@ main() {
         say "   remote=$vis -> D-14 permits this distribution. NOT a blocker."
         say "   Counts: run this tool directly. Never rotate (D-13)."
         ;;
-      *)
-        say "🔴 git hygiene: history holds REAL material and remote=$vis."
-        say "   D-14 forbids PUBLIC or UNKNOWN. Make it PRIVATE before pushing."
+      PUBLIC)
+        say "🔴 git hygiene: history holds REAL material and remote=PUBLIC."
+        say "   D-14 forbids a PUBLIC remote. Make it PRIVATE before pushing."
         rc=1
+        ;;
+      *)
+        # E2: a fresh git clone CARRIES the history, so history REAL is expected.
+        # If gh is absent or unauthenticated, visibility is UNKNOWN -- and an
+        # INSTALL publishes nothing. Failing here recreated the unsatisfiable
+        # gate on any box without gh. D-14 forbids a public PUSH, not an install.
+        say "🟡 git hygiene: tree CLEAN; history holds REAL material; remote=$vis."
+        say "   Visibility undetermined (gh absent or unauthenticated). Installing"
+        say "   publishes nothing, so this is ADVISORY, not a blocker."
+        say "   Before any PUSH: confirm PRIVATE. D-14 treats UNKNOWN as public."
         ;;
     esac
   else
