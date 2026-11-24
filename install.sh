@@ -284,11 +284,17 @@ discover_ports() {
     # 1434ms -> 320ms per 200 ports: only 4.5x). A bash associative array built
     # from ONE ss snapshot gives O(1) membership with ZERO subprocesses/port.
     local port
+    # D-34: ss -t OMITS the Netid column; adding -u PUTS IT BACK. With -tuln
+    # the fields are Netid State Recv-Q Send-Q Local Peer, so $4 is Send-Q
+    # and $5 is the address. The old $4 filled this set with backlog integers
+    # (measured: 0 50 511 1000 2048 4096) and _port_free called EVERY real port
+    # free. The negative control could not see it: the scan starts at 8000, so
+    # 'avoided 45855' passed by luck rather than by knowledge.
     local -A _taken=()
     local _la
     while read -r _la; do
         [[ -n "$_la" ]] && _taken["${_la##*:}"]=1
-    done < <( (ss -tulnH 2>/dev/null || ss -tuln 2>/dev/null | tail -n +2) | awk '{print $4}' )
+    done < <( (ss -tulnH 2>/dev/null || ss -tuln 2>/dev/null | tail -n +2) | awk '{print $5}' )
     _port_free() { [[ ! -v _taken[$1] ]]; }
 
     if [[ -z "$NGINX_PORT" ]]; then
@@ -872,6 +878,20 @@ selftest() {
     local live_l live_n hp
     live_l="$(cat "$(dirname "$self")/.litellm_port" 2>/dev/null || echo 47443)"
     live_n="$(cat "$(dirname "$self")/.nginx_port"  2>/dev/null || echo 46097)"
+    # D-34: avoidance is a CONSEQUENCE; membership is the PROPERTY. Assert the
+    # occupancy set actually CONTAINS each live port. This mirrors the exact
+    # expression discover_ports uses, so a column regression fails here.
+    local _occ
+    _occ="$( (ss -tulnH 2>/dev/null || ss -tuln 2>/dev/null | tail -n +2) \
+             | awk '{print $5}' | sed 's/.*://' | sort -un | tr '\n' ' ' )"
+    for hp in "$live_l" "$live_n"; do
+        if ss -tuln 2>/dev/null | grep -q ":${hp} "; then
+            case " $_occ " in
+                *" $hp "*) _ok "occupancy set CONTAINS live port $hp" ;;
+                *)         _bad "occupancy set MISSES live port $hp -- scanner is BLIND" ;;
+            esac
+        fi
+    done
     for hp in "$live_l" "$live_n"; do
         if ss -tuln 2>/dev/null | grep -q ":${hp} "; then
             out="$( INSTALL_DIR="$tdir/none"; NGINX_PORT=""; LITELLM_PORT=""; ENABLE_HTTPS=false
