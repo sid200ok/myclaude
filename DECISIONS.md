@@ -924,6 +924,55 @@ any box -- clone or host. Not yet patched; the loop bytes must be read first.
 
 Reverting costs: another patch declared verified by a test that ran the old code.
 
+CORRECTED 2026-11-24, and the correction is to this entry's own PROOF paragraph.
+It states "git show HEAD:install.sh has 1 INSTALL_DIR ref and 0 dirname-self
+refs". MEASURED on d085249: 0 and 2 -- identical to the worktree. The claim is
+false as written and it is pushed, in this entry and in commit 1dbb40d. The
+narrative sentence beside it was an UNCONDITIONAL printf: it printed "HEAD 1/0
+... proves the clone ran the OLD code" over numbers reading 0/2 and 0/2. D-15
+and D-23 again, in the block written to record them.
+
+The tar A/B failed for a SECOND instrument reason: its excludes were .git, venv,
+ext, hallmark, github-mcp-server, attic, *.bak.* -- NOT .litellm_port or
+.nginx_port. Measured "state files in copy: 2". The copy was never state-file
+free, so occupied=2 was CORRECT and the stated "want 0" was wrong.
+
+The CLONE is the right instrument for the committed tree and it PASSED:
+git clone copies only TRACKED files, the state files are gitignored, so the
+clone is genuinely state-file free. Measured rc=0, occupied=0. Decoupling is
+PROVEN. The earlier "clone is the wrong instrument" rule applies only to
+UNCOMMITTED patches.
+
+---
+## D-34 -- ss -t omits Netid; ss -tu puts it back. Field 4 is not the address.
+
+MEASURED 2026-11-24 by accident, while listing listeners for an unrelated
+question. The output was "0 50 511 1000 2048 4096" -- backlog and queue values,
+not ports. 511 is nginx's backlog, 2048 is LiteLLM's.
+
+Cause: ss -ltn prints State Recv-Q Send-Q Local Peer (no Netid, TCP only).
+Adding -u makes ss print Netid State Recv-Q Send-Q Local Peer. So with -tuln,
+$4 is Send-Q and $5 is the local address.
+
+install.sh discover_ports used `ss -tulnH | awk '{print $4}'` to build its
+occupancy hash set. The set therefore contained backlog integers, _port_free
+reported EVERY real port as free, and the scanner was blind.
+
+Why no gate caught it: the negative control asserted the chosen port was not
+45855 and not 45041. The scan starts at 8000 and returns 8000, so avoidance
+passed by luck. AVOIDANCE IS A CONSEQUENCE; MEMBERSHIP IS THE PROPERTY. The
+control now asserts the set CONTAINS each live port, which fails on a column
+regression.
+
+Fixed: $4 -> $5, rationale recorded at the site, membership control added.
+
+Rule: a column index is a claim about the tool's OUTPUT SHAPE, and flags change
+that shape. Print the raw row with field numbers before trusting an index.
+And a control that can only pass is not a control -- ask what failure it would
+detect, and construct that failure.
+
+Reverting costs: an installer that hands out an occupied port.
+
 ---
 ## D-29 -- A gate must be satisfiable. TREE is fatal; HISTORY is policy.
 
