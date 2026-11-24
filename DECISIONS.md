@@ -745,6 +745,56 @@ D-13 stands: no rotation, no revocation, no .env write, ever. D-14: PRIVATE or
 LOCAL only. The exposure is 4 provider keys and 1 master in readme.txt at
 ef44102d71, published while the repo was PUBLIC, now PRIVATE.
 
+CORRECTED 2026-11-23 (later session): D-28 says "all measured on the same
+session" and lists dropin rc 0 / edge rc 0. Those belong to the PREVIOUS
+session. The session that wrote D-28 measured COLD, dropin rc 3, edge rc 3, and
+committed anyway -- the eighth override. D-28 also cites C: 7.2G/99%; that
+session measured 3.1G/100%. Both numbers were stale on arrival.
+
+---
+
+## D-29 -- A discarded stderr is not a test result, and a sourced file is not an entrypoint.
+
+DISK, and it is now the only blocker. C: fell 7.2G -> 3.1G, 99% -> 100%, in one
+session. The 4.1G drop is NOT OBSERVED; it predates this block, so it is not
+attributed to anything here. What IS attributable: Step 1 printed 3.1G/100% and
+Step 2 then pulled ubuntu:24.04 and apt-installed git/iproute2/python3 into
+Docker's vhdx ON THE SAME FULL DRIVE. D-16 says check first and stop below ~20G.
+The check ran; the stop did not. Eighth override, and the first one carrying
+real infrastructure risk rather than a documentation error.
+
+CONTAINER TEST: instrument failure, not a product defect. The command was
+`git clone --no-hardlinks /src /tmp/t >/dev/null 2>&1`. The clone failed and its
+error went to /dev/null. Everything after was cascade -- cd failed, git ls-files
+fatal, stat failed, bash: install.sh not found, rc=127. Five misleading lines
+instead of one real error, because the inner `su - ubuntu -c` shell had no
+set -e. NOTHING was proven about the tracked tree. Rule: never discard stderr on
+the step under test, and put set -e in the shell that runs it.
+
+MODE CORRECTION, and it was my instruction that was wrong. The verification table
+said "any 100644 -> git update-index --chmod=+x". utils/claude_wrapper.sh is
+SOURCED -- by .bashrc and by the rc hook install.sh writes -- exactly like
+tests/env.sh. Executing it defines a function in a subshell and does nothing.
+644 is CORRECT. Following that instruction would have created a false affordance.
+
+EXONERATED: utils/status.sh does NOT read NGINX_PORT= from .env the way the
+retired TLS script did. Lines 125-126 read .nginx_port/.litellm_port FIRST; the
+.env grep at 133-134 is a fallback only. Last session's suspicion is refuted.
+Its remaining defect is different: lines 139-140 default to 8000/8001, and 8000
+is vritra-gateway on this host, so with state files absent it could health-check
+a FOREIGN service and report success. Same class as D-09.
+
+OPEN, and possibly the last real install blocker: git_hygiene.sh:368 prints
+"REAL SECRET(S) PRESENT -- do not push" unconditionally, with no visibility check,
+while D-14 permits a PRIVATE push. bootstrap runs it as a gate and dies when
+fails != 0. D-13 makes history REAL permanent, so if that script exits non-zero
+on HISTORY findings, a REAL bootstrap run can never pass its gates. Dry-run hides
+this because run_gate returns 0 immediately. Exit code NOT OBSERVED. The KB
+records that this script does git rm --cached, so it must be READ, not run.
+
+Reverting costs: a container pull on a full disk, and a test result inferred from
+a discarded error.
+
 STATUS 2026-11-23 (closing): callers measured. backup.sh guards with
 [[ -e ]], git_hygiene.sh with [ -f ] || continue, bootstrap.sh with
 [ -f ] || continue -- three of four SAFE. export_bundle.sh listed the retired
