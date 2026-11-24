@@ -746,6 +746,51 @@ LOCAL only. The exposure is 4 provider keys and 1 master in readme.txt at
 ef44102d71, published while the repo was PUBLIC, now PRIVATE.
 
 ---
+## D-31 -- Production readiness is a FRESH-CLONE property, not a running-box property.
+
+Asked directly: is myclaude 100% production ready? The honest answer required
+separating two things that had been conflated for the whole arc.
+
+PROVEN on a running system: 74 deployments / 16 aliases, doctor FAIL=0, vision
+routing deterministic against unguessable numbers, four drop-in witnesses
+agreeing from the journal, edge coordinates agreeing across disk/kernel/
+behaviour/state, dynamic-only ports enforced by a negative control, and -- as of
+this session -- git_hygiene satisfiable with all FOUR visibility arms exercised
+(PRIVATE 0, PUBLIC 1, UNKNOWN 0, TREE-REAL 1).
+
+NOT PROVEN: that `git clone && sudo ./install.sh` works on a clean tree.
+install.sh --selftest passes on a box that already has a venv, a populated .env,
+live units and months of accumulated state. That box is not the product a new
+user receives. The one prior attempt at a fresh clone returned rc=127 with
+git clone's stderr DISCARDED, so it proved nothing either way.
+
+MEASURED: clone rc=0, tracked files=786, missing installer inputs=0, install.sh --selftest rc=0 from a SHALLOW clone with no venv, no .env and no state files.
+The tracked tree SUFFICES for the installer's own acceptance gate.
+
+The acceptance is now runnable without docker and without root: a SHALLOW clone
+via file:// onto ext4, which copies no credential-bearing history, needs no
+image pull, and runs the installer's own gate on a tree with no venv and no
+.env. Its boundary is stated: it does not exercise the systemd/nginx stages,
+which need a systemd-enabled container or a spare VM.
+
+ELEVENTH wrong-instrument assertion, and ninth gate override. The gate grepped
+'Installing publishes nothing' -- a phrase the patch had split across TWO say
+lines, so the count was 0 against a stated 1 while the four-branch control had
+already proven the behaviour. The same broken string was the patcher's
+idempotency guard, so a re-run would report anchor-not-unique instead of
+already-applied. Rule reinforced: an assertion's pattern must be CONTIGUOUS on
+one line, and a printed mismatch is a stop.
+
+Still open, product-scoped: install.sh --selftest is dispatched before
+parse_args, so it ignores --dir; utils/status.sh fell back to 8000/8001
+silently, which on any Linux box could report a foreign service as MyClaude
+healthy (patched this session); and uninstall.sh's destructive path has only
+been rehearsed with --dry-run.
+
+Dev-box disk headroom is EXCLUDED from product readiness by owner directive.
+It is a development-environment concern, not a property of the application.
+
+---
 ## D-29 -- A gate must be satisfiable. TREE is fatal; HISTORY is policy.
 
 NUMBERING CORRECTED 2026-11-24: this entry and the stderr entry were BOTH
