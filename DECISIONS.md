@@ -705,6 +705,46 @@ is present".
 Reverting costs: a false impossibility claim in the ledger, used to justify not
 testing the path that actually runs.
 
+CONFIRMED BY ARITHMETIC 2026-11-23: the unfiltered run places the marker at input
+line 15, the summary at 26 and the push block ending near 36. tail -20 therefore
+showed lines 17-36 and excluded 15. The truncation explanation is now measured,
+not argued.
+
+---
+
+## D-28 -- Launch record, and the boundary of what was proven.
+
+State at 2026-11-23, all measured on the same session:
+
+  repo        canonical git@github.com:sid200ok/myclaude.git, visibility PRIVATE
+  push        unpushed 0, no redirect message
+  dropin      rc 0, four witnesses agree, cap=14 acquire=258 hold=2400, src=journal
+  edge        rc 0, disk == bound == declared, backend owned by MainPID
+  doctor      FAIL=0 (pass count grows; the contract is FAIL=0, not a number)
+  .env        7 credentials, 0 pins, 0 guard caps, mode 600, owner ML:ML
+  installer   --selftest PASS; publishes .litellm_port / .nginx_port after probes
+  bootstrap   exports MYCLAUDE_ASSUME_YES; summary labelled by DRY; push POLICY
+
+PROVEN BY CONSTRUCTION, not by measurement: MYCLAUDE_ASSUME_YES receipt. D-27
+established that delegate() runs and that the export at 293 precedes the DRY
+return at 296 and the invocation at 303, in the same function and shell with no
+subshell between. A bash export reaching a child is not in doubt; a real
+install.sh receiving it needs systemd and cannot be settled in a plain container.
+Saying so is the point.
+
+NOT OBSERVED, deliberately: the systemd and nginx stages of a fresh install; the
+three PRD container claims, now marked as such; utils/status.sh in full;
+git_hygiene's own push-gate wording.
+
+OPEN, and it outranks every code item: C: at 7.2G / 99% for thirteen sessions,
+with errors=remount-ro armed on a dynamically-expanding vhdx. That is a Windows
+action, not a code change, and it is the only thing that can take the whole box
+read-only again.
+
+D-13 stands: no rotation, no revocation, no .env write, ever. D-14: PRIVATE or
+LOCAL only. The exposure is 4 provider keys and 1 master in readme.txt at
+ef44102d71, published while the repo was PUBLIC, now PRIVATE.
+
 STATUS 2026-11-23 (closing): callers measured. backup.sh guards with
 [[ -e ]], git_hygiene.sh with [ -f ] || continue, bootstrap.sh with
 [ -f ] || continue -- three of four SAFE. export_bundle.sh listed the retired
