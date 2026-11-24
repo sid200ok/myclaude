@@ -878,12 +878,23 @@ selftest() {
     local live_l live_n hp
     live_l="$(cat "$(dirname "$self")/.litellm_port" 2>/dev/null || echo 47443)"
     live_n="$(cat "$(dirname "$self")/.nginx_port"  2>/dev/null || echo 46097)"
-    # D-34: avoidance is a CONSEQUENCE; membership is the PROPERTY. Assert the
-    # occupancy set actually CONTAINS each live port. This mirrors the exact
-    # expression discover_ports uses, so a column regression fails here.
-    local _occ
-    _occ="$( (ss -tulnH 2>/dev/null || ss -tuln 2>/dev/null | tail -n +2) \
-             | awk '{print $5}' | sed 's/.*://' | sort -un | tr '\n' ' ' )"
+    # D-34: avoidance is a CONSEQUENCE; membership is the PROPERTY.
+    # D-35 CORRECTION: the first version of this control HARDCODED $5, mirroring
+    # discover_ports' expression rather than testing it. A revert to $4 would
+    # have left this control passing -- it could not detect the regression its
+    # own comment claimed it caught. A copy of an expression is not a test of it.
+    # Now the field index is DERIVED from the source line, so a revert fails here.
+    local _line _idx _occ
+    _line="$(grep -F 'done < <( (ss -tulnH' "$self" | head -1)"
+    _idx=""
+    if [[ "$_line" =~ \{print\ \$([0-9]+)\} ]]; then _idx="${BASH_REMATCH[1]}"; fi
+    if [ -z "$_idx" ]; then
+        _bad "cannot derive the ss field index from discover_ports -- control is BLIND"
+    else
+        _ok "discover_ports uses ss field $_idx (derived from source, not assumed)"
+        _occ="$( (ss -tulnH 2>/dev/null || ss -tuln 2>/dev/null | tail -n +2) \
+                 | awk -v n="$_idx" '{print $n}' | sed 's/.*://' | sort -un | tr '\n' ' ' )"
+    fi
     for hp in "$live_l" "$live_n"; do
         if ss -tuln 2>/dev/null | grep -q ":${hp} "; then
             case " $_occ " in
