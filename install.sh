@@ -860,12 +860,18 @@ selftest() {
         _bad "pins were honoured ($out) -- policy is DYNAMIC ONLY"
     fi
 
-    # 4a. M4 NEGATIVE CONTROL: the hash set must mark KNOWN-LIVE ports as taken.
+    # 4a. M4 NEGATIVE CONTROL
+    # D-32 (CORRECTED): read the ports of the repo THIS SCRIPT lives in.
+    # It previously read ${INSTALL_DIR}, which resolves to
+    # ${ORIGINAL_HOME}/myclaude -- the DEVELOPER's repo, not the clone.
+    # Measured: a clone under /home/ML/tmp.* still printed "occupied port
+    # 45855/45041 correctly avoided", i.e. it tested the host. $self is
+    # already computed above from BASH_SOURCE, so it is the right source.: the hash set must mark KNOWN-LIVE ports as taken.
     # If the awk field parse were wrong, discover_ports would hand out an
     # occupied port. Compare against ss for the live proxy/edge ports.
     local live_l live_n hp
-    live_l="$(cat "${INSTALL_DIR}/.litellm_port" 2>/dev/null || echo 47443)"
-    live_n="$(cat "${INSTALL_DIR}/.nginx_port"  2>/dev/null || echo 46097)"
+    live_l="$(cat "$(dirname "$self")/.litellm_port" 2>/dev/null || echo 47443)"
+    live_n="$(cat "$(dirname "$self")/.nginx_port"  2>/dev/null || echo 46097)"
     for hp in "$live_l" "$live_n"; do
         if ss -tuln 2>/dev/null | grep -q ":${hp} "; then
             out="$( INSTALL_DIR="$tdir/none"; NGINX_PORT=""; LITELLM_PORT=""; ENABLE_HTTPS=false

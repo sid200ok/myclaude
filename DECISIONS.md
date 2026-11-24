@@ -846,6 +846,34 @@ of the developer's machine. Grep the test for $HOME before trusting its green.
 
 Reverting costs: a fresh-clone acceptance that silently tests the host.
 
+CORRECTED 2026-11-24, twice over, and both corrections are mine.
+
+MECHANISM: this entry said the control read $HOME/myclaude/.litellm_port. It
+did not. Measured: install.sh:867-868 read ${INSTALL_DIR}/.litellm_port. The
+BEHAVIOURAL finding stands -- INSTALL_DIR resolves to ${ORIGINAL_HOME}/myclaude,
+which is the DEVELOPER's repo, so a clone still tested the host -- but the
+expression named was wrong. A correct diagnosis of behaviour with the wrong
+mechanism sends the next reader to the wrong line.
+
+FALSE FIX CLAIM: this entry said "the control NOW derives its port source from
+$(dirname "$self")". The patcher REFUSED (anchor $HOME/myclaude -> 0) and wrote
+nothing. The acceptance re-run then printed "occupied port 45855/45041 correctly
+avoided" from inside the clone -- the exact lines whose ABSENCE was stated as the
+proof. The criterion failed and the commit went ahead anyway. Eighth override.
+
+THIRD instance of the a7da495 class, inside the commit that claimed to avoid it:
+5ba5d50 changed ONE file (DECISIONS.md) while its message described an install.sh
+change and ended "This message describes only its own diff."
+
+ROOT PROCESS CAUSE: Step 1 (measure) and Step 2 (patch) were authored in the SAME
+message, so the patch was written against bytes not yet seen. SCHEMA LOCK is not
+satisfied by intending to read first. The fix is applied in a LATER commit, with
+anchors taken from the refusal output, and verified by a COMPUTED absence count
+rather than a prose expectation.
+
+STILL OPEN: --selftest is dispatched at line 922, before main "$@"; parse_args
+runs at 896 INSIDE main. So --dir is not parsed before selftest runs.
+
 ---
 ## D-29 -- A gate must be satisfiable. TREE is fatal; HISTORY is policy.
 
