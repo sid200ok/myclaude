@@ -9,7 +9,11 @@
 #         guard state is process-local, so a second process doubles the cap
 #         (14 x 2 = 28/key) and revives NVIDIA's hard 16-worker wall.
 
-MYCLAUDE_DIR="$HOME/myclaude"
+# PORTABILITY: install.sh accepts --dir and --user, and renders the unit,
+# nginx site and .env there. Hardcoding $HOME/myclaude made the launcher
+# unable to find any non-default install -- on ANY Linux, not just WSL.
+# Same override the sourced claude_wrapper.sh already honours.
+MYCLAUDE_DIR="${MYCLAUDE_DIR:-${MYCLAUDE_INSTALL_DIR:-$HOME/myclaude}}"
 DOTENV="$MYCLAUDE_DIR/.env"
 cd "$MYCLAUDE_DIR" || { echo "❌ cannot cd $MYCLAUDE_DIR"; exit 1; }
 

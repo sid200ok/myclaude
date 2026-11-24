@@ -864,8 +864,8 @@ selftest() {
     # If the awk field parse were wrong, discover_ports would hand out an
     # occupied port. Compare against ss for the live proxy/edge ports.
     local live_l live_n hp
-    live_l="$(cat "$HOME/myclaude/.litellm_port" 2>/dev/null || echo 47443)"
-    live_n="$(cat "$HOME/myclaude/.nginx_port"  2>/dev/null || echo 46097)"
+    live_l="$(cat "${INSTALL_DIR}/.litellm_port" 2>/dev/null || echo 47443)"
+    live_n="$(cat "${INSTALL_DIR}/.nginx_port"  2>/dev/null || echo 46097)"
     for hp in "$live_l" "$live_n"; do
         if ss -tuln 2>/dev/null | grep -q ":${hp} "; then
             out="$( INSTALL_DIR="$tdir/none"; NGINX_PORT=""; LITELLM_PORT=""; ENABLE_HTTPS=false

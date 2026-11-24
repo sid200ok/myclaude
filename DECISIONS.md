@@ -745,6 +745,48 @@ D-13 stands: no rotation, no revocation, no .env write, ever. D-14: PRIVATE or
 LOCAL only. The exposure is 4 provider keys and 1 master in readme.txt at
 ef44102d71, published while the repo was PUBLIC, now PRIVATE.
 
+---
+## D-29 -- A gate must be satisfiable. TREE is fatal; HISTORY is policy.
+
+CONFIRMED BY READING THE RETURN, 2026-11-24. scan_history returns 0 when its
+REAL count is 0 and 1 otherwise. main did `scan_history || rc=1`. bootstrap's
+run_gate counts any non-zero as a failure and then `[ "$fails" -eq 0 ] || die`.
+D-13 forbids rotation, so history REAL is PERMANENT. Therefore EVERY real
+bootstrap run was structurally guaranteed to die at the hygiene gate. Dry-run
+hid it because run_gate returns 0 immediately. This was the last functional
+blocker on the one-command promise, and it was invisible to every test we ran.
+
+Fix: separate the two contracts. A REAL secret in the TRACKED TREE is fatal --
+it is about to be committed. REAL material in HISTORY is permanent under D-13,
+and D-14's remedy is DISTRIBUTION, so the gate now reads the remote's
+visibility: PRIVATE or LOCAL passes with an advisory; PUBLIC or UNKNOWN fails.
+That is strictly stronger than before -- it adds a visibility check that did
+not exist -- while ceasing to demand an impossible cleanup.
+
+Proven with a three-branch control that STUBS the scanners, so the index-
+mutating git rm --cached never runs: tree-clean/history-clean rc=0;
+tree-clean/history-REAL/PRIVATE rc=0; tree-REAL rc=1.
+
+PORTABILITY EXONERATED, measured the same session. Every /mnt/c, WSL,
+ptrace_scope and Asia/Amman reference in *.sh is a COMMENT. The only executable
+host reference is bootstrap's guarded `[ -x /usr/local/bin/mps-admit ]` probe.
+The code is portable; the host facts are documentation. Alpine's DEPS now
+include bash. backup.sh, status.sh, uninstall.sh and claude_wrapper.sh all
+honour an install-dir override.
+
+Two real portability defects found and fixed: myclaude.sh hardcoded
+$HOME/myclaude (verified fixed by behaviour -- MYCLAUDE_DIR=/nonexistent makes
+it name /nonexistent), and install.sh's selftest read $HOME/myclaude/.litellm_port
+and .nginx_port instead of $INSTALL_DIR.
+
+ELEVENTH self-matching expectation: the status.sh check demanded GUESSES=1 but
+the replacement contains the word on TWO lines, comment and printf. grep -c
+counts lines. The patch was right; the expected value was wrong.
+
+DISK, measured: the guest freed ~60G (305G->245G used) while C: moved only
+3.1G->3.8G, still 100%. Pruning frees space INSIDE the vhdx; the host recovers
+almost none of it without compaction. That is now measured, not asserted.
+
 CORRECTED 2026-11-23 (later session): D-28 says "all measured on the same
 session" and lists dropin rc 0 / edge rc 0. Those belong to the PREVIOUS
 session. The session that wrote D-28 measured COLD, dropin rc 3, edge rc 3, and

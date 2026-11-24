@@ -358,14 +358,48 @@ main() {
   local rc=0
   scan_tracked
   scan_worktree
-  [ "${HYGIENE_REAL:-0}" -gt 0 ] && rc=1
-  scan_history || rc=1
+  # D-29: TREE and HISTORY are DIFFERENT contracts.
+  #   TREE REAL    -> a live secret is staged for commit. FATAL, always.
+  #   HISTORY REAL -> permanent under D-13 (rotation forbidden by owner
+  #                   directive). The remedy is DISTRIBUTION (D-14):
+  #                   PRIVATE or LOCAL. It is POLICY, not a defect.
+  # MEASURED: scan_history returns 1 when its REAL count > 0; main did
+  # `scan_history || rc=1`; bootstrap run_gate counts any non-zero as a
+  # failure and then dies. Under D-13 that made EVERY real bootstrap run
+  # fail -- an unsatisfiable gate. Dry-run hid it (run_gate returns 0).
+  local tree_real=0 hist_real=0
+  [ "${HYGIENE_REAL:-0}" -gt 0 ] && tree_real=1
+  scan_history || true
+  hist_real="${HYGIENE_REAL:-0}"
+  [ "$tree_real" -eq 1 ] && rc=1
   audit_modes
   say ""
-  if [ "$rc" -eq 0 ]; then
-    say "🟢 git hygiene: PASS (placeholders tolerated, real secrets: none)"
+  if [ "$tree_real" -eq 1 ]; then
+    say "🔴 git hygiene: REAL SECRET IN THE TRACKED TREE -- do not commit or push"
+    rc=1
+  elif [ "${hist_real:-0}" -gt 0 ]; then
+    local vis="UNKNOWN" rurl="" slug=""
+    rurl="$(git remote get-url origin 2>/dev/null || true)"
+    if [ -z "$rurl" ]; then
+      vis="LOCAL"
+    elif command -v gh >/dev/null 2>&1; then
+      slug="$(printf '%s' "$rurl" | sed -E 's#^git@[^:]+:##; s#^https://[^/]+/##; s#\.git$##')"
+      vis="$(gh repo view "$slug" --json visibility -q .visibility 2>/dev/null || echo UNKNOWN)"
+    fi
+    case "$vis" in
+      PRIVATE|LOCAL)
+        say "🟡 git hygiene: tree CLEAN; history holds REAL material (permanent, D-13)."
+        say "   remote=$vis -> D-14 permits this distribution. NOT a blocker."
+        say "   Counts: run this tool directly. Never rotate (D-13)."
+        ;;
+      *)
+        say "🔴 git hygiene: history holds REAL material and remote=$vis."
+        say "   D-14 forbids PUBLIC or UNKNOWN. Make it PRIVATE before pushing."
+        rc=1
+        ;;
+    esac
   else
-    say "🔴 git hygiene: REAL SECRET(S) PRESENT -- do not push"
+    say "🟢 git hygiene: PASS (placeholders tolerated, real secrets: none)"
   fi
   return "$rc"
 }
