@@ -136,6 +136,14 @@ read_ports_from_env() {
     fi
 
     # 3. Last-resort guess (the caller prints these as the ports it checked).
+    # HONESTY: these are GUESSES, not measurements. The caller prints them
+    # as "the ports it checked", so a foreign service answering 200 on 8000
+    # would read as MyClaude healthy. Say so before falling back.
+    if [[ -z "$NGINX_PORT" || -z "$LITELLM_PORT" ]]; then
+        printf '%s\n' "⚠️  no .nginx_port/.litellm_port and no .env port keys." >&2
+        printf '%s\n' "   Falling back to 8000/8001 GUESSES. A 200 there is NOT proof of MyClaude." >&2
+        printf '%s\n' "   Start the stack: ./myclaude.sh start" >&2
+    fi
     NGINX_PORT="${NGINX_PORT:-8000}"
     LITELLM_PORT="${LITELLM_PORT:-8001}"
     HTTPS_PORT="${HTTPS_PORT:-}"
