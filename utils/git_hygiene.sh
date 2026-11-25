@@ -199,7 +199,10 @@ untrack_generated() {
   [ -d .git ] || { say "⏭ not a git checkout"; return 0; }
   local t n=0
   for t in config.yaml .config_sha .litellm_port .nginx_port .limits.env \
-           guard.log venv __pycache__ attic .env PRD.md; do
+           guard.log venv __pycache__ attic .env; do
+    # D-37: PRD.md was in this list. It is a TRACKED DOCUMENT, not generated
+    # state, and it is absent from REQUIRED_PATTERNS -- so `git rm --cached`
+    # staged its deletion with no ignore rule to justify it. Removed.
     if git ls-files --error-unmatch -- "$t" >/dev/null 2>&1; then
       say "🚫 untracking $t (was committed; now ignored)"
       # --cached keeps the working copy: the live proxy keeps serving config.yaml
@@ -312,17 +315,21 @@ EOF
     return 0
   fi
   warn "   🔴 REAL key material in $n commits. Editing the working tree does NOT remove git objects."
-  warn "   Mandatory order: (1) rotate every affected key at NVIDIA/Anthropic; (2) only then"
-  warn "   consider history rewrite. Rewrite is gated and irreversible:"
+  # D-37: this block mandated rotation and printed filter-repo + force-push
+  # commands. D-13 FORBIDS rotation by owner directive and D-14 chooses NO
+  # history rewrite, so the "mandatory order" was unsatisfiable and the gated
+  # commands prescribed a forbidden action. IDENTICAL defect to scan_worktree's
+  # 268-269, in the SIBLING function: the D-36 patch fixed one site and left
+  # this one. Third instance of that shape (D-19 seds/cp, D-20 artifact/callers).
+  warn "   D-13: rotation is FORBIDDEN by owner directive. Do not rotate."
+  warn "   D-14: the remedy is DISTRIBUTION -- PRIVATE or LOCAL, never public."
+  warn "   History therefore stays as-is. That is POLICY, not a defect."
+  warn "   Verify before any push: gh repo view <owner>/<repo> --json visibility"
   if [ "${MYCLAUDE_ALLOW_HISTORY_REWRITE:-NO}" = "YES" ]; then
-    warn "   Gate OPEN (MYCLAUDE_ALLOW_HISTORY_REWRITE=YES). Commands, for the record:"
-    warn "     pip install git-filter-repo"
-    warn "     git clone --mirror git@github.com:sid200ok/myclaude.git /tmp/mc-backup-mirror  # FIRST"
-    warn "     git filter-repo --invert-paths --path-glob '*.log' --path .env --path-glob '*.bak*'"
-    warn "     git push --force --all origin && git push --force --tags origin"
-    warn "   Every existing clone must re-clone. Announce it."
-  else
-    warn "   Gate CLOSED. Re-run with MYCLAUDE_ALLOW_HISTORY_REWRITE=YES after backing up the mirror."
+    warn "   MYCLAUDE_ALLOW_HISTORY_REWRITE=YES is set, but D-13/D-14 choose NO"
+    warn "   rewrite, so no commands are printed. A rewrite is irreversible, cannot"
+    warn "   un-send blobs already served, and needs a NEW owner decision recorded"
+    warn "   in DECISIONS.md before this gate may print anything actionable."
   fi
   return 1
 }
@@ -347,7 +354,13 @@ audit_modes() {
   local nm
   for nm in myclaude.sh build_config.sh install.sh uninstall.sh \
             myclaude_doctor.sh bootstrap.sh utils/export_bundle.sh utils/git_hygiene.sh \
-            utils/mem_gate.sh tests/guard_forensics.py tests/assert_zero_tolerance.py; do
+            utils/mem_gate.sh tests/guard_forensics.py tests/assert_zero_tolerance.py \
+            utils/dropin_apply.sh utils/edge_state.sh utils/fetch_extras.sh \
+            utils/github_mcp_run.sh tests/probe_vision_routing.py; do
+    # D-37: the five above were added. install.sh invokes dropin_apply.sh
+    # directly, so a lost exec bit there breaks the install and this audit
+    # did not report it. utils/claude_wrapper.sh and tests/env.sh are SOURCED
+    # and are deliberately NOT in this list (D-30: 644 is correct for them).
     [ -f "$nm" ] || continue
     [ -x "$nm" ] || say "   ⚠️  $nm is not executable (a git-clone installer will fail to run it)"
   done
