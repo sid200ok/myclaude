@@ -125,7 +125,7 @@ sudo ./install.sh --dir /opt/myclaude --user myclaude --https --domain api.examp
 | **LiteLLM router_settings** | Declarative fallbacks | `fallbacks:` per alias; `allowed_fails=2`/`cooldown_time=30s` replaces circuit breaker; `simple-shuffle` routing |
 | **nginx rate limit** | Per-key 30 r/m enforcement | `map $http_x_api_key $myclaude_client_key` (Authorization fallback) → `limit_req_zone $myclaude_client_key zone=api_key_limit:10m rate=30r/m` + burst=10 nodelay |
 | **Scene YAMLs (6)** | Model inventory | **74 deployments across 16 aliases**; `max_parallel_requests: 7` × 2 deployments/key = 14/key |
-| **systemd drop-in** | Guard caps + PYTHONPATH | `MYCLAUDE_MAX_INFLIGHT=14`, `MYCLAUDE_ACQUIRE_TIMEOUT=120`, `MYCLAUDE_MAX_HOLD=2400` |
+| **systemd drop-in** | Guard caps + PYTHONPATH | `MYCLAUDE_MAX_INFLIGHT=14`, `MYCLAUDE_ACQUIRE_TIMEOUT=258`, `MYCLAUDE_MAX_HOLD=2400` (258 is measured, not chosen: a legal 30-request burst at cap 14 needs ~229 s of queueing; at 120 the guard emitted its OWN 503. See DECISIONS.md D-02) |
 
 ### Data Flow
 
@@ -208,10 +208,10 @@ sudo systemctl stop myclaude nginx
 # Inspect .env WITHOUT printing any secret value
 bash utils/env_status.sh
 
-# D-38: this block instructed `bash utils/rotate_keys.sh --rotate`. D-13 FORBIDS
-# rotation by owner directive, so the README was telling a new user to do the
-# one thing the gate refuses. The tool remains in the tree, unused by decision.
-# Credentials are NOT rotated here; distribution is the remedy (D-14).
+# D-39: credentials are NOT rotated here. Owner directive D-13 forbids rotation
+# and revocation outright; the remedy for history exposure is DISTRIBUTION
+# (D-14: PRIVATE or LOCAL only). utils/rotate_keys.sh remains in the tree,
+# unused by decision. Do not add a rotation step to this block.
 
 # ALWAYS restart on the supported path. A raw `systemctl restart myclaude`
 # skips port allocation, the nginx render, the four-witness drop-in check and
@@ -347,7 +347,7 @@ myclaude/
 ├── config_base.yaml      # Cross-cutting policy; build_config.sh appends scenes
 ├── config.yaml           # GENERATED — do not edit, do not commit
 ├── concurrency_guard.py  # Per-alias queueing semaphore (CustomLogger instance)
-├── myclaude_doctor.sh    # Full-stack health check (7 sections)
+├── myclaude_doctor.sh    # Full-stack health check (8 sections incl. vision routing)
 ├── skills/               # Tracked Claude Code skills (installed to ~/.claude/skills)
 │   ├── reverse_engineer/SKILL.md      # REA as a CLI, not an MCP catalog
 │   └── project_orchestrator/SKILL.md
@@ -364,7 +364,7 @@ myclaude/
     ├── fetch_extras.sh    # materialise vendored extras, sha256-verified
     ├── github_mcp_run.sh  # MCP launcher; token stays in a 0600 file
     ├── env_status.sh      # .env diagnosis WITHOUT printing secrets
-    ├── rotate_keys.sh     # fingerprint-gated credential rotation
+    ├── rotate_keys.sh     # fingerprint-gated rotation; UNUSED by directive D-13
     ├── git_hygiene.sh     # push gate (REAL vs PLACEHOLDER classifier)
     ├── mem_gate.sh        # refuse heavy gates under memory pressure
     ├── backup.sh  status.sh  export_bundle.sh

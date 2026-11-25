@@ -1200,6 +1200,52 @@ Reverting costs: a README that tells a new user to violate D-13, a witness that
 goes dark exactly when it is needed, and a clone missing a third of its skills.
 
 ---
+## D-39 -- The file set that SHIPS is the one that matters.
+
+Measured 2026-11-24, and it is the largest scope mismatch of this arc.
+
+PRD.md is IGNORED at .gitignore:84 and UNTRACKED. Every PRD correction written
+here -- the ports fragment, BOTH ACQUIRE_TIMEOUT values, the port-pins claim,
+three NOT RE-OBSERVED marks, the doctor contract, the setup-tls RETIRED row --
+was written to a file that is not in the repository. git add -A never staged it.
+
+Meanwhile README.md, which DOES ship, still carried
+`MYCLAUDE_ACQUIRE_TIMEOUT=120` in its Core Components table -- the value D-02
+forbids -- while its own Performance section said "120 s is undersized". One
+tracked file contradicting itself, and the fix had been applied to its ignored
+sibling instead. A reader following the tracked table reintroduces the guard's
+own 503 under a legal burst.
+
+Rule, mechanical: before fixing documentation, determine WHICH FILES SHIP.
+`git ls-files <path>` and `git check-ignore -v --no-index <path>` answer it.
+A correction to an ignored file changes nothing for anyone who clones.
+
+TWELFTH self-matching assertion, same session. The README patch removed the
+rotation instruction and replaced it with a comment QUOTING the exact command.
+grep -c 'rotate_keys.sh --rotate' then returned 1 against a stated 0, and the
+commit went ahead -- the eighth override. Fix: describe the removal without
+reproducing the string.
+
+And the repo-wide gate that printed 3 was itself wrong. Its three matches were
+the rotation TOOL's own header (kept by D-38), a HISTORICAL changelog line in
+git_hygiene, and my quoting comment. NONE instructs anyone to rotate. The
+question is semantic -- does a user-facing artifact tell the operator to run
+it -- so the check is a non-comment line invoking the tool, not a token count.
+Same defect D-23 recorded for zone=myclaude_global.
+
+Also corrected in README: doctor described as 7 sections after section 6b made
+it 8; and rotate_keys.sh listed in the tree with no note that D-13 leaves it
+unused, so a reader saw a rotation tool and no policy.
+
+PROVEN this session, on the path it fixes: dropin_apply N14. A repo copy with
+NO guard.log returned src=journal and guard announced agree. The journal
+witness no longer depends on a file it does not need. fetch_extras --verify now
+lists all THREE tracked skills.
+
+Reverting costs: a shipped README that prescribes the forbidden value, and
+another arc of corrections written to a file nobody receives.
+
+---
 ## D-29 -- A gate must be satisfiable. TREE is fatal; HISTORY is policy.
 
 NUMBERING CORRECTED 2026-11-24: this entry and the stderr entry were BOTH
