@@ -1,84 +1,110 @@
-# MyClaude: Production-Ready AI Proxy System
+# MyClaude
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![GitHub stars](https://img.shields.io/github/stars/sid200ok/myclaude?style=social)](https://github.com/sid200ok/myclaude/stargazers)
-[![GitHub forks](https://img.shields.io/github/forks/sid200ok/myclaude?style=social)](https://github.com/sid200ok/myclaude/network/members)
 
-## 🚀 Overview
+Claude Code on your own NVIDIA NIM keys. MyClaude is a LiteLLM proxy behind
+nginx that translates Claude Code's Anthropic-format requests into
+OpenAI-compatible calls and routes them to NVIDIA NIM. Six NVIDIA API keys,
+74 deployments, 16 aliases, and a concurrency guard that keeps you under
+NVIDIA's per-key worker limit.
 
-MyClaude is a production-ready Claude Code → NVIDIA NIM proxy built on declarative LiteLLM behind nginx. Eight modules were deleted by moving their duties into declarative configuration: `router_settings.fallbacks` replaces the fallback manager and circuit breaker; `allowed_fails`/`cooldown_time` replaces health monitoring; per-deployment `max_parallel_requests: 7` × 2 deployments/key replaces the rate limiter; the `concurrency_guard` queue replaces RAM throttling and fan-out; `simple-shuffle` across 12 deployments per alias (2 per key × 6 keys) replaces key rotation. Inventory reconciles exactly: 13 nano-omni + 27 ultra + 6 lightning + 28 supervl = **74** deployments across 6 scene YAMLs and 6 NVIDIA API keys (`NVIDIA_API_KEY_1`…`_6`).
+The design rule is configuration over code. Eight modules were deleted and
+their duties moved into declarative config: `router_settings.fallbacks`
+replaces the fallback manager and circuit breaker; `allowed_fails` /
+`cooldown_time` replaces health monitoring; per-deployment
+`max_parallel_requests: 7` x 2 deployments per key replaces the rate limiter;
+the `concurrency_guard` queue replaces RAM throttling and fan-out;
+`simple-shuffle` across 12 deployments per alias (2 per key x 6 keys)
+replaces key rotation. Inventory reconciles exactly: 13 nano-omni + 27 ultra
++ 6 lightning + 28 supervl = **74 deployments** across 6 scene YAMLs and
+6 NVIDIA API keys (`NVIDIA_API_KEY_1`...`_6`).
 
-## 🏆 Key Features & Improvements
+## What you get
 
-### 🔐 **Enterprise Security & Reliability**
-- **Declarative Failure Handling**: no circuit-breaker module. LiteLLM `allowed_fails: 2` / `cooldown_time: 30` per deployment replaces it, and `router_settings.fallbacks` walks a vision-first chain
-- **Health Monitoring**: LiteLLM `allowed_fails`/`cooldown_time` tracks failures; no percentile tracking
-- **Retry Logic**: LiteLLM `num_retries`/`retry_after` + nginx burst; no smart classification module
-- **Key Spread**: `simple-shuffle` across 12 deployments per alias (2 per key × 6 keys). There is no rotation module — the router spreads load and the guard queues at 14 in-flight per alias
-- **Rate Limiting**: per-API-key 30 r/m via an nginx `limit_req` zone keyed on a `map` of `$http_x_api_key` with `$http_authorization` fallback. **Claude Code sends `x-api-key`, not `Authorization`** — a zone keyed on `$http_authorization` alone is silently skipped by nginx (empty key)
+### Reliability
+- No circuit-breaker module. LiteLLM `allowed_fails: 2` / `cooldown_time: 30`
+  per deployment handles failure, and `router_settings.fallbacks` walks a
+  vision-first chain.
+- Retries: LiteLLM `num_retries` / `retry_after` plus nginx burst. No smart
+  classification module.
+- Key spread: `simple-shuffle` across 12 deployments per alias (2 per key x
+  6 keys). There is no rotation module; the router spreads load and the
+  guard queues at 14 in-flight per alias.
+- Rate limiting: 30 r/m per API key, enforced by one nginx `limit_req` zone
+  keyed on a map of `$http_x_api_key` with `$http_authorization` fallback.
+  Claude Code sends `x-api-key`, not `Authorization`. A zone keyed on
+  `$http_authorization` alone is silently skipped by nginx (empty key), so
+  the map is load-bearing.
 
-### 🛠️ **Production-Ready Infrastructure**
-- **Multi-Distro Installation**: One-command install on Debian/Ubuntu, Fedora/RHEL, Arch/Manjaro, openSUSE, Alpine
-- **Dynamic Ports Only**: ephemeral allocation (`bind(("",0))`) on every start, published to `.litellm_port`/`.nginx_port` **only after both tiers answer health**. Port pinning is deliberately **not supported**. The `claude()` shell wrapper re-reads `.nginx_port` on every invocation, so a fresh session always targets the live edge
-- **Security Hardening**: systemd services with NoNewPrivileges, ProtectSystem=full, ProtectHome=read-only
-- **Comprehensive Logging**: Plain-text guard.log (`[guard] HH:MM:SS LEVEL...`) + journald; health endpoints on nginx `/health` and LiteLLM `/health/liveliness`
-- **Backup & Recovery**: Built-in utilities for configuration backup/restore
+### Infrastructure
+- One-command install on Debian/Ubuntu, Fedora/RHEL, Arch/Manjaro, openSUSE
+  and Alpine.
+- Dynamic ports only. Ephemeral allocation (`bind(("",0))`) on every start,
+  published to `.litellm_port` / `.nginx_port` only after both tiers answer
+  health. Port pinning is deliberately not supported. The `claude()` shell
+  wrapper re-reads `.nginx_port` on every invocation, so a fresh session
+  always targets the live edge.
+- systemd hardening: NoNewPrivileges, ProtectSystem=full, ProtectHome=read-only.
+- Logging: plain-text guard.log plus journald. Health endpoints: nginx
+  `/health`, LiteLLM `/health/liveliness`.
+- Backup and restore utilities.
 
-### 📊 **Observability & Management**
-- **Rich Status Reporting**: Detailed health metrics for all subsystems
-
-- **Health Checks**: nginx `/health` (200) + LiteLLM `/health/liveliness` (200) only
-- **Rich CLI Interface**: `myclaude status`, `myclaude restart`, `myclaude stop`
+### Observability
+- `utils/status.sh` reports services, ports and health.
+- `utils/edge_state.sh` cross-checks the edge against four sources: nginx
+  config on disk, kernel sockets, live probes, and the state files.
+- `myclaude status`, `myclaude restart`, `myclaude stop`.
 
 ---
 
-## 💝 Sponsor Support
+## Sponsor
 
-If you find this project useful, please consider sponsoring its development:
-
-[![Sponsor](https://img.shields.io/static/v1?label=Sponsor&message=%E2%9D%A4&logo=GitHub&color=EA4AAA&style=for-the-badge)](https://github.com/sponsors/sid200ok)
-[![GitHub Sponsors](https://img.shields.io/badge/GitHub-Sponsor-EA4AAA?style=for-the-badge&logo=github&logoColor=white)](https://github.com/sponsors/sid200ok)
-
-*Even a small contribution (e.g., $2) or a ⭐ star on this repository is highly appreciated. Thank you for believing in practical, open-source engineering!*
+If this project is useful to you: https://github.com/sponsors/sid200ok
 
 ---
 
-## 📋 Installation
+## Installation
 
-### 🚀 One-Command Installation (Recommended)
+This repository is private by policy (see Distribution below). You need
+access to sid200ok/myclaude, or your own copy of the tree.
+
+### One command
 
 ```bash
-# Clone (HTTPS) and install with automatic dependency detection
 git clone https://github.com/sid200ok/myclaude.git ~/myclaude
 cd ~/myclaude
 sudo ./install.sh
 
-# Or over SSH:
+# or over SSH:
 # git clone git@github.com:sid200ok/myclaude.git ~/myclaude
 
-# Or with the GitHub CLI:
+# or with the GitHub CLI:
 # gh repo clone sid200ok/myclaude ~/myclaude
 ```
 
-That's it! The installation script **automatically**:
-1. ✅ Detects your Linux distribution and installs required dependencies
-2. ✅ Discovers free ports to avoid conflicts
-3. ✅ Creates Python virtual environment and installs dependencies
-4. ✅ Generates secure configuration with random master key
-5. ✅ Sets up systemd service with security hardening
-6. ✅ Configures nginx reverse proxy with per-API-key rate limiting
-7. ✅ Installs logrotate configuration
-8. ✅ Starts all services and verifies health
+The installer:
+1. Detects your distribution and installs missing dependencies.
+2. Allocates free ports.
+3. Creates the Python venv and installs pinned dependencies.
+4. Generates .env with a random master key and placeholder NVIDIA keys.
+5. Installs the systemd unit plus an atomic drop-in, verified by four witnesses.
+6. Renders the nginx site with the per-key rate limit.
+7. Installs logrotate config and the `myclaude` launcher.
+8. Wires the `claude()` wrapper into your shell rc.
+9. Materialises vendored extras (Hallmark, REA, GitHub MCP binary) from the lock files.
+10. Starts everything, verifies health, then publishes the port state files.
 
-**After installation completes:**
-1. Edit `~/myclaude/.env` and replace placeholder NVIDIA API keys with your actual keys from [build.nvidia.com](https://build.nvidia.com/)
-2. Run: `myclaude` (starts the proxy with dynamic ports and health checks)
-3. **Open a NEW shell.** `install.sh` sources `utils/claude_wrapper.sh` from your
-   `~/.bashrc`; an already-open terminal has not read it yet.
-4. Test with: `claude` — you should see `🔗 [MyClaude] Claude Code -> local proxy on port N`
-   on stderr. If you see no banner, the wrapper is not loaded in that shell.
+After it finishes:
+1. Edit `~/myclaude/.env` and put your real NVIDIA keys in the six slots.
+   Get them at https://build.nvidia.com/
+2. Run `myclaude` to start the proxy.
+3. Open a NEW shell. The wrapper is sourced from your `~/.bashrc`; an
+   already-open terminal has not read it yet.
+4. Run `claude`. On stderr you should see:
+   `[MyClaude] Claude Code -> local proxy on port N`
+   No banner means the wrapper is not loaded in that shell.
 
-### ⚙️ Installation Options
+### Options
 
 ```bash
 # Skip dependency installation (if already installed)
@@ -94,113 +120,113 @@ sudo ./install.sh --https --domain api.example.com
 sudo ./install.sh --dir /opt/myclaude --user myclaude --https --domain api.example.com
 ```
 
-### Supported Linux Distributions
-| Distribution Family | Supported Distributions |
+### Supported distributions
+| Family | Distributions |
 |---------------------|-------------------------|
-| **Debian/Ubuntu** | Ubuntu, Debian, Linux Mint, Pop!_OS, Kali Linux, etc. |
-| **RHEL/Fedora** | Fedora, CentOS Stream, RHEL, Rocky Linux, AlmaLinux |
-| **Arch/Manjaro** | Arch Linux, Manjaro, EndeavourOS, Garuda |
-| **SUSE/openSUSE** | openSUSE Leap/Tumbleweed, SLES |
-| **Alpine** | Alpine Linux |
+| Debian/Ubuntu | Ubuntu, Debian, Linux Mint, Pop!_OS, Kali Linux, etc. |
+| RHEL/Fedora | Fedora, CentOS Stream, RHEL, Rocky Linux, AlmaLinux |
+| Arch/Manjaro | Arch Linux, Manjaro, EndeavourOS, Garuda |
+| SUSE/openSUSE | openSUSE Leap/Tumbleweed, SLES |
+| Alpine | Alpine Linux |
 
-### Environment Variables
+### Environment variables
 
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `MYCLAUDE_INSTALL_DIR` | `$HOME/myclaude` | Installation directory |
 | `MYCLAUDE_SERVICE_USER` | Current user | Service user for systemd |
 | `MYCLAUDE_ENABLE_HTTPS` | `false` | Enable HTTPS/TLS |
-| `MYCLAUDE_TLS_DOMAIN` | — | TLS domain name (required with --https) |
+| `MYCLAUDE_TLS_DOMAIN` | none | TLS domain name (required with --https) |
 | `MYCLAUDE_AUTO_INSTALL_DEPS` | `true` | Auto-install system dependencies |
 
 ---
 
-## 🏗️ System Architecture
+## Architecture
 
-### Core Components
+### Core components
 
-| Component | Purpose | Key Features |
-|-----------|---------|--------------|
+| Component | Purpose | Key facts |
+|-----------|---------|-----------|
 | **concurrency_guard** | Per-alias queueing semaphore | `MAX_INFLIGHT=14`; 4-layer release (iterator/emitter/post-failure/sweeper); `MAX_HOLD=2400s` |
-| **LiteLLM router_settings** | Declarative fallbacks | `fallbacks:` per alias; `allowed_fails=2`/`cooldown_time=30s` replaces circuit breaker; `simple-shuffle` routing |
-| **nginx rate limit** | Per-key 30 r/m enforcement | `map $http_x_api_key $myclaude_client_key` (Authorization fallback) → `limit_req_zone $myclaude_client_key zone=api_key_limit:10m rate=30r/m` + burst=10 nodelay |
-| **Scene YAMLs (6)** | Model inventory | **74 deployments across 16 aliases**; `max_parallel_requests: 7` × 2 deployments/key = 14/key |
-| **systemd drop-in** | Guard caps + PYTHONPATH | `MYCLAUDE_MAX_INFLIGHT=14`, `MYCLAUDE_ACQUIRE_TIMEOUT=258`, `MYCLAUDE_MAX_HOLD=2400` (258 is measured, not chosen: a legal 30-request burst at cap 14 needs ~229 s of queueing; at 120 the guard emitted its OWN 503. See DECISIONS.md D-02) |
+| **LiteLLM router_settings** | Declarative fallbacks | `fallbacks:` per alias; `allowed_fails=2` / `cooldown_time=30s`; `simple-shuffle` routing |
+| **nginx rate limit** | Per-key 30 r/m enforcement | `map $http_x_api_key $myclaude_client_key` (Authorization fallback) -> `limit_req_zone $myclaude_client_key zone=api_key_limit:10m rate=30r/m` + burst=10 nodelay |
+| **Scene YAMLs (6)** | Model inventory | **74 deployments across 16 aliases**; `max_parallel_requests: 7` x 2 deployments per key = 14 per key |
+| **systemd drop-in** | Guard caps + PYTHONPATH | `MYCLAUDE_MAX_INFLIGHT=14`, `MYCLAUDE_ACQUIRE_TIMEOUT=258`, `MYCLAUDE_MAX_HOLD=2400`. 258 is measured, not chosen: a legal 30-request burst at cap 14 needs ~229 s of queueing; at 120 the guard emitted its own 503. See DECISIONS.md D-02 |
 
-### Data Flow
+### Data flow
 
 | Step | What happens |
 |------|--------------|
 | 1 | `myclaude.sh` allocates dynamic ports (`bind(("",0))`), rebuilds `config.yaml` from scene YAMLs |
-| 2 | nginx reverse proxy enforces per-key 30 r/m (`api_key_limit` keyed on the `x-api-key`/`Authorization` map) |
-| 3 | LiteLLM proxy (systemd, security-hardened, single worker) serves `config.yaml` with 74 deployments |
-| 4 | `concurrency_guard` queues at 14/alias; sweeper force-releases at 2400s |
+| 2 | nginx enforces per-key 30 r/m (`api_key_limit` keyed on the `x-api-key`/`Authorization` map) |
+| 3 | LiteLLM (systemd, hardened, single worker) serves `config.yaml` with 74 deployments |
+| 4 | `concurrency_guard` queues at 14 per alias; sweeper force-releases at 2400 s |
 | 5 | LiteLLM router `simple-shuffle`s across 12 deployments per alias with declarative fallbacks |
 | 6 | NVIDIA NIM serves Nemotron-3 Ultra / 3.5-Super / nano-omni / lightning |
-| 7 | Response returns via nginx → Claude Code |
+| 7 | Response returns via nginx to Claude Code |
 
-### Rate Limiting (NVIDIA Compliant)
-- **Per-API-Key Limit**: 30 requests/minute (meets NVIDIA requirements)
-- **Implementation**: one zone, `api_key_limit`, keyed on `$myclaude_client_key` — a `map` that prefers `$http_x_api_key` and falls back to `$http_authorization`. Both empty ⇒ no per-key limit, but the guard still caps at 14/alias. The retired `myclaude_global`/`myclaude_apikey` zones were removed as unreferenced orphans
+### Rate limiting
+- Per-API-key limit: 30 requests/minute (NVIDIA's free tier is ~40 r/m; stay under 30).
+- Implementation: one zone, `api_key_limit`, keyed on `$myclaude_client_key`,
+  a map that prefers `$http_x_api_key` and falls back to `$http_authorization`.
+  Both empty means no per-key limit, but the guard still caps at 14 per alias.
+  The retired `myclaude_global` / `myclaude_apikey` zones were removed as
+  unreferenced orphans.
 
-### Fallback Chain Architecture
-Each Claude-Code alias falls back **vision-first**: `claude-3-5-sonnet-20241022-vision`
+### Fallback chains
+Each Claude-Code alias falls back vision-first: `claude-3-5-sonnet-20241022-vision`
 (12/12 vision-flagged nano-omni) is the first destination, then the sibling text
 aliases. That makes an image request deterministic on the first hop instead of a
 coin flip across a pool that is half text-only. Deployments per alias are spread
 across all 6 keys:
-- **Scenes 1-4** (Opus/Opus-1M/Sonnet/Sonnet-1M): 12 entries each = 2 deployments/key × 6 keys (Ultra + 3.5-Super)
-- **Scene 5** (Vision): 12 entries = 2 deployments/key × 6 keys (nano-omni only, unified alias)
-- **Scene 6** (Orchestration): 2 routers + 10 workers across 6 keys (Ultra, 3.5-Super, nano-omni, lightning)
-- **Total**: 13 nano-omni + 27 ultra + 6 lightning + 28 supervl = **74 deployments**
+- Scenes 1-4 (Opus/Opus-1M/Sonnet/Sonnet-1M): 12 entries each = 2 deployments per key x 6 keys (Ultra + 3.5-Super)
+- Scene 5 (Vision): 12 entries = 2 deployments per key x 6 keys (nano-omni only, unified alias)
+- Scene 6 (Orchestration): 2 routers + 10 workers across 6 keys (Ultra, 3.5-Super, nano-omni, lightning)
+- Total: 13 nano-omni + 27 ultra + 6 lightning + 28 supervl = **74 deployments**
 
 ---
 
-## 📖 Usage
+## Usage
 
-### Basic Usage
+### Basics
 ```bash
-# Launch MyClaude proxy (starts services if needed)
+# Launch the proxy (starts services if needed)
 myclaude
 
 # myclaude manages the PROXY only. It does not forward args to Claude Code.
 myclaude status
 myclaude restart
 myclaude stop
-# Then launch the CLI separately — the shell wrapper injects the live edge:
+
+# Then launch the CLI separately; the shell wrapper injects the live edge:
 claude
 ```
 
-### Service Management
+### Service management
 ```bash
-# Check service status
 sudo systemctl status myclaude
 sudo systemctl status nginx
 
-# View service logs (follow)
 sudo journalctl -u myclaude -f
 sudo journalctl -u nginx -f
 
-# Check MyClaude status utility
-./utils/status.sh          # Basic status
-./utils/status.sh --live   # Live log view
+./utils/status.sh          # status report
+./utils/status.sh --live   # live log view
 
-# View application logs
 tail -f ~/myclaude/guard.log
 
-# Restart the proxy on the SUPPORTED path (allocates ports, renders nginx,
+# Restart on the SUPPORTED path (allocates ports, renders nginx,
 # verifies the drop-in, restamps .config_sha):
 myclaude restart
 # nginx alone may be reloaded directly:
 sudo systemctl reload nginx
 
-# Stop services
 myclaude stop
 # or
 sudo systemctl stop myclaude nginx
 ```
 
-### Configuration Management
+### Configuration
 ```bash
 # Rebuild config.yaml after editing scene files
 ./build_config.sh
@@ -208,59 +234,45 @@ sudo systemctl stop myclaude nginx
 # Inspect .env WITHOUT printing any secret value
 bash utils/env_status.sh
 
-# D-39: credentials are NOT rotated here. Owner directive D-13 forbids rotation
-# and revocation outright; the remedy for history exposure is DISTRIBUTION
-# (D-14: PRIVATE or LOCAL only). utils/rotate_keys.sh remains in the tree,
-# unused by decision. Do not add a rotation step to this block.
+# Credentials are not rotated here. Owner directive (DECISIONS.md D-13)
+# forbids rotation and revocation; the remedy for history exposure is
+# distribution control (D-14: private or local only). utils/rotate_keys.sh
+# stays in the tree, unused by decision.
 
 # ALWAYS restart on the supported path. A raw `systemctl restart myclaude`
-# skips port allocation, the nginx render, the four-witness drop-in check and
-# .config_sha -- it is how the unit and nginx get out of sync.
+# skips port allocation, the nginx render, the four-witness drop-in check
+# and .config_sha. It is how the unit and nginx get out of sync.
 ./myclaude.sh restart
 
-# Enable HTTPS/TLS
+# Enable HTTPS/TLS (re-runs the installer and re-allocates ports)
 sudo ./install.sh --https --domain api.example.com
 ```
 
-### Backup & Recovery
+### Backup and recovery
 ```bash
-# Create backup (configuration only)
-./utils/backup.sh
-
-# Create backup with logs
-./utils/backup.sh --include-logs
-
-# Create backup to custom location
+./utils/backup.sh                              # configuration only
+./utils/backup.sh --include-logs               # with logs
 ./utils/backup.sh --backup-dir /mnt/backups/myclaude
-
-# List available backups
 ./utils/backup.sh list
-
-# Restore from backup
 sudo ./utils/backup.sh restore /path/to/backup.tar.gz
 ```
 
 ---
 
-## 🔧 Troubleshooting
+## Troubleshooting
 
-### Services Won't Start
+### Services won't start
 ```bash
-# Check service status
 sudo systemctl status myclaude
 sudo systemctl status nginx
-
-# Check logs for errors
 sudo journalctl -u myclaude -n 50
 sudo journalctl -u nginx -n 50
-
-# Check port conflicts
-ss -tuln   # live ports: cat ~/myclaude/.nginx_port and ~/myclaude/.litellm_port (not a fixed range)
+ss -tuln   # live ports: cat ~/myclaude/.nginx_port and ~/myclaude/.litellm_port
 ```
 
-### Health Checks Failing
+### Health checks failing
 ```bash
-# Test nginx health
+# nginx edge
 curl http://localhost:$(cat ~/myclaude/.nginx_port)/health
 
 # LiteLLM liveness (no auth needed; /health is NOT the liveness route)
@@ -270,26 +282,24 @@ curl -s -o /dev/null -w '%{http_code}\n' \
 # Inspect .env WITHOUT printing any secret value
 bash ~/myclaude/utils/env_status.sh
 
-# Test full health check
+# Full report
 ./utils/status.sh
 ```
 
-### NVIDIA API Key Issues
-- Verify keys are valid at [build.nvidia.com](https://build.nvidia.com/)
-- Check all keys are set in `.env` (NVIDIA_API_KEY_1 through NVIDIA_API_KEY_6)
-- Ensure keys have access to required Nemotron models
-- Check LiteLLM logs for auth errors: `tail -f ~/myclaude/guard.log`
+### NVIDIA API key issues
+- Verify keys at https://build.nvidia.com/
+- All six must be set in `.env` (NVIDIA_API_KEY_1 through NVIDIA_API_KEY_6).
+- Ensure keys have access to the Nemotron models in the scenes.
+- Auth errors: `tail -f ~/myclaude/guard.log`
 
-### Port Conflicts
+### Port conflicts
 ```bash
-# Find what's using a port
 ss -tulnp | grep :<PORT>
-
 # Ports are allocated fresh on EVERY start. No reinstall is needed:
 ./myclaude.sh restart
 ```
 
-### Performance Issues
+### Performance issues
 ```bash
 # Queueing, reclaims and failure latencies, per generation
 ./venv/bin/python tests/guard_forensics.py --quiet --tail-lines 20000
@@ -306,37 +316,93 @@ burst: at cap 14 a 30-request burst needs ~3 rounds, so 120 s is undersized.
 
 ---
 
-## 🧩 Claude Code Integration
+## Claude Code integration
 
 | Piece | What it does |
 |-------|--------------|
-| `utils/claude_wrapper.sh` | Sourced from your shell rc by `install.sh`. Sets `ANTHROPIC_BASE_URL` to the **current** edge on every `claude` call, and `OPENAI_BASE_URL` with the required `/v1`. Unsets them when the edge is unhealthy, so a stale port is never used |
-| **GitHub MCP** | `github-mcp-server/` vendored (MIT). Registered globally at user scope via `utils/github_mcp_run.sh`, narrowed to **9 tools / ~7.2k tokens** with `--tools` + `--read-only`. Token lives in `~/.config/myclaude/github.env` (0600), never in the repo |
-| **REA** | `ext/rea` (gitignored, pinned by `extras.lock.json`). Used as a **CLI via the `reverse_engineer` skill**, not as an MCP server — its catalog measures 229 tools / 3.4 MB / ≥876k tokens |
-| **Hallmark** | Design skill, pinned by `extras.lock.json`, installed to `~/.claude/skills/hallmark` |
+| `utils/claude_wrapper.sh` | Sourced from your shell rc by `install.sh`. Sets `ANTHROPIC_BASE_URL` to the current edge on every `claude` call, and `OPENAI_BASE_URL` with the required `/v1`. Unsets them when the edge is unhealthy, so a stale port is never used |
+| GitHub MCP | `github-mcp-server/` vendored (MIT). Registered globally at user scope via `utils/github_mcp_run.sh`, narrowed to **9 tools / ~7.2k tokens** with `--tools` + `--read-only`. Token lives in `~/.config/myclaude/github.env` (0600), never in the repo |
+| REA | `ext/rea` (gitignored, pinned by `extras.lock.json`). Used as a CLI via the `reverse_engineer` skill, not as an MCP server; its catalog measures 229 tools / 3.4 MB / >=876k tokens |
+| Hallmark | Design skill, pinned by `extras.lock.json`, installed to `~/.claude/skills/hallmark` |
 | `skills/project_orchestrator` | Multi-role project delegation with per-task acceptance tests |
 
 ```bash
 # Non-destructive installer rehearsal (no root, temp dirs only)
 bash install.sh --selftest
 
-# Removal rehearsal — prints the plan and the resolved user, touches nothing
+# Removal rehearsal: prints the plan and the resolved user, touches nothing
 ./uninstall.sh --dry-run
 ```
 
 ---
 
-## 📁 File Structure
+## Documentation
+
+- `DECISIONS.md`: the decision ledger. Every entry names its measurement, the
+  reason, and what breaks if it is reverted. Read it before calling anything
+  an anomaly.
+- `BACKLOG.md`: the work register, in three states that are never merged:
+  DONE (a measurement proved it), OPEN (a measurement proved a defect),
+  NOT OBSERVED (never measured; not "probably fine").
+
+### Distribution
+
+This repository is private, deliberately. Git history contains real
+credential material from an earlier era of the project. Rotation is not
+being performed (D-13), so the remedy is distribution control: the repo
+stays private or local (D-14). A fresh clone is unaffected: `install.sh`
+generates a new master key and placeholder NVIDIA slots, so the committed
+tree carries no live credential.
+
+### What is proven, and what is not
+
+Proven by measurement:
+
+```bash
+bash install.sh --selftest            # installer acceptance, no root, temp dirs only
+./uninstall.sh --dry-run              # removal plan, touches nothing
+./myclaude_doctor.sh                  # contract is FAIL=0, not a fixed pass count
+utils/dropin_apply.sh --verify-only   # disk, unit, /proc, journal: four witnesses
+utils/edge_state.sh                   # disk == bound == answering == state file
+./venv/bin/python tests/probe_vision_routing.py --trials 8
+```
+
+A fresh clone of the tracked tree passes `install.sh --selftest` on a clean
+Ubuntu container.
+
+NOT OBSERVED: the systemd and nginx stages of a full fresh install. A plain
+container has no systemd, so those stages need a systemd-enabled container
+or a spare VM. They are untested, not known-broken.
+
+Never run `install.sh` on a machine with a working MyClaude install. Use
+`--selftest`, or a throwaway container.
+
+---
+
+## File structure
 
 ```
 myclaude/
-├── .env                  # 6 NVIDIA keys + master key (0600). NO ports — dynamic only
-├── .env.example          # Template for .env file
-├── build_config.sh       # Combines scene YAML files into config.yaml
-├── install.sh            # One-command installer (multi-distro support)
-├── myclaude.sh           # Dynamic port manager & systemd launcher
-├── uninstall.sh          # Complete removal utility
-├── models/               # Scene YAMLs + generator (NOT under utils/)
+├── .env                  # 6 NVIDIA keys + master key (0600). No ports; dynamic only
+├── .env.example          # template
+├── DECISIONS.md          # decision ledger: measurement, reason, revert cost
+├── BACKLOG.md            # work register: DONE / OPEN / NOT OBSERVED
+├── bootstrap.sh          # non-interactive wrapper + gate suite around install.sh
+├── build_config.sh       # combines scene YAMLs into config.yaml
+├── install.sh            # one-command installer (multi-distro)
+├── uninstall.sh          # removal utility (--dry-run rehearses)
+├── myclaude.sh           # dynamic port manager + systemd launcher
+├── myclaude_doctor.sh    # health check, 8 sections incl. vision routing
+├── concurrency_guard.py  # per-alias queueing semaphore (CustomLogger instance)
+├── config_base.yaml      # cross-cutting policy; build_config.sh appends scenes
+├── config.yaml           # GENERATED. Do not edit, do not commit
+├── litellm.service.template  # systemd unit template
+├── logrotate-myclaude    # guard.log rotation stanza
+├── payload.json          # sample API request payload
+├── requirements.txt      # pinned runtime deps
+├── requirements-dev.txt  # dev deps
+├── requirements.lock.txt # full lock
+├── models/
 │   ├── gen_scenes.py
 │   ├── scene_1_default.yaml
 │   ├── scene_2_opus_1m.yaml
@@ -344,95 +410,82 @@ myclaude/
 │   ├── scene_4_sonnet_1m.yaml
 │   ├── scene_5_vision.yaml
 │   └── scene_6_orchestration.yaml
-├── config_base.yaml      # Cross-cutting policy; build_config.sh appends scenes
-├── config.yaml           # GENERATED — do not edit, do not commit
-├── concurrency_guard.py  # Per-alias queueing semaphore (CustomLogger instance)
-├── myclaude_doctor.sh    # Full-stack health check (8 sections incl. vision routing)
-├── skills/               # Tracked Claude Code skills (installed to ~/.claude/skills)
-│   ├── reverse_engineer/SKILL.md      # REA as a CLI, not an MCP catalog
+├── skills/               # tracked Claude Code skills, installed to ~/.claude/skills
+│   ├── reverse_engineer/SKILL.md
 │   └── project_orchestrator/SKILL.md
-├── github-mcp-server/    # Vendored (MIT). Source committed; bin/ is not
+├── github-mcp-server/    # vendored (MIT). Source committed; bin/ is not
 ├── github-mcp.lock.json  # release tag + binary sha256 pin
 ├── extras.lock.json      # Hallmark + REA pins (gitignored nested repos)
 ├── tests/
 │   ├── env.sh                    # dual-mode .env loader/validator
 │   ├── probe_vision_routing.py   # unguessable-number vision gate
-│   ├── assert_zero_tolerance.py  # streaming + thinking, every path
+│   ├── assert_zero_tolerance.py  # streaming + thinking on every path
 │   └── guard_forensics.py        # guard.log generation analysis
 └── utils/
-    ├── dropin_apply.sh    # atomic systemd drop-in + FOUR witnesses
+    ├── dropin_apply.sh    # atomic systemd drop-in, four witnesses
+    ├── edge_state.sh      # edge/backend truth from disk, kernel, probes, state
     ├── fetch_extras.sh    # materialise vendored extras, sha256-verified
     ├── github_mcp_run.sh  # MCP launcher; token stays in a 0600 file
-    ├── env_status.sh      # .env diagnosis WITHOUT printing secrets
-    ├── rotate_keys.sh     # fingerprint-gated rotation; UNUSED by directive D-13
+    ├── claude_wrapper.sh  # sourced from your rc; selects the live edge
+    ├── env_status.sh      # .env diagnosis without printing secrets
+    ├── rotate_keys.sh     # fingerprint-gated rotation; unused by D-13
     ├── git_hygiene.sh     # push gate (REAL vs PLACEHOLDER classifier)
+    ├── live_forensics.sh  # live guard/journal forensics
     ├── mem_gate.sh        # refuse heavy gates under memory pressure
-    ├── backup.sh  status.sh  export_bundle.sh
+    ├── backup.sh          # config backup/restore
+    ├── status.sh          # service status + health
+    └── export_bundle.sh   # masked source bundle for review
 ```
 
 ---
 
-## 🔐 Security Features
+## Security
 
 | Layer | Implementation |
 |-------|----------------|
-| **systemd** | `NoNewPrivileges=true`, `PrivateTmp=true`, `ProtectSystem=full`, `ProtectHome=read-only`, `ReadWritePaths=__REPO_DIR__` (this is WHY guard.log at repo root is writable), `ProtectKernelTunables=yes`, `ProtectKernelModules=yes` |
-| **nginx** | Security headers (X-Content-Type-Options, X-Frame-Options, Referrer-Policy), admin surface denied (`/admin`, `/config`, `/keys`, `/spend` → 404), SSE unbuffered (`proxy_buffering off`) |
-| **Rate Limiting** | Per-API-key 30 r/m via one nginx `limit_req` zone keyed on the `x-api-key`/`Authorization` map (see Rate Limiting above) |
-| **File Permissions** | `.env` = 600, install directory = 750, owned by service user |
-| **TLS/SSL** | TLS 1.2/1.3 only, modern cipher suites, HSTS, OCSP stapling (when enabled via `install.sh --https --domain`; note this re-runs the installer and re-allocates ports) |
-| **Process Isolation** | systemd service isolation, nginx worker process separation |
-| **Secrets Management** | API keys never logged, master key auto-generated, .env file protected |
+| systemd | `NoNewPrivileges=true`, `PrivateTmp=true`, `ProtectSystem=full`, `ProtectHome=read-only`, `ReadWritePaths=__REPO_DIR__` (this is why guard.log at repo root is writable), `ProtectKernelTunables=yes`, `ProtectKernelModules=yes` |
+| nginx | Security headers (X-Content-Type-Options, X-Frame-Options, Referrer-Policy), admin surface denied (`/admin`, `/config`, `/keys`, `/spend` -> 404), SSE unbuffered (`proxy_buffering off`) |
+| Rate limiting | Per-API-key 30 r/m via one nginx `limit_req` zone keyed on the `x-api-key`/`Authorization` map (see Rate limiting above) |
+| File permissions | `.env` = 600, install directory = 750, owned by the service user |
+| TLS | TLS 1.2/1.3 only, modern cipher suites, HSTS, OCSP stapling (when enabled via `install.sh --https --domain`; note this re-runs the installer and re-allocates ports) |
+| Process isolation | systemd service isolation, nginx worker process separation |
+| Secrets | API keys never logged, master key auto-generated on install, .env protected |
 
 ---
 
-## 📈 Performance Characteristics
+## Performance
 
-| Metric | Specification |
-|--------|---------------|
-| **Startup Time** | < 10 seconds (dependency installation excluded) |
-| **Guard Queue Cap** | 14 in-flight per alias (MAX_INFLIGHT) |
-| **Max Hold / Sweeper** | 2400s (sweeper force-releases; reclaim = leak evidence) |
-| **Per-Key Concurrency** | 14 in-flight (max_parallel_requests: 7 × 2 deployments/key) |
-| **Global Concurrency** | 84 in-flight (general_settings.global_max_parallel_requests) |
-| **NVIDIA Hard Wall** | 16 workers per key (ResourceExhausted if exceeded) |
-| **Health Endpoints** | nginx `/health` (200), LiteLLM `/health/liveliness` (200) |
-| **Metrics** | `/metrics` returns 400 (`telemetry: false`) |
-
----
-
-## 👥 Contributing
-
-We welcome contributions! Please open an issue or pull request for details on:
-- Reporting bugs
-- Suggesting features
-- Submitting pull requests
-- Code style guidelines
-- Testing procedures
+| Metric | Value |
+|--------|-------|
+| Startup | 7-17 s to LiteLLM readiness (measured across restarts); dependency install excluded |
+| Guard queue cap | 14 in-flight per alias (MAX_INFLIGHT) |
+| Max hold / sweeper | 2400 s (sweeper force-releases; a reclaim is leak evidence) |
+| Per-key concurrency | 14 in-flight (max_parallel_requests: 7 x 2 deployments per key) |
+| Global concurrency | 84 in-flight (general_settings.global_max_parallel_requests) |
+| NVIDIA hard wall | 16 workers per key (ResourceExhausted if exceeded) |
+| Health endpoints | nginx `/health` (200), LiteLLM `/health/liveliness` (200) |
+| Metrics | `/metrics` returns 400 (`telemetry: false`) |
 
 ---
 
-## 📄 License
+## Contributing
 
-MyClaude is licensed under the [MIT License](LICENSE).
+Issues and pull requests are welcome. Keep changes scoped: one fix per
+commit, and state the measurement that motivated it. DECISIONS.md is the
+format used for anything non-obvious.
 
----
+## License
 
-## 🙏 Acknowledgments
+MIT. See [LICENSE](LICENSE).
 
-- [NVIDIA](https://www.nvidia.com/) for providing the Nemotron 3 model series via NVIDIA NIM
-- [LiteLLM](https://litellm.ai/) for the excellent LLM proxy abstraction
-- The open-source community for inspiration and foundational work
-- All contributors who have helped improve this project
+## Acknowledgments
 
----
+- [NVIDIA](https://www.nvidia.com/) for the Nemotron 3 model series via NVIDIA NIM
+- [LiteLLM](https://litellm.ai/) for the proxy abstraction
+- The open-source community
 
-## 💬 Support
+## Support
 
-If you encounter issues or have questions:
-1. Check the 🔧 Troubleshooting section above
-2. Review existing [GitHub Issues](https://github.com/sid200ok/myclaude/issues)
-3. Submit a new issue with detailed reproduction steps
-4. For critical issues, contact maintainers directly
-
-**Happy coding with MyClaude!** 🚀
+1. Check the Troubleshooting section above.
+2. Existing issues: https://github.com/sid200ok/myclaude/issues
+3. New issue with reproduction steps if nothing matches.
