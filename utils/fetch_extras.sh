@@ -59,9 +59,11 @@ PY="$REPO/venv/bin/python"
 [[ -x "$PY" ]] || PY="$(command -v python3 || true)"
 [[ -n "$PY" ]] || die "no python3 available"
 
-# Extras table: name | relative path | skill source (relative) | skill name
-#   hallmark ships its skill inside its own repo; reverse_engineer is ours.
-EXTRA_PATHS=("hallmark" "ext/rea")
+# D-38: EXTRA_PATHS lived here and was NEVER READ. The extras list existed in
+# three places (this dead array, --record's tuple, and the lock iteration), so
+# adding an extra meant editing several sites and this one looked authoritative
+# while doing nothing. --record's tuple is the DISCOVERY set; --install and
+# --verify derive everything from extras.lock.json, which is the single source.
 
 usage() {
   cat <<'USAGE'
@@ -241,14 +243,17 @@ install_skills() {
   else
     warn "hallmark/skills/hallmark/SKILL.md absent -- skipped"
   fi
-  # reverse_engineer: OUR tracked skill, generated from the measured REA surface
-  if [[ -f "$REPO/skills/reverse_engineer/SKILL.md" ]]; then
-    mkdir -p -- "$dest/reverse_engineer"
-    cp -a "$REPO/skills/reverse_engineer/." "$dest/reverse_engineer/"
-    ok "skill installed: reverse_engineer"
-  else
-    warn "skills/reverse_engineer/SKILL.md absent -- skipped"
-  fi
+  # D-38: OUR tracked skills. project_orchestrator was created and committed but
+  # omitted here, so a fresh clone received TWO of THREE. Enumerate the tracked
+  # directory instead of naming each one, so a new skill cannot be forgotten.
+  local sdir sname
+  for sdir in "$REPO"/skills/*/; do
+    [[ -f "$sdir/SKILL.md" ]] || continue
+    sname="$(basename -- "$sdir")"
+    mkdir -p -- "$dest/$sname"
+    cp -a "$sdir." "$dest/$sname/"
+    ok "skill installed: $sname"
+  done
 }
 
 # --- refuse to leave the REA MCP hazard armed --------------------------------
@@ -317,7 +322,13 @@ PYREAD2
   [[ -d "$REPO/ext/rea/node_modules" ]] && ok "REA node_modules present" || { bad "REA not installed"; rc=1; }
   timeout 40 node "$REPO/ext/rea/scripts/rea.mjs" --help >/dev/null 2>&1 \
     && ok "REA runtime answers" || { bad "REA runtime silent"; rc=1; }
-  for s in hallmark reverse_engineer; do
+  # D-38: verify every skill the repo ships, not a hardcoded pair.
+  local -a want_skills=(hallmark)
+  local sdir
+  for sdir in "$REPO"/skills/*/; do
+    [[ -f "$sdir/SKILL.md" ]] && want_skills+=("$(basename -- "$sdir")")
+  done
+  for s in "${want_skills[@]}"; do
     [[ -f "$HOME/.claude/skills/$s/SKILL.md" ]] && ok "skill present: $s" || { bad "skill missing: $s"; rc=1; }
   done
   if [[ -f "$REPO/github-mcp.lock.json" ]]; then

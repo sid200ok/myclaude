@@ -1133,6 +1133,73 @@ Reverting costs: a gate that forbids rotation in one function and mandates it in
 the next.
 
 ---
+## D-37 -- The entry the code cites must exist.
+
+The git_hygiene patch above inserted three comments reading "D-37:" while the
+correction itself was appended INSIDE D-36. grep -c '^## D-' returned 36 and
+grep -c '^## D-37' returned 0. A reader following the citation found nothing --
+identical to D-22, which records the same defect for bootstrap.sh. This entry
+exists so the citation resolves. The substance is the D-36 correction above.
+
+CORRECTION to that correction, measured: its E3 claim said PRD.md was a TRACKED
+document that the gate would untrack. PRD.md is NOT tracked. untrack_generated
+guards with `git ls-files --error-unmatch`, so it never fired. The hazard was
+LATENT, not active, and the commit message overstated it. Removing the entry is
+still correct defensively; the claim was wrong.
+
+---
+## D-38 -- Scope the DISCOVERY to the defect class, not to one file.
+
+FIFTH scope mismatch, one turn after writing the rule. The D-36/D-37 discovery
+grepped utils/git_hygiene.sh ONLY. The class is "any repo artifact that
+instructs rotation", and README.md still carried:
+
+  # Rotate credentials with a fingerprint gate (never echoes a value)
+  bash utils/rotate_keys.sh --rotate
+
+I wrote that line myself in an earlier turn. It is a D-13 violation in the file
+a new user reads FIRST -- the exact instruction the gate had just been taught to
+refuse. Fixed here. The tool stays in the tree, unused by owner decision.
+
+Rule, mechanical: the discovery grep defines the file set. If the defect is
+"mandates a forbidden action", the set is every *.sh AND every *.md, not the one
+file where the symptom was first seen. D-23 wrote this; D-37's own gate applied
+it to strings within a file and still missed the file boundary.
+
+THREE further gaps found by READING the full files rather than grepping them:
+
+1. dropin_apply.sh nested the journal witness behind `[ ! -f GUARD_LOG ]`. The
+   journal is provenance-safe BY CONSTRUCTION and needs no such file. On a fresh
+   install, or after logrotate removes guard.log, the strongest witness went
+   dark and printed a benign "no-log". Same shape as N11's false-negative
+   oracle: a precondition the read does not actually require. Now independent,
+   and no-source is distinguished from silent.
+
+2. fetch_extras.sh installed hallmark and reverse_engineer but omitted
+   project_orchestrator, which is tracked. A fresh clone received TWO of THREE
+   skills. Both install and verify now ENUMERATE skills/*/SKILL.md, so a new
+   skill cannot be forgotten.
+
+3. EXTRA_PATHS was declared and never read, while the extras list lived in three
+   places. Deleted. --record's tuple is the discovery set; install and verify
+   derive from extras.lock.json, the single source.
+
+ALSO MEASURED, and it is a finding not a fix: PRD.md is UNTRACKED. Every PRD
+correction in this arc -- ports, ACQUIRE=258, the port-pins claim, three
+NOT RE-OBSERVED marks, the doctor contract, the setup-tls RETIRED row -- was
+written to a file that is not in the repo. git add -A never staged it. A fresh
+clone receives no PRD.md. Whether that is intended is an owner decision; it is
+recorded here rather than silently assumed either way.
+
+NOTED, not patched: github_mcp_run.sh does `set -a; . "$ENVF"`, which EXECUTES
+whatever the token file contains. Same class as the eval lesson that produced
+tests/env.sh's strict ^export filter. The file is 0600 and operator-written, so
+the risk is bounded, but the pattern is the one this ledger keeps naming.
+
+Reverting costs: a README that tells a new user to violate D-13, a witness that
+goes dark exactly when it is needed, and a clone missing a third of its skills.
+
+---
 ## D-29 -- A gate must be satisfiable. TREE is fatal; HISTORY is policy.
 
 NUMBERING CORRECTED 2026-11-24: this entry and the stderr entry were BOTH
