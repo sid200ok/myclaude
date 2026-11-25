@@ -144,8 +144,13 @@ read_ports_from_env() {
         printf '%s\n' "   Falling back to 8000/8001 GUESSES. A 200 there is NOT proof of MyClaude." >&2
         printf '%s\n' "   Start the stack: ./myclaude.sh start" >&2
     fi
-    NGINX_PORT="${NGINX_PORT:-8000}"
-    LITELLM_PORT="${LITELLM_PORT:-8001}"
+    # D-43: these were ${NGINX_PORT:-8000} / ${LITELLM_PORT:-8001}. The warning
+    # above is honest, but the tool then PROBES the guesses -- and this box maps
+    # 8000 to another project's docker service, so a foreign 200 printed OK for
+    # "Nginx HTTP". A guess must be reported as UNKNOWN, never probed. Left EMPTY
+    # and every consumer is guarded, matching the existing HTTPS_PORT pattern.
+    NGINX_PORT="${NGINX_PORT:-}"
+    LITELLM_PORT="${LITELLM_PORT:-}"
     HTTPS_PORT="${HTTPS_PORT:-}"
 }
 
@@ -205,19 +210,24 @@ main() {
     check_nginx_site "myclaude"
     echo
 
-    # Port status (from .env, not hardcoded)
+    # Port status (state files FIRST, .env fallback; never hardcoded) — D-43
     echo -e "${CYAN}Ports:${NC}"
-    check_port "${NGINX_PORT}" "Nginx HTTP"
-    check_port "${LITELLM_PORT}" "LiteLLM"
+    # D-43: guard both, exactly as HTTPS_PORT below already is. An empty port
+    # means UNKNOWN, not a probe of 8000/8001.
+    if [[ -n "$NGINX_PORT" ]]; then check_port "${NGINX_PORT}" "Nginx HTTP"
+    else echo -e "  ${YELLOW}⚪ Nginx HTTP: port UNKNOWN (no state file, no .env key)${NC}"; fi
+    if [[ -n "$LITELLM_PORT" ]]; then check_port "${LITELLM_PORT}" "LiteLLM"
+    else echo -e "  ${YELLOW}⚪ LiteLLM: port UNKNOWN (no state file, no .env key)${NC}"; fi
     if [[ -n "$HTTPS_PORT" ]]; then
         check_port "$HTTPS_PORT" "HTTPS"
     fi
     echo
 
-    # Health checks (from .env, not hardcoded)
+    # Health checks (same precedence as above) — D-43
     echo -e "${CYAN}Health Checks:${NC}"
-    check_health_endpoint "http://localhost:${NGINX_PORT}/health" "Nginx"
-    check_health_endpoint "http://localhost:${LITELLM_PORT}/health/liveliness" "LiteLLM (liveliness)"
+    # D-43: an empty port would build "http://localhost:/health" -- malformed.
+    [[ -n "$NGINX_PORT" ]] && check_health_endpoint "http://localhost:${NGINX_PORT}/health" "Nginx"
+    [[ -n "$LITELLM_PORT" ]] && check_health_endpoint "http://localhost:${LITELLM_PORT}/health/liveliness" "LiteLLM (liveliness)"
 
 # (No authenticated /health probe here on purpose: /health makes model test-calls
 #  to every deployment = NVIDIA quota + burst; and the old "with auth" check sent
