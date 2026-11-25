@@ -40,6 +40,7 @@ Companion: `DECISIONS.md` holds the *why* (D-01…D-46). This file holds the *wh
 | A20 | GitHub MCP narrowed | live `tools/list` through the registered wrapper: 9 tools / 28,958 B / ~7.2k tokens |
 | A21 | `.env` invariants (D-13) | 7 credentials, 0 pins, 0 guard caps, mode 600, owner ML:ML — re-verified every session |
 | A22 | Doctor contract | FAIL=0 with a warm cache; pass count grows, so the contract is FAIL=0 not a number |
+| A24 | `status.sh` header matches the code | `grep -nE '^[[:space:]]*set ' utils/status.sh` -> rc=1, NO active set line; lines 7-8 are comments. The header claimed `set -uo pipefail`. D-47 rewrote it from the measured count (0), derived at write time. Formerly OPEN B4 |
 | A23 | `git_hygiene` verdict is visibility-aware | four branches read: TREE REAL -> do not commit or push; HISTORY + PRIVATE/LOCAL -> advisory; HISTORY + PUBLIC -> rc=1; HISTORY + UNKNOWN -> advisory with a comment that an install publishes nothing. Formerly listed as OPEN B3 |
 
 ---
@@ -50,12 +51,17 @@ Companion: `DECISIONS.md` holds the *why* (D-01…D-46). This file holds the *wh
 |---|---|---|---|---|
 | B1 | **Host disk** | `C:` 3.9G / 100%, falling across sessions; `errors=remount-ro` armed on a dynamically-expanding vhdx | Windows-side: free space. Not a code change | **P0 operational** |
 | B2 | **Self-matching gates** | 14 instances. Latest: `grep -c '8000/8001 GUESSES'` counted the comment describing its removal | Strip `^\s*#` before every code assertion; make checks semantic, not lexical | P1 |
-| B4 | **`status.sh:7` comment** | claimed `set -uo pipefail`; measured active `set` lines = 0. Comment described options the file never sets | CORRECTED D-47: the comment now states the measured fact. Kept here as the record of a prose-vs-code defect | done |
 | B5 | **PRD is local-only** | `.gitignore:84` ignores `PRD.md`; every PRD fix is invisible to a clone | Owner policy (D-40). Ship corrections in README/DECISIONS instead | P2 note |
 | B6 | **`rotate_keys.sh` has no D-13 guard** | writes `NVIDIA_API_KEY_*` and `LITELLM_MASTER_KEY`; guards only source + EUID | Owner's call: add a refusal guard, or leave the tool unused by decision | P2 owner |
 | B7 | **`--expect-hold` asymmetry** | `--expect-acquire` / `--expect-cap` absent, so a negative control cannot override the two newly-compared fields | Add both flags | P3 |
 
 ---
+
+> **B4 CLOSED 2026-11-24 -> A24.** It was marked `done` in the Priority column
+> but LEFT in the OPEN table, so the register claimed six open defects when five
+> were open. The gate counted 6 and passed because the expectation had been set
+> to 6. A completed row in the OPEN section is the same defect D-47 names: the
+> register must match the measurement, not the author's intent.
 
 > **B3 WITHDRAWN 2026-11-24.** It asserted "line 368 `REAL SECRET(S) PRESENT --
 > do not push`, unconditional". The comment-filtered grep for that string returned
