@@ -1,35 +1,109 @@
 #!/bin/bash
-# myclaude.sh - Port manager + systemd launcher for MyClaude Proxy
-# v6: v5 + (a) reset-failed before restart, because a callback ValueError loop
-#         latches the unit in 'failed' with the start-limit hit and a plain
-#         restart then fails without ever running ExecStart;
-#       (b) EARLY BAIL: if the unit reports 'failed', abort in ~1s instead of
-#         burning 120s polling a port that can never open;
-#       (c) stop) sweeps stray litellm processes bound to OUR config.yaml --
-#         guard state is process-local, so a second process doubles the cap
-#         (14 x 2 = 28/key) and revives NVIDIA's hard 16-worker wall.
+# =============================================================================
+# myclaude.sh - the SINGLE entry point for the MyClaude proxy.  v7
+#
+# v6 -> v7, four structural changes, each earned by a measurement:
+#
+#   V7-1 DISPATCH BEFORE CREDENTIALS. v6 loaded .env (exit 1 on any problem) and
+#        allocated two ephemeral ports at TOP LEVEL, before `case "$1"`. So
+#        `myclaude help` failed outright on a box with no .env, and `status`
+#        spawned python3 three times to allocate ports it never used. Help,
+#        status, logs, enable and disable need NO credentials and NO ports.
+#        Only start/restart load .env and allocate.
+#
+#   V7-2 REAL help, AND A NON-ZERO EXIT FOR AN UNKNOWN COMMAND. v6 had no help
+#        branch: `myclaude help` fell through to `*)`, printed one usage line and
+#        exited 0 -- so `myclaude frobnicate` also exited 0. Now help is explicit
+#        and an unknown command exits 2.
+#
+#   V7-3 status MUST NOT PROMPT. v6 line 314 ran `sudo journalctl`, which blocked
+#        mid-report on a tty and vanished silently without one. Now sudo -n, with
+#        an honest UNKNOWN when the cache is cold.
+#
+#   V7-4 stop MUST COUNT COLLATERAL. start counts enabled nginx sites before
+#        touching nginx; stop stopped it unconditionally, taking every other
+#        site down. Now symmetric.
+#
+# PRESERVED, each previously measured and proven:
+#   PORTABILITY   MYCLAUDE_DIR / MYCLAUDE_INSTALL_DIR override (install.sh --dir)
+#   EE6           eval accepts ONLY ^export NAME= lines (MPS banner injection)
+#   D-01          DYNAMIC PORTS ONLY; no pin honoured, ever
+#   D-09 / MM2    .litellm_port published after backend health, .nginx_port after
+#                 edge health -- split by tier so an edge failure cannot erase
+#                 backend truth
+#   MM4           on edge failure the attempted port is PRINTED, never written
+#   NG1 / D-04    nginx apply mode chosen from collateral, then the BOUND SOCKET
+#                 is verified; a rejected SIGHUP escalates to a full restart
+#   DD4           pgrep -f ERE-escapes the config path and excludes our own PID
+#   v6            reset-failed before restart; EARLY BAIL on 'failed'
+#
+# USAGE: myclaude {start|restart|status|logs|stop|enable|disable|help}
+#        Run `myclaude help` for the full contract.
+# =============================================================================
 
-# PORTABILITY: install.sh accepts --dir and --user, and renders the unit,
-# nginx site and .env there. Hardcoding $HOME/myclaude made the launcher
-# unable to find any non-default install -- on ANY Linux, not just WSL.
-# Same override the sourced claude_wrapper.sh already honours.
 MYCLAUDE_DIR="${MYCLAUDE_DIR:-${MYCLAUDE_INSTALL_DIR:-$HOME/myclaude}}"
 DOTENV="$MYCLAUDE_DIR/.env"
-cd "$MYCLAUDE_DIR" || { echo "❌ cannot cd $MYCLAUDE_DIR"; exit 1; }
+UNIT="myclaude"
 
-if [ -z "$VIRTUAL_ENV" ] && [ -f venv/bin/activate ]; then
-    source venv/bin/activate
-fi
+usage() {
+    cat <<'USAGE'
+myclaude - single entry point for the MyClaude proxy (Claude Code -> NVIDIA NIM)
 
-# --- BULLETPROOF .env LOADER ------------------------------------------------
-if [ ! -f "$DOTENV" ]; then
-    echo "❌ $DOTENV missing"; exit 1
-fi
-_ENV_EXPORTS=$(python3 - "$DOTENV" <<'PY'
-import shlex, sys
+USAGE
+  myclaude                      same as `myclaude start`
+  myclaude start                allocate ports, rebuild config, apply the drop-in,
+                                render nginx, start both tiers, verify health,
+                                publish .litellm_port / .nginx_port
+  myclaude restart              full stop-to-start on the supported path
+  myclaude status               services, autostart state, live ports, guard tail
+  myclaude logs [opts] [target] read logs (see below)
+  myclaude stop                 stop the proxy, sweep stray litellm processes,
+                                clear the published state files
+  myclaude enable               start the proxy automatically at boot
+  myclaude disable              do not start it at boot
+  myclaude help                 this text
+
+LOGS
+  myclaude logs                 last 40 guard lines + last 40 proxy journal lines
+  myclaude logs -f              follow (guard lines also reach journald)
+  myclaude logs -n 100          last 100 lines
+  myclaude logs guard           guard.log only
+  myclaude logs proxy           LiteLLM journal only
+  myclaude logs edge            nginx journal only
+
+NOTES
+  * Ports are DYNAMIC. Every start allocates fresh ones; the claude() shell
+    wrapper re-reads .nginx_port on each invocation, so a new shell always
+    targets the live edge. Port pinning is deliberately unsupported.
+  * `myclaude start` and `myclaude restart` do EVERYTHING. Do not run
+    systemctl restart myclaude, build_config.sh, or nginx by hand: those skip
+    port allocation, the nginx render, the four-witness drop-in check and
+    .config_sha, which is how the unit and nginx get out of sync.
+  * enable/disable change BOOT policy only. Use start/stop for right now.
+  * On WSL, systemd units start when the distro starts. Windows boot does not
+    start WSL by itself.
+
+EXIT CODES
+  0 success   1 runtime failure   2 unknown command or bad usage
+USAGE
+}
+
+need_repo() {
+    cd "$MYCLAUDE_DIR" || { echo "cannot cd $MYCLAUDE_DIR" >&2; exit 1; }
+    if [ -z "${VIRTUAL_ENV:-}" ] && [ -f venv/bin/activate ]; then
+        # shellcheck disable=SC1091
+        source venv/bin/activate
+    fi
+}
+
+# Called ONLY by start/restart. help/status/logs/enable/disable never need it.
+load_env() {
+    [ -f "$DOTENV" ] || { echo "$DOTENV missing" >&2; exit 1; }
+    local exports
+    exports=$(python3 - "$DOTENV" <<'PY'
+import shlex, sys, re
 raw = open(sys.argv[1], "rb").read().decode("utf-8-sig", "replace")
 raw = raw.replace("\r\n", "\n").replace("\r", "\n")
-import re
 for line in raw.splitlines():
     line = line.strip()
     if not line or line.startswith("#") or "=" not in line:
@@ -42,84 +116,89 @@ for line in raw.splitlines():
         print(f"export {k}={shlex.quote(v)}")
 PY
 )
-# HARDENING (EE6): eval executes whatever the child printed. If python3 is ever
-# an alias or wrapper that writes a banner to stdout, that banner becomes a
-# command. Accept ONLY well-formed export statements.
-_ENV_EXPORTS=$(printf '%s\n' "$_ENV_EXPORTS" | grep -E '^export [A-Za-z_][A-Za-z0-9_]*=' || true)
-if [ -z "$_ENV_EXPORTS" ]; then
-    echo "❌ .env parser produced 0 usable exports — file unreadable/empty, or stdout polluted"; exit 1
-fi
-eval "$_ENV_EXPORTS"
-
-# --- FAIL FAST: every var the proxy needs must now be in the shell ----------
-_MC_MISSING=""
-for _i in 1 2 3 4 5 6; do
-  eval "_v=\${NVIDIA_API_KEY_$_i:-}"
-  [ -n "$_v" ] || _MC_MISSING="$_MC_MISSING NVIDIA_API_KEY_$_i"
-done
-[ -n "${LITELLM_MASTER_KEY:-}" ] || _MC_MISSING="$_MC_MISSING LITELLM_MASTER_KEY"
-if [ -n "$_MC_MISSING" ]; then
-  echo "❌ .env did not load (missing:$_MC_MISSING)"
-  echo "   parser emitted: $(echo "$_ENV_EXPORTS" | wc -l) export lines"
-  exit 1
-fi
-echo "✅ .env loaded via python parser (6 keys + master)"
+    # EE6: eval executes whatever the child printed. If python3 is an alias or
+    # wrapper that writes a banner to stdout, that banner becomes a command.
+    # Accept ONLY well-formed export statements.
+    exports=$(printf '%s\n' "$exports" | grep -E '^export [A-Za-z_][A-Za-z0-9_]*=' || true)
+    if [ -z "$exports" ]; then
+        echo ".env parser produced 0 usable exports - unreadable/empty, or stdout polluted" >&2
+        exit 1
+    fi
+    eval "$exports"
+    local missing="" i v
+    for i in 1 2 3 4 5 6; do
+        eval "v=\${NVIDIA_API_KEY_$i:-}"
+        [ -n "$v" ] || missing="$missing NVIDIA_API_KEY_$i"
+    done
+    [ -n "${LITELLM_MASTER_KEY:-}" ] || missing="$missing LITELLM_MASTER_KEY"
+    if [ -n "$missing" ]; then
+        echo ".env did not load (missing:$missing)" >&2
+        exit 1
+    fi
+    echo ".env loaded via python parser (6 keys + master)"
+}
 
 get_free_port() {
     python3 -c 'import socket; s=socket.socket(); s.bind(("",0)); print(s.getsockname()[1]); s.close()'
 }
 
-# POLICY (owner directive): DYNAMIC ALLOCATION ONLY. The MYCLAUDE_LITELLM_PORT
-# fallback that lived here is removed so a stray env var can never re-pin a port.
-LITELLM_PORT="$(get_free_port)"
-NGINX_PORT="$(get_free_port)"
-
 wait_for() {   # wait_for <url> <tries> <label>
     local url="$1" tries="$2" label="$3" i
     for i in $(seq 1 "$tries"); do
         if curl -sf -o /dev/null --max-time 3 "$url"; then
-            echo "✅ $label ready (${i}s)"; return 0
+            echo "$label ready (${i}s)"; return 0
         fi
         sleep 1
     done
-    echo "❌ $label NOT ready after ${tries}s"; return 1
+    echo "$label NOT ready after ${tries}s"; return 1
 }
 
-case "$1" in
-    start|"")
-        echo "🚀 Starting MyClaude Proxy System..."
+ng_sites() { find /etc/nginx/sites-enabled -maxdepth 1 -type l 2>/dev/null | wc -l; }
 
-        echo "🧹 Cleaning up old port and PID files..."
+# V7-2: help is answered BEFORE anything that could fail. No repo, no .env,
+# no sudo, no python. It must work on a box where nothing is installed yet.
+case "${1:-}" in
+    help|-h|--help) usage; exit 0 ;;
+esac
+
+need_repo
+
+case "${1:-start}" in
+    start|"")
+        load_env
+        # D-01: DYNAMIC ALLOCATION ONLY, and only now that we know we are starting.
+        LITELLM_PORT="$(get_free_port)"
+        NGINX_PORT="$(get_free_port)"
+
+        echo "Starting MyClaude Proxy System..."
+        echo "Cleaning up old port and PID files..."
         rm -f .litellm_port .nginx_port .litellm_pid .nginx_pid
 
-        echo "🔨 Rebuilding config.yaml..."
+        echo "Rebuilding config.yaml..."
         if [ -x ./build_config.sh ]; then
-            ./build_config.sh || { echo "❌ build_config.sh failed — aborting."; exit 1; }
+            ./build_config.sh || { echo "build_config.sh failed - aborting."; exit 1; }
         else
-            echo "❌ build_config.sh not found/executable. Cannot proceed."; exit 1
+            echo "build_config.sh not found/executable. Cannot proceed."; exit 1
         fi
-        # record the EXACT bytes this launch will serve (doctor compares sha)
         sha256sum config.yaml | awk '{print $1}' > .config_sha
 
-        # DD3: the state files are NOT written here. dropin_apply.sh --apply can
-        # abort below (|| exit 1), and writing them first is exactly what left
-        # .litellm_port pointing at a port nothing ever bound. They are written
-        # only after nginx health confirms, further down.
-        echo "✅ LiteLLM port: $LITELLM_PORT    Nginx port: $NGINX_PORT (state files written after health)"
+        # D-09: state files are NOT written here. dropin_apply.sh can abort below,
+        # and writing them first is what left .litellm_port naming a dead port.
+        echo "LiteLLM port: $LITELLM_PORT    Nginx port: $NGINX_PORT (published after health)"
 
-        echo "⚙️ Ensuring systemd drop-in (WorkingDirectory/PYTHONPATH/guard caps)..."
-        sudo mkdir -p /etc/systemd/system/myclaude.service.d
+        echo "Ensuring systemd drop-in (WorkingDirectory/PYTHONPATH/guard caps)..."
+        sudo mkdir -p /etc/systemd/system/${UNIT}.service.d
         "${MYCLAUDE_DIR}/utils/dropin_apply.sh" --repo "$MYCLAUDE_DIR" --apply || exit 1
 
-        echo "⚙️ Updating myclaude.service with port $LITELLM_PORT..."
-        sudo sed -i "s/--port [0-9]\+/--port $LITELLM_PORT/g" /etc/systemd/system/myclaude.service
-        sudo sed -i "s/Environment=\"PORT=[0-9]\+\"/Environment=\"PORT=$LITELLM_PORT\"/g" /etc/systemd/system/myclaude.service
+        echo "Updating ${UNIT}.service with port $LITELLM_PORT..."
+        sudo sed -i "s/--port [0-9]\+/--port $LITELLM_PORT/g" /etc/systemd/system/${UNIT}.service
+        sudo sed -i "s/Environment=\"PORT=[0-9]\+\"/Environment=\"PORT=$LITELLM_PORT\"/g" /etc/systemd/system/${UNIT}.service
         sudo systemctl daemon-reload
 
-        echo "⚙️ Generating Nginx config for port $NGINX_PORT..."
+        echo "Generating Nginx config for port $NGINX_PORT..."
         sudo mkdir -p /etc/nginx/conf.d
         cat << LIMIT_EOF | sudo tee /etc/nginx/conf.d/myclaude-limit.conf >/dev/null
-# Per-API-key rate limit (30 r/m) — NVIDIA free tier is ~40 r/m; stay under 30.
+# Per-API-key rate limit (30 r/m) -- NVIDIA free tier is ~40 r/m; stay under 30.
 # MEASURED: the claude() wrapper exports ANTHROPIC_API_KEY, so Claude Code sends
 # x-api-key, NOT Authorization. nginx SKIPS a limit_req whose key is empty, so
 # keying this zone on \$http_authorization alone made the 30 r/m limit INERT for
@@ -186,172 +265,245 @@ NGINX_EOF
 
         sudo ln -sf /etc/nginx/sites-available/myclaude /etc/nginx/sites-enabled/myclaude
         if ! sudo nginx -t >/dev/null 2>&1; then
-            echo "❌ Nginx config test failed:"; sudo nginx -t; exit 1
+            echo "Nginx config test failed:"; sudo nginx -t; exit 1
         fi
 
-        echo "⚙️ Restarting myclaude.service..."
-        # A crash loop (e.g. a callback ValueError at boot) latches the unit in
-        # 'failed' with StartLimitBurst exhausted; restart then refuses to run
-        # ExecStart at all. Clear the latch first so this attempt is honest.
-        sudo systemctl reset-failed myclaude 2>/dev/null || true
-        sudo systemctl restart myclaude
+        echo "Restarting ${UNIT}.service..."
+        # v6: a crash loop latches the unit in 'failed' with StartLimitBurst
+        # exhausted; restart then refuses to run ExecStart at all.
+        sudo systemctl reset-failed "$UNIT" 2>/dev/null || true
+        sudo systemctl restart "$UNIT"
 
-        # EARLY BAIL: unit state is authoritative and instant. Do not spend 120s
-        # waiting on a process that has already exited.
+        # v6 EARLY BAIL: unit state is authoritative and instant.
         BOOT_FAILED=0
         for i in $(seq 1 90); do
-            ST=$(systemctl is-active myclaude 2>/dev/null || true)
+            ST=$(systemctl is-active "$UNIT" 2>/dev/null || true)
             if [ "$ST" = "active" ]; then break; fi
             if [ "$ST" = "failed" ]; then BOOT_FAILED=1; break; fi
             sleep 1
         done
         if [ "$BOOT_FAILED" -eq 1 ]; then
-            echo "❌ myclaude.service entered 'failed' after ${i}s — aborting early"
-            echo "   (no 120s dead poll). Decisive lines:"
-            sudo journalctl -u myclaude -n 80 --no-pager 2>/dev/null \
+            echo "${UNIT}.service entered 'failed' after ${i}s - aborting early"
+            echo "   Decisive lines:"
+            sudo journalctl -u "$UNIT" -n 80 --no-pager 2>/dev/null \
               | grep -E "ValueError|Traceback|Error|error|guard:|callback" | tail -20
-            echo "   Full log: sudo journalctl -u myclaude -n 120 --no-pager"
+            echo "   Full log: myclaude logs -n 120 proxy"
             exit 1
         fi
 
         if ! wait_for "http://127.0.0.1:$LITELLM_PORT/health/liveliness" 90 "LiteLLM"; then
             wait_for "http://127.0.0.1:$LITELLM_PORT/health" 30 "LiteLLM (/health)" || {
-                echo "--- last 40 log lines ---"; sudo journalctl -u myclaude -n 40 --no-pager
+                echo "--- last 40 log lines ---"; sudo journalctl -u "$UNIT" -n 40 --no-pager
                 exit 1
             }
         fi
 
-        # MM2: LiteLLM readiness is INDEPENDENT of the edge. Publish its port
-        # now. Gating it on nginx health (the previous DD3 behaviour) erased the
-        # backend's coordinates whenever the edge failed, turning one edge FAIL
-        # into four doctor FAILs and a vision gate that could not even run.
+        # MM2: backend readiness is INDEPENDENT of the edge. Publish its port now.
         echo "$LITELLM_PORT" > .litellm_port
-        echo "📍 .litellm_port published: $LITELLM_PORT (backend confirmed ready)"
+        echo ".litellm_port published: $LITELLM_PORT (backend confirmed ready)"
 
-        echo "⚙️ Reloading nginx (backend is warm, no cold-proxy window)..."
-        # MM1: the reload's exit code was DISCARDED. A rejected SIGHUP left nginx
-        # on the old config, and the only symptom was a generic warning 20s later.
-        # NG1: a reload CANNOT apply every change. Measured 2026-11-19:
+        echo "Applying nginx (backend is warm, no cold-proxy window)..."
+        # NG1 / D-04: a reload CANNOT apply every change class. Measured:
         #   [emerg] limit_req "api_key_limit" uses the "$myclaude_client_key" key
         #           while previously it used the "$http_authorization" key
-        # A limit_req_zone shared-memory key is owned by the RUNNING master and
-        # cannot be re-keyed by SIGHUP. nginx -t PASSED (fresh process, fresh
-        # zones) and systemctl reload returned 0 (nginx -s reload exits 0 once
-        # the signal is sent; the master rejects ASYNCHRONOUSLY). systemd said
-        # "Reloaded" while nginx stayed on the OLD port for two hours.
-        # So: choose the apply mode from the collateral, then VERIFY the bound
-        # socket. Behaviour is the only proof that a config was applied.
-        NG_SITES=$(ls -1 /etc/nginx/sites-enabled/ 2>/dev/null | wc -l)
+        # nginx -t PASSED (fresh process, fresh zones) and systemctl reload
+        # returned 0 (the signal was sent; the master rejects ASYNCHRONOUSLY).
+        # Choose the apply mode from the collateral, then VERIFY the bound socket.
+        NG_SITES=$(ng_sites)
         if ! sudo nginx -t >/dev/null 2>&1; then
-            echo "❌ nginx -t FAILS — not touching a running edge. Error:"
+            echo "nginx -t FAILS - not touching a running edge. Error:"
             sudo nginx -t 2>&1 | sed 's/^/     /'
         elif ! systemctl is-active --quiet nginx; then
-            sudo systemctl start nginx || echo "❌ nginx start failed"
+            sudo systemctl start nginx || echo "nginx start failed"
         elif [ "${NG_SITES:-0}" -le 1 ]; then
-            # Sole site is ours: a restart has no collateral and applies EVERY
-            # change class, including zone re-keying and listen-port changes.
             echo "   nginx serves ${NG_SITES} site(s) -> full restart (deterministic apply)"
-            sudo systemctl restart nginx || echo "❌ nginx restart failed"
+            sudo systemctl restart nginx || echo "nginx restart failed"
         else
             echo "   nginx serves ${NG_SITES} sites -> reload first (collateral-safe)"
             if ! sudo systemctl reload nginx; then
-                echo "❌ reload command failed:"
+                echo "reload command failed:"
                 sudo journalctl -u nginx -n 20 --no-pager | sed 's/^/     /'
             fi
-            # rc 0 does NOT mean applied. Compare the bound socket to the intent.
             sleep 1
             NG_BOUND=$(sudo ss -ltnp 2>/dev/null | grep -i nginx | awk '{print $4}' | sed 's/.*://' | sort -un | tr '\n' ' ')
             case " ${NG_BOUND} " in
                 *" $NGINX_PORT "*) : ;;
                 *)
-                    echo "⚠️  reload did NOT apply: bound [$NG_BOUND] != intended $NGINX_PORT"
+                    echo "reload did NOT apply: bound [$NG_BOUND] != intended $NGINX_PORT"
                     echo "   nginx says:"; sudo journalctl -u nginx -n 12 --no-pager | grep -E 'emerg|warn' | sed 's/^/     /'
-                    echo "⚙️  Escalating to a full restart (nginx -t already passed)..."
-                    sudo systemctl restart nginx || echo "❌ nginx restart failed"
+                    echo "Escalating to a full restart (nginx -t already passed)..."
+                    sudo systemctl restart nginx || echo "nginx restart failed"
                     ;;
             esac
         fi
 
         if wait_for "http://127.0.0.1:$NGINX_PORT/health" 20 "MyClaude Proxy (nginx)"; then
-            # Only the EDGE port is gated on edge health.
             echo "$NGINX_PORT" > .nginx_port
-            echo "✅ MyClaude Proxy is healthy and ready on port $NGINX_PORT!"
+            echo "MyClaude Proxy is healthy and ready on port $NGINX_PORT!"
         else
             # MM4: never leave the operator without the attempted coordinates.
-            echo "❌ nginx edge NOT ready. Attempted edge port: $NGINX_PORT"
+            echo "nginx edge NOT ready. Attempted edge port: $NGINX_PORT"
             echo "   Backend IS up: .litellm_port=$(cat .litellm_port 2>/dev/null)"
             echo "   .nginx_port deliberately NOT written (claude() must not target a dead edge)"
             echo "   nginx says:"; sudo journalctl -u nginx -n 20 --no-pager | sed 's/^/     /'
-            echo "   bound sockets:"; sudo ss -ltnp 2>/dev/null | grep -i nginx | sed 's/^/     /'
-            echo "   Recover: sudo nginx -t && sudo systemctl restart nginx && ./myclaude.sh restart"
+            echo "   Recover: myclaude restart"
         fi
 
-        # --- prove the guard module was actually IMPORTED by the proxy -------
         sleep 2
         if grep -q "guard: module loaded" guard.log 2>/dev/null; then
-            echo "✅ concurrency_guard WIRED (guard.log: $(grep 'module loaded' guard.log | tail -1))"
+            echo "concurrency_guard WIRED (guard.log: $(grep 'module loaded' guard.log | tail -1))"
         else
-            echo "⚠️  guard.log has no 'module loaded' — callbacks not firing?"
-            echo "   Check: PYTHONPATH in /etc/systemd/system/myclaude.service.d/myclaude.conf"
-            echo "   And:   sudo journalctl -u myclaude -n 60 | grep -i callback"
+            echo "guard.log has no 'module loaded' - callbacks not firing?"
+            echo "   Check: myclaude logs -n 60 proxy"
         fi
 
-        echo "💡 Tip: Type 'claude' to launch Claude Code connected to this proxy."
+        echo "Tip: open a NEW shell, then type 'claude'."
         ;;
 
     restart|--restart)
-        echo "🔄 Restarting MyClaude Proxy System..."
+        echo "Restarting MyClaude Proxy System..."
         exec bash "$0" start
         ;;
 
     status)
-        echo "📊 MyClaude Status:"
-        echo "--- myclaude.service ---"; systemctl status myclaude --no-pager -n 12
+        # V7-3: no credentials, no port allocation, and NO sudo prompt.
+        echo "MyClaude Status:"
+        echo "--- autostart at boot ---"
+        printf '   %s: %s\n' "$UNIT" "$(systemctl is-enabled "$UNIT" 2>&1)"
+        printf '   nginx : %s\n' "$(systemctl is-enabled nginx 2>&1)"
+        echo "--- live coordinates ---"
+        printf '   edge    (.nginx_port)  : %s\n' "$(cat .nginx_port 2>/dev/null || echo 'not published')"
+        printf '   backend (.litellm_port): %s\n' "$(cat .litellm_port 2>/dev/null || echo 'not published')"
+        echo "--- ${UNIT}.service ---"; systemctl status "$UNIT" --no-pager -n 12
         echo ""; echo "--- nginx.service ---"; systemctl status nginx --no-pager -n 12
         echo ""; echo "--- guard (guard.log, last 12) ---"
         tail -n 12 guard.log 2>/dev/null || echo "   (no guard.log yet)"
-        echo ""; echo "--- guard (journal fallback) ---"
-        sudo journalctl -u myclaude --no-pager -n 300 2>/dev/null \
-          | grep -E "guard: (new bucket|sweeper|queue timeout|SWEeper|module)" | tail -8
+        echo ""; echo "--- guard (journal) ---"
+        if sudo -n true 2>/dev/null; then
+            sudo -n journalctl -u "$UNIT" --no-pager -n 300 2>/dev/null \
+              | grep -E "guard: (new bucket|sweeper|queue timeout|SWEeper|module)" | tail -8
+        else
+            echo "   UNKNOWN: sudo cache cold. Run 'sudo -v' then 'myclaude status'."
+            echo "   guard.log above is complete and needs no privileges."
+        fi
+        ;;
+
+    logs)
+        # V7-1: no credentials needed. The guard writes to BOTH guard.log and
+        # stderr->journald, so following the journal covers guard + proxy.
+        shift || true
+        FOLLOW=0; N=40; TARGET=all
+        while [ $# -gt 0 ]; do
+            case "$1" in
+                -f|--follow) FOLLOW=1 ;;
+                -n) shift; N="${1:-40}" ;;
+                -n*) N="${1#-n}" ;;
+                guard|proxy|edge|all) TARGET="$1" ;;
+                *) printf 'unknown logs option: %s\n' "$1" >&2; exit 2 ;;
+            esac
+            shift || true
+        done
+        case "$N" in ''|*[!0-9]*) printf 'logs -n needs a number, got: %s\n' "$N" >&2; exit 2 ;; esac
+        if ! sudo -n true 2>/dev/null; then
+            echo "note: sudo cache cold - journal targets need 'sudo -v'. guard.log works now." >&2
+        fi
+        if [ "$FOLLOW" -eq 1 ]; then
+            case "$TARGET" in
+                guard) exec tail -n "$N" -F guard.log ;;
+                edge)  exec sudo journalctl -u nginx -n "$N" -f ;;
+                *)     exec sudo journalctl -u "$UNIT" -u nginx -n "$N" -f ;;
+            esac
+        fi
+        case "$TARGET" in
+            guard|all)
+                echo "--- guard.log (last $N) ---"
+                tail -n "$N" guard.log 2>/dev/null || echo "   (no guard.log yet)"
+                ;;
+        esac
+        case "$TARGET" in
+            proxy|all)
+                echo ""; echo "--- ${UNIT} journal (last $N) ---"
+                sudo -n journalctl -u "$UNIT" --no-pager -n "$N" 2>/dev/null \
+                  || echo "   UNKNOWN: run 'sudo -v' then retry."
+                ;;
+        esac
+        case "$TARGET" in
+            edge)
+                echo "--- nginx journal (last $N) ---"
+                sudo -n journalctl -u nginx --no-pager -n "$N" 2>/dev/null \
+                  || echo "   UNKNOWN: run 'sudo -v' then retry."
+                ;;
+        esac
+        ;;
+
+    enable)
+        # Boot policy only. Does NOT start anything now.
+        sudo systemctl enable "$UNIT" || exit 1
+        # nginx carries the edge, so it must also come up at boot.
+        sudo systemctl enable nginx || exit 1
+        printf '%s: %s\n' "$UNIT" "$(systemctl is-enabled "$UNIT" 2>&1)"
+        printf 'nginx : %s\n' "$(systemctl is-enabled nginx 2>&1)"
+        echo "Boot policy set. Use 'myclaude start' to bring it up now."
+        echo "On WSL: units start when the distro starts; Windows boot does not start WSL."
+        ;;
+
+    disable)
+        sudo systemctl disable "$UNIT" || exit 1
+        printf '%s: %s\n' "$UNIT" "$(systemctl is-enabled "$UNIT" 2>&1)"
+        # V7-4 symmetry: never disable nginx while another site depends on it.
+        SITES=$(ng_sites)
+        if [ "${SITES:-0}" -le 1 ]; then
+            sudo systemctl disable nginx || exit 1
+            printf 'nginx : %s\n' "$(systemctl is-enabled nginx 2>&1)"
+        else
+            echo "nginx left ENABLED: ${SITES} sites are enabled, not only ours."
+        fi
+        echo "Boot policy cleared. The running stack is untouched; use 'myclaude stop' for that."
         ;;
 
     stop)
-        echo "🛑 Stopping MyClaude Proxy System..."
-        sudo systemctl stop myclaude
-        sudo systemctl stop nginx
-        # Strays are a CORRECTNESS bug, not hygiene: concurrency_guard's
-        # semaphores are process-local, so N processes on this config permit
-        # 14*N in-flight per key and NVIDIA's 16-worker wall returns. Match on
-        # the config path (not the binary name) so unrelated litellm installs
-        # on this host are never touched.
-        # DD4: pgrep -f takes an ERE. Escape the path so a repo move into a
-        # directory containing . + ( ) [ ] cannot match unrelated processes --
-        # this branch KILLS what it matches. Also exclude our own PID.
+        echo "Stopping MyClaude Proxy System..."
+        sudo systemctl stop "$UNIT"
+        # V7-4: start counts collateral before touching nginx; stop must too.
+        SITES=$(ng_sites)
+        if [ "${SITES:-0}" -le 1 ]; then
+            sudo systemctl stop nginx
+        else
+            echo "nginx left RUNNING: ${SITES} sites are enabled, not only ours."
+            echo "   Our edge will return 502 until 'myclaude start'."
+        fi
+        # Strays are a CORRECTNESS bug: guard semaphores are process-local, so N
+        # processes on this config permit 14*N in-flight and NVIDIA's 16-worker
+        # wall returns. DD4: pgrep -f takes an ERE, so escape the path and
+        # exclude our own PID -- this branch KILLS what it matches.
         PAT="--config $(python3 -c 'import sys;print("".join("\\"+c if c in "[]\\.^$*+?(){}|" else c for c in sys.argv[1]))' "$MYCLAUDE_DIR/config.yaml")"
         STRAYS=$(pgrep -f -- "$PAT" 2>/dev/null | grep -vw "$$" || true)
         if [ -n "$STRAYS" ]; then
-            echo "🧹 Stray litellm process(es) holding our config.yaml: $(echo $STRAYS | tr '\n' ' ')"
+            echo "Stray litellm process(es) holding our config.yaml: $(echo $STRAYS | tr '\n' ' ')"
             echo "   (they double the guard cap; terminating)"
             sudo kill $STRAYS 2>/dev/null || true
             sleep 3
-            STRAYS=$(pgrep -f -- "$PAT" 2>/dev/null || true)
+            STRAYS=$(pgrep -f -- "$PAT" 2>/dev/null | grep -vw "$$" || true)
             if [ -n "$STRAYS" ]; then
                 echo "   still alive, sending SIGKILL: $(echo $STRAYS | tr '\n' ' ')"
                 sudo kill -9 $STRAYS 2>/dev/null || true
                 sleep 1
             fi
-            if pgrep -f -- "$PAT" >/dev/null 2>&1; then
-                echo "❌ could not terminate strays — investigate: pgrep -af '$PAT'"
+            if pgrep -f -- "$PAT" 2>/dev/null | grep -vw "$$" >/dev/null; then
+                echo "could not terminate strays - investigate: pgrep -af '$PAT'"
             else
-                echo "   ✅ strays cleared"
+                echo "   strays cleared"
             fi
         fi
-        sudo systemctl reset-failed myclaude 2>/dev/null || true
+        sudo systemctl reset-failed "$UNIT" 2>/dev/null || true
         rm -f .litellm_port .nginx_port .litellm_pid .nginx_pid .config_sha
-        echo "✅ Stopped and cleaned up."
+        echo "Stopped and cleaned up."
         ;;
 
     *)
-        echo "Usage: myclaude [start|restart|--restart|status|stop]"
+        # V7-2: an unknown command is an ERROR, not a silent success.
+        printf 'myclaude: unknown command: %s\n\n' "${1:-}" >&2
+        usage >&2
+        exit 2
         ;;
 esac

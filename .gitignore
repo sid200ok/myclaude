@@ -118,3 +118,7 @@ hallmark/
 # NOT: the binary is a 29M re-downloadable artifact pinned by github-mcp.lock.json.
 github-mcp-server/.git-upstream/
 github-mcp-server/bin/
+*.backup
+*.save
+.env.bak
+.env.old
