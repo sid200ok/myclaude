@@ -1054,6 +1054,43 @@ index 5 PASS / index 4 FAIL. That is a control which can fail, and it is the one
 real improvement of the turn.
 
 ---
+## D-36 -- Check whether it is already fixed BEFORE proposing a fix.
+
+Measured 2026-11-24. TWO instances in one session of proposing a fix for
+something already correct.
+
+1. utils/status.sh already had the honesty warning. I added a duplicate.
+2. utils/git_hygiene.sh ALREADY reads visibility. Lines 391/396/405 resolve the
+   remote, set vis=LOCAL when there is none, print RED for remote=PUBLIC and
+   YELLOW otherwise. The backlog item "git_hygiene's push gate should read
+   visibility", carried for many turns, is REFUTED. It was never open.
+
+Both were found by reading the file instead of grepping for a symptom. The cost
+of not reading first is not just a wasted patch -- in the status.sh case it
+SHIPPED a duplicate, and in the git_hygiene case the proposed replacement would
+have WEAKENED a correct gate.
+
+THE REAL git_hygiene DEFECT was at 268-269, nowhere near the lines I guessed:
+  268 advised "rotate the key" -- D-13 forbids rotation outright.
+  269 said "Do NOT force-push until REAL=0 AND history is clean" -- unsatisfiable,
+      because D-13 forbids rotation and D-14 chooses no rewrite, so history can
+      never become clean.
+The gate handed the operator an instruction that violates one directive and
+cannot satisfy another. Replaced with the actual remedy: DISTRIBUTION.
+
+UNTOUCHED, deliberately: line 378's tracked-tree verdict "do not commit or push"
+is CORRECT. A live secret entering the tree must block the commit, not merely a
+public push. The earlier patcher REFUSED on that anchor and the refusal prevented
+a regression.
+
+Rule: before proposing any fix, read the enclosing function and ask "is this
+already handled?". A grep for a symptom answers "is the token present", never
+"is the behaviour correct". Two of this session's three proposed fixes were
+answers to a question nobody had asked.
+
+Reverting costs: a duplicate shipped, and a correct gate weakened.
+
+---
 ## D-29 -- A gate must be satisfiable. TREE is fatal; HISTORY is policy.
 
 NUMBERING CORRECTED 2026-11-24: this entry and the stderr entry were BOTH

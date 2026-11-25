@@ -265,8 +265,13 @@ scan_worktree() {
     warn "   H-2 remediation, by file class:"
     warn "     • log / evidence file  -> truncate -s 0 <f>  (keeps the inode for copytruncate)"
     warn "     • tracked SOURCE file  -> edit the literal to a \${VAR} reference; NEVER truncate"
-    warn "     • .env                 -> rotate the key; .env is gitignored so history is unaffected"
-    warn "   Then re-run this script. Do NOT force-push until REAL=0 AND history is clean."
+    # D-36: this advice violated D-13 (rotation is FORBIDDEN by owner directive)
+    # and was unsatisfiable under D-14 (no rewrite chosen, so history can never
+    # become clean). The remedy is DISTRIBUTION, not rotation.
+    warn "     - .env is gitignored; its keys are NOT rewritten by this tool (D-13)."
+    warn "   D-13/D-14: rotation is forbidden and no history rewrite is chosen, so"
+    warn "   history stays as-is. The remedy is DISTRIBUTION: PRIVATE or LOCAL only."
+    warn "   Verify before any push: gh repo view <owner>/<repo> --json visibility"
   fi
   return 0
 }
