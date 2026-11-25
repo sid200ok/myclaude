@@ -749,9 +749,13 @@ subshell between. A bash export reaching a child is not in doubt; a real
 install.sh receiving it needs systemd and cannot be settled in a plain container.
 Saying so is the point.
 
-NOT OBSERVED, deliberately: the systemd and nginx stages of a fresh install; the
-three PRD container claims, now marked as such; utils/status.sh in full;
-git_hygiene's own push-gate wording.
+NOT OBSERVED, deliberately: the systemd and nginx stages of a fresh install;
+utils/status.sh in full.
+PARTLY CLOSED 2026-11-24: the fresh-clone SELFTEST is now OBSERVED and PASSING
+(786 tracked files, exec bit 755, 15/15 OK, docker_rc=0). git_hygiene's push-gate
+wording was READ and is already correct -- four verdicts split by tree/history
+and by visibility. What remains unobserved is narrower: the systemd/nginx stages,
+which a plain container cannot run.
 
 OPEN, and it outranks every code item: C: at 7.2G / 99% for thirteen sessions,
 with errors=remount-ro armed on a dynamically-expanding vhdx. That is a Windows
@@ -1427,6 +1431,55 @@ And a gate whose expected value is unreachable-by-construction proves nothing.
 
 Reverting costs: a status tool that reports a foreign service as MyClaude, and
 a fourth failed acceptance test with a cause that was already in the output.
+
+SUPERSEDED IN PART 2026-11-24: this entry records the FOURTH container failure as
+current. The FIFTH attempt PASSED in the same turn -- clone_rc=0, 786 tracked
+files, install.sh mode 755, [SELFTEST] PASS, docker_rc=0. See D-44.
+
+---
+## D-44 -- Record a PASS as loudly as a failure.
+
+Measured 2026-11-24. The fresh-clone container acceptance PASSED: clone_rc=0,
+786 tracked files, install.sh mode 755, [SELFTEST] PASS with 15 OK, inner_rc=0,
+docker_rc=0. The tracked tree alone is sufficient for the installer's own
+acceptance gate on a clean Ubuntu box.
+
+Neither the commit message nor the ledger recorded it. b685253's message
+describes the FOURTH failure and never mentions the fifth attempt succeeding.
+D-28 still listed the container claims as NOT OBSERVED, and PRD carried three
+NOT RE-OBSERVED marks. A record that understates a verified result is the same
+defect as one that overstates it: it no longer matches measurement, and the next
+session re-runs a test that already passed.
+
+The cause was two facts already in prior output: ML is uid 1001 (bootstrap had
+printed "privilege uid=1001"), so /src is foreign-owned to the container's
+uid-1000 user; and git named /src/.git while only /src had been added to
+safe.directory. A wildcard inside the throwaway container plus -c on the clone,
+with stderr kept and the inner rc propagated, closed it on the first try.
+
+TWELFTH self-matching assertion, eighth override. The status.sh patch removed
+${NGINX_PORT:-8000} / ${LITELLM_PORT:-8001} and replaced them with a comment
+QUOTING both. grep -cE 'NGINX_PORT:-8000|LITELLM_PORT:-8001' then returned 1
+against a stated 0, and the commit went ahead. Comment-stripped it is 0. The
+defaults are gone from code; the token survives in the prose explaining it.
+
+AND THE FIX'S OWN PATH WAS UNTESTED. The new else arms print ${YELLOW}...${NC}
+and fire only when both state files are absent -- which never happens on this
+box. The live run took the THEN branch. Same shape as D-18 and D-25: verified
+only on the path that already worked. A temp tree with no state files forces
+the branch and is the control that must accompany this fix.
+
+Two instrument notes worth keeping:
+- df -h reported 4.2G while df --output=avail -BG reported 5G in the same turn.
+  -BG rounds UP to whole GB, so a <2G guard consumes a rounded-up number. At
+  1.6G it would read 2G and pass a guard meant to stop.
+- ss field index depends on the FLAGS. ss -tulnH includes the Netid column, so
+  the local address is field 5 (install.sh). ss -ltnp without -u has no Netid
+  column, so it is field 4 (edge_state.sh). BOTH are correct; making them match
+  would break one.
+
+Reverting costs: a passing acceptance test nobody records, and a fix whose own
+branch has never executed.
 
 ---
 ## D-29 -- A gate must be satisfiable. TREE is fatal; HISTORY is policy.
