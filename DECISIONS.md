@@ -1288,6 +1288,50 @@ Reverting costs: an instrument that flags its own documentation, and a shipped
 comment asserting the opposite of the repository's stated policy.
 
 ---
+## D-41 -- A discarded stderr is a discarded diagnosis. And a default is a claim.
+
+Measured 2026-11-24. Four findings, three of them mine.
+
+1. THE FRESH-CLONE TEST NEVER RAN, AND ITS CAUSE WAS THROWN AWAY. The container
+   attempt returned rc=127 with "cd: /tmp/t: No such file or directory". The
+   clone was `git clone --no-hardlinks /src /tmp/t >/dev/null 2>&1` -- stderr
+   discarded on the ONE command whose failure mattered. So the failure is real
+   and its reason is unknown. Same class as the empty `nginx -t FAIL` from a
+   failed mktemp, and the `2>/dev/null` that turned one git failure into three
+   security findings. Re-run with stderr visible and clone_rc captured.
+
+2. utils/status.sh FABRICATES COORDINATES. Lines 139-140 default NGINX_PORT to
+   8000 and LITELLM_PORT to 8001 when the state files are absent. Under D-01
+   ports are dynamic, so those are almost certainly wrong -- and 8000 is
+   another project's docker port on this host. A status tool must report
+   ABSENT, never invent. Deferred deliberately: the consumers of those two
+   variables have not been read, and an empty value could break a downstream
+   check. Region and consumers measured first; no blind write.
+
+3. git_hygiene's final verdict said "do not push" UNCONDITIONALLY, contradicting
+   D-14. bootstrap's summary already stated the policy; the gate did not. Now
+   distinguishes TREE (do not commit) from HISTORY (PRIVATE or LOCAL only) and
+   names the visibility check. Exit status unchanged.
+
+4. THE "CORRECTED" INVOCATION CHECK WAS STILL NARROW. D-40's regex anchored on
+   `utils/rotate_keys.sh` after optional sudo/bash/sh, so it would MISS
+   `./utils/rotate_keys.sh --rotate` and `bash "$HOME/.../rotate_keys.sh" --rotate`.
+   It returned 0 by luck of form. The robust instrument strips comment lines and
+   requires the FLAG: `rotate_keys.sh ... --rotate`. The flag is what separates
+   an instruction from a tree listing or a prose mention.
+
+WITHDRAWN: utils/claude_wrapper.sh at index mode 100644 is CORRECT. It is
+sourced by the installer, never executed. 644 is right; no change.
+
+OPEN, owner's call: utils/rotate_keys.sh writes NVIDIA_API_KEY_* and
+LITELLM_MASTER_KEY with no refusal guard. D-13's enforcement clause says no
+script writes them, exempting only install.sh on a fresh install. "Unused by
+decision" is a convention, not a guard.
+
+Reverting costs: an unrun acceptance test with no diagnosis, and a status tool
+that reports a port nothing is bound to.
+
+---
 ## D-29 -- A gate must be satisfiable. TREE is fatal; HISTORY is policy.
 
 NUMBERING CORRECTED 2026-11-24: this entry and the stderr entry were BOTH
