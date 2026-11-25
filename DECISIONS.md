@@ -1016,6 +1016,43 @@ drifts silently -- exactly the failure D-04 was written to end for nginx.
 
 Reverting costs: a control that certifies a regression it cannot see.
 
+CORRECTED 2026-11-24, same session. Two of this entry's three claims are false.
+
+CLAIM 1 FALSE: "utils/status.sh fell back to 8000/8001 silently." It did not.
+The measurement printed, before any write, an existing comment reading
+"HONESTY: these are GUESSES, not measurements ... Say so before falling back"
+AND an existing if [[ -z ... ]] block. The fix was already present. My patch
+matched only the two assignment lines beneath it and inserted a SECOND warning.
+The gate then printed "status warning : 2 (want 1)" and the commit went ahead
+anyway. My duplicate is removed; the original is the fix.
+
+CLAIM 2 FALSE: "utils/git_hygiene.sh ... now says PUBLICLY". The patcher REFUSED
+with anchor -> 0 and printed the real line:
+  say "... REAL SECRET IN THE TRACKED TREE -- do not commit or push"
+That is a TRACKED-TREE verdict, not a history verdict, and "do not commit or
+push" is CORRECT there -- a real secret entering the tree must block the commit,
+not merely a public push. My proposed replacement would have WEAKENED a correct
+gate. The refusal prevented it. The file is not in commit b3ec62b, whose message
+nonetheless describes the change. Same class as a7da495.
+
+INSTRUMENT FAILURE, RECURRENCE: the probe grep -n 'mirrors the exact expression'
+returned EMPTY and I read that as "comment absent". The comment splits the phrase
+across two lines ("This mirrors the exact" / "# expression discover_ports uses"),
+so a contiguous pattern cannot match. This is the IDENTICAL defect as
+'Installing publishes nothing' two sessions earlier. The patch anchor used the
+real multi-line text and matched, so the code was right and the diagnostic blind.
+
+PROCESS: the multi-file patcher wrote status.sh, then refused on git_hygiene and
+returned write_rc=1. There is no transaction boundary, so a refusal leaves
+earlier files modified. A non-zero write_rc is a STOP, not a partial pass.
+
+WHAT IS ACTUALLY TRUE AND PROVEN this session: the D-35 derived-index control.
+The source line uses $5; index 4 yields MISSING for both live ports and index 5
+yields IN; the selftest prints "uses ss field 5 (derived from source, not
+assumed)" plus both CONTAINS assertions; and the read-only simulation gives
+index 5 PASS / index 4 FAIL. That is a control which can fail, and it is the one
+real improvement of the turn.
+
 ---
 ## D-29 -- A gate must be satisfiable. TREE is fatal; HISTORY is policy.
 
