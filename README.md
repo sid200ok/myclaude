@@ -50,7 +50,8 @@ replaces key rotation. Inventory reconciles exactly: 13 nano-omni + 27 ultra
 - Backup and restore utilities.
 
 ### Observability
-- `utils/status.sh` reports services, ports and health.
+- `myclaude status` reports services, autostart state, live ports and the guard tail.
+- `myclaude logs [-f] [-n N] [guard|proxy|edge]` reads every log source.
 - `utils/edge_state.sh` cross-checks the edge against four sources: nginx
   config on disk, kernel sockets, live probes, and the state files.
 - `myclaude status`, `myclaude restart`, `myclaude stop`.
@@ -194,9 +195,13 @@ across all 6 keys:
 myclaude
 
 # myclaude manages the PROXY only. It does not forward args to Claude Code.
+myclaude help          # full command contract
 myclaude status
+myclaude logs -f
 myclaude restart
 myclaude stop
+myclaude enable        # autostart at boot
+myclaude disable
 
 # Then launch the CLI separately; the shell wrapper injects the live edge:
 claude
@@ -204,32 +209,29 @@ claude
 
 ### Service management
 ```bash
-sudo systemctl status myclaude
-sudo systemctl status nginx
+myclaude status        # services, autostart, live ports, guard tail
+myclaude logs          # last 40 guard + proxy journal lines
+myclaude logs -f       # follow
+myclaude logs -n 100   # last 100
+myclaude logs guard    # guard.log only
+myclaude logs proxy    # LiteLLM journal only
+myclaude logs edge     # nginx journal only
 
-sudo journalctl -u myclaude -f
-sudo journalctl -u nginx -f
-
-./utils/status.sh          # status report
-./utils/status.sh --live   # live log view
-
-tail -f ~/myclaude/guard.log
-
-# Restart on the SUPPORTED path (allocates ports, renders nginx,
-# verifies the drop-in, restamps .config_sha):
-myclaude restart
-# nginx alone may be reloaded directly:
-sudo systemctl reload nginx
-
+myclaude restart       # allocates ports, renders nginx, verifies the drop-in,
+                       # restamps .config_sha, republishes the state files
 myclaude stop
-# or
-sudo systemctl stop myclaude nginx
+
+myclaude enable        # start automatically at boot
+myclaude disable       # do not start at boot
+myclaude help          # the full command contract
 ```
 
 ### Configuration
 ```bash
-# Rebuild config.yaml after editing scene files
-./build_config.sh
+# After editing scene files, rebuild AND reload on the supported path.
+# myclaude restart runs build_config.sh, restamps .config_sha and reapplies
+# nginx; running build_config.sh alone leaves the proxy serving old bytes.
+myclaude restart
 
 # Inspect .env WITHOUT printing any secret value
 bash utils/env_status.sh
@@ -242,7 +244,7 @@ bash utils/env_status.sh
 # ALWAYS restart on the supported path. A raw `systemctl restart myclaude`
 # skips port allocation, the nginx render, the four-witness drop-in check
 # and .config_sha. It is how the unit and nginx get out of sync.
-./myclaude.sh restart
+myclaude restart
 
 # Enable HTTPS/TLS (re-runs the installer and re-allocates ports)
 sudo ./install.sh --https --domain api.example.com
@@ -263,11 +265,9 @@ sudo ./utils/backup.sh restore /path/to/backup.tar.gz
 
 ### Services won't start
 ```bash
-sudo systemctl status myclaude
-sudo systemctl status nginx
-sudo journalctl -u myclaude -n 50
-sudo journalctl -u nginx -n 50
-ss -tuln   # live ports: cat ~/myclaude/.nginx_port and ~/myclaude/.litellm_port
+myclaude status
+myclaude logs -n 50 proxy
+myclaude logs -n 50 edge
 ```
 
 ### Health checks failing
@@ -283,7 +283,7 @@ curl -s -o /dev/null -w '%{http_code}\n' \
 bash ~/myclaude/utils/env_status.sh
 
 # Full report
-./utils/status.sh
+myclaude status
 ```
 
 ### NVIDIA API key issues
@@ -296,7 +296,7 @@ bash ~/myclaude/utils/env_status.sh
 ```bash
 ss -tulnp | grep :<PORT>
 # Ports are allocated fresh on EVERY start. No reinstall is needed:
-./myclaude.sh restart
+myclaude restart
 ```
 
 ### Performance issues
