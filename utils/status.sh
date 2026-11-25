@@ -4,7 +4,10 @@
 # Port precedence: .nginx_port/.litellm_port (live, written by myclaude.sh on
 # every start) > .env (install-time / MYCLAUDE_* pins) > 8000/8001 last resort.
 
-# set -uo pipefail, NOT -e. This is a REPORTING tool: every check_* function
+# D-47: this line used to claim `set -uo pipefail, NOT -e`. MEASURED: it sets NONE of them.
+# This file sets NO shell options at all -- no errexit, no nounset, no
+# pipefail. An unbound variable expands empty rather than erroring.
+# Deliberate for a REPORTING tool: every check_* function
 # returns 1 to signal "this is broken", and main() calls them bare. Under `set -e`
 # the script aborted at the first bad news it found (and, before 2026-10-27, it
 # aborted even earlier: read_ports_from_env's HTTPS_PORT=$(grep …) returns 1 when
