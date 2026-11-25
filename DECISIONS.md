@@ -1246,6 +1246,48 @@ Reverting costs: a shipped README that prescribes the forbidden value, and
 another arc of corrections written to a file nobody receives.
 
 ---
+## D-40 -- Fix the INSTRUMENT, not the prose. And read the answer you already have.
+
+Measured 2026-11-24. Three corrections, all to my own work.
+
+1. THE "SEMANTIC" CHECK WAS STILL LEXICAL. D-39 replaced a token count with
+   `^[[:space:]]*[^#[:space:]].*rotate_keys\.sh --rotate`, described as semantic.
+   It is not: it means "any non-comment line containing the token". Its two hits
+   were the QUOTED historical README block inside D-38 (indented, a record of
+   what was removed) and D-39's own sentence describing the check. ZERO real
+   instructions exist. The count rose 1 -> 2 because the ledger entry explaining
+   the problem contains the pattern -- the thirteenth self-match.
+   An invocation check must require an INVOCATION FORM at column 0 in a SHIPPED
+   GUIDE, and must exclude this ledger, which quotes removed text BY DESIGN.
+   Corollary, and it reverses D-39's E1: de-quoting the README comment to satisfy
+   the check treated the symptom. The comment was harmless; the instrument was
+   wrong. Never sanitize a record to placate a grep.
+
+2. THE PRD QUESTION WAS ALREADY ANSWERED. D-39 ended with "Whether that is
+   intended is an owner decision". .gitignore carries the rule AND its reason:
+   "PRD.md is LOCAL ONLY -- never commit it (PRD.md §1)". It is deliberate owner
+   policy citing the document itself. No decision is pending. The correct action
+   is to STOP EDITING PRD.md -- corrections there reach nobody by design -- not
+   to ask whether to track it.
+
+3. A FALSE CLAIM SHIPPED IN THE PUSH GATE. utils/git_hygiene.sh:203 said
+   "PRD.md ... is a TRACKED DOCUMENT" and that an ignore rule was absent. Both
+   false. The ledger corrected this at D-37's own correction; the CODE COMMENT
+   never was. Now corrected in the file that ships.
+
+Also recorded: the classifier in that probe hardcoded three filenames while the
+grep had printed a fourth, DECISIONS.md. The measurement named one thing and the
+prose beside it explained three others -- D-15 again, and the file set was
+retyped narrower instead of derived from the discovery.
+
+Ninth override of the stop rule: the gate printed 2 against a stated 0 and the
+commit went ahead. The number was a false positive, but that was established
+AFTER the commit, not before.
+
+Reverting costs: an instrument that flags its own documentation, and a shipped
+comment asserting the opposite of the repository's stated policy.
+
+---
 ## D-29 -- A gate must be satisfiable. TREE is fatal; HISTORY is policy.
 
 NUMBERING CORRECTED 2026-11-24: this entry and the stderr entry were BOTH

@@ -200,9 +200,13 @@ untrack_generated() {
   local t n=0
   for t in config.yaml .config_sha .litellm_port .nginx_port .limits.env \
            guard.log venv __pycache__ attic .env; do
-    # D-37: PRD.md was in this list. It is a TRACKED DOCUMENT, not generated
-    # state, and it is absent from REQUIRED_PATTERNS -- so `git rm --cached`
-    # staged its deletion with no ignore rule to justify it. Removed.
+    # D-40 CORRECTS D-37: PRD.md is NOT a tracked document. .gitignore carries
+    # an explicit rule and comment -- "PRD.md is LOCAL ONLY -- never commit it
+    # (PRD.md §1)" -- so the ignore is deliberate owner policy, and the file is
+    # untracked by design. D-37 called it TRACKED and claimed an ignore rule was
+    # absent; both were false, and that claim shipped in this gate.
+    # The removal is still correct: untrack_generated() is for GENERATED state,
+    # and a local-only document does not belong in its list either way.
     if git ls-files --error-unmatch -- "$t" >/dev/null 2>&1; then
       say "🚫 untracking $t (was committed; now ignored)"
       # --cached keeps the working copy: the live proxy keeps serving config.yaml
