@@ -1466,8 +1466,14 @@ defaults are gone from code; the token survives in the prose explaining it.
 AND THE FIX'S OWN PATH WAS UNTESTED. The new else arms print ${YELLOW}...${NC}
 and fire only when both state files are absent -- which never happens on this
 box. The live run took the THEN branch. Same shape as D-18 and D-25: verified
-only on the path that already worked. A temp tree with no state files forces
-the branch and is the control that must accompany this fix.
+only on the path that already worked.
+
+CORRECTION 2026-11-24: the control named above DOES NOT WORK as written. Copying
+status.sh into a temp tree changed nothing, because status.sh does NOT derive
+REPO_DIR from BASH_SOURCE -- line 25 reads
+REPO_DIR="${MYCLAUDE_INSTALL_DIR:-$HOME/myclaude}". The copy read the REAL
+repository and printed live ports. Commit 9acde68's message repeats the false
+claim. The corrected control uses --repo-dir and is PROVEN in D-45.
 
 Two instrument notes worth keeping:
 - df -h reported 4.2G while df --output=avail -BG reported 5G in the same turn.
@@ -1480,6 +1486,60 @@ Two instrument notes worth keeping:
 
 Reverting costs: a passing acceptance test nobody records, and a fix whose own
 branch has never executed.
+
+---
+## D-45 -- Read the path mechanism. Then prove the branch was reached.
+
+Measured 2026-11-24. The D-43 control copied utils/status.sh into $T/utils/ and
+ran it, expecting an empty tree to force the UNKNOWN branch. It printed the REAL
+ports 45041/45855 and port UNKNOWN lines = 0.
+
+Cause, from line 25: REPO_DIR="${MYCLAUDE_INSTALL_DIR:-$HOME/myclaude}".
+status.sh does NOT derive its repo from BASH_SOURCE. Moving the script changes
+nothing; it still reads $HOME/myclaude. This is the INVERSE of the
+dropin_apply.sh and tests/env.sh /tmp failures -- those derived from BASH_SOURCE,
+so relocating broke them; this one does not derive, so relocating does nothing.
+Same root error in both directions: assuming a path mechanism instead of
+reading it.
+
+The correct lever was printed directly ABOVE the failed control, in the same
+block: line 58, `--repo-dir) REPO_DIR="$2"`. Measured and not used.
+
+THREE TOOLS, THREE OVERRIDE NAMES, which is why the wrong lever felt right:
+  utils/status.sh        MYCLAUDE_INSTALL_DIR   (+ --repo-dir flag)
+  utils/dropin_apply.sh  MYCLAUDE_REPO_DIR      (+ MYCLAUDE_DROPIN_FILE)
+  utils/edge_state.sh    MYCLAUDE_REPO_DIR
+MYCLAUDE_REPO_DIR worked for dropin_apply earlier in this arc. A control that
+works on one tool is not evidence about another.
+
+PROVEN 2026-11-24 with the corrected lever: `bash utils/status.sh --repo-dir $T`
+against an empty tree returned rc=0, port UNKNOWN lines = 2, occurrences of the
+real ports 45041 and 45855 = 0, malformed URLs = 0, and the live path still
+reported both real ports listening. D-43's fix is verified on the path it was
+written for. The control named a value ONLY that branch can print -- the ABSENCE
+of the real ports -- not merely the presence of the word UNKNOWN.
+
+NOT OBSERVED, correcting a claim drafted for this entry: an earlier version said
+status.sh has "no set - line at all", citing grep -c '^set -' = 0. The SAME block
+also printed `any set -e/-u anywhere: 2`. The anchored grep missed two matches
+that were never read. Whether nounset is active is therefore NOT OBSERVED, and
+the "unbound variable check was vacuous" claim is withdrawn until those two
+lines are read. An anchored zero does not refute an unanchored two.
+
+AND THE WARNING WAS LEFT FALSE. D-43 removed the 8000/8001 fallback but the
+stderr message still announced "Falling back to 8000/8001 GUESSES. A 200 there
+is NOT proof of MyClaude." Nothing falls back and nothing probes them. The
+operator was being warned about a risk the fix had already eliminated. Corrected
+in D-46.
+
+AND THE PRD CORRECTION IS LOCAL-ONLY AGAIN. The staged list for 9acde68 contained
+DECISIONS.md only. PRD.md is gitignored at .gitignore:84 (D-40).
+
+Rule: before constructing a control, read how the subject resolves its paths and
+which lever overrides them. Then prove the branch was reached by naming a value
+only that branch can print.
+
+Reverting costs: a fix certified by a control that never entered its branch.
 
 ---
 ## D-29 -- A gate must be satisfiable. TREE is fatal; HISTORY is policy.

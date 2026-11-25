@@ -135,13 +135,14 @@ read_ports_from_env() {
         HTTPS_PORT=$(grep -E '^HTTPS_PORT=' "$env_file" 2>/dev/null | head -1 | cut -d= -f2 | sed "s/^[\"']//; s/[\"']$//")
     fi
 
-    # 3. Last-resort guess (the caller prints these as the ports it checked).
-    # HONESTY: these are GUESSES, not measurements. The caller prints them
-    # as "the ports it checked", so a foreign service answering 200 on 8000
-    # would read as MyClaude healthy. Say so before falling back.
+    # 3. D-46: this block used to announce "Falling back to 8000/8001 GUESSES".
+    # D-43 REMOVED that fallback -- the ports are left empty, every consumer is
+    # guarded, and the tool prints "port UNKNOWN". The warning still described
+    # the deleted behaviour, telling the operator about a false-green risk that
+    # no longer exists. Prose must describe what the code does (D-15).
     if [[ -z "$NGINX_PORT" || -z "$LITELLM_PORT" ]]; then
         printf '%s\n' "⚠️  no .nginx_port/.litellm_port and no .env port keys." >&2
-        printf '%s\n' "   Falling back to 8000/8001 GUESSES. A 200 there is NOT proof of MyClaude." >&2
+        printf '%s\n' "   Ports will be reported UNKNOWN and NOT probed. No guess is used." >&2
         printf '%s\n' "   Start the stack: ./myclaude.sh start" >&2
     fi
     # D-43: these were ${NGINX_PORT:-8000} / ${LITELLM_PORT:-8001}. The warning
