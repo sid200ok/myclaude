@@ -1545,6 +1545,46 @@ pattern this ledger has named since D-10 -- which means naming it is not enough.
 The check must be structurally incapable of matching prose: strip comment lines,
 or assert on a semantic form the prose cannot take.
 
+---
+## D-47 -- A register of measurements must not contain a recollection.
+
+Measured 2026-11-24, in the commit that CREATED the register.
+
+BACKLOG.md row B3 asserted: "line 368 `REAL SECRET(S) PRESENT -- do not push`,
+unconditional", priority P1. The same session's comment-filtered grep for
+"do not push" returned EMPTY. And the four verdict branches had already been
+read earlier in this arc: TREE REAL -> "do not commit or push"; HISTORY with
+remote PRIVATE or LOCAL -> advisory; HISTORY with remote PUBLIC -> rc=1;
+HISTORY with visibility UNKNOWN -> advisory, with a comment explaining that an
+INSTALL publishes nothing. The gate ALREADY does what B3 said it must do.
+
+Three errors compounded: the line number was stale, the quoted string does not
+exist (line 400 says "do not commit or push", a different string), and the
+"unconditional" claim was refuted by a case statement on visibility. The row was
+written from memory of an earlier turn instead of from the measurement printed
+directly above it. BACKLOG.md's own preamble says OPEN means "a measurement
+proved a defect". Its author violated that in the file's first commit, and it
+was pushed.
+
+B3 is withdrawn to A23 with the branch evidence. The ID gap is kept deliberately
+so the withdrawal is visible rather than renumbered away.
+
+ALSO: the probe meant to settle status.sh's shell options printed NOTHING and
+its fallback did not fire either --
+  grep -nE '^[[:space:]]*set ' utils/status.sh | sed 's/^/ /' || printf 'NONE'
+|| binds to the PIPELINE, whose status is sed's, always 0. So a no-match result
+produced silence instead of "NONE", and the section titled "what set options
+status.sh ACTUALLY has" answered nothing. Same class as the git check-ignore
+probe. Capture the status before the pipe, or test the variable.
+
+And status.sh:7 claimed `set -uo pipefail` while the measured active set-line
+count was 0 -- prose describing options the file never sets. The comment now
+states the measured fact, derived at write time rather than asserted.
+
+Rule: a register entry is a citation, not a summary. Every row must name the
+command that produced it, and an EMPTY result is NOT OBSERVED -- never a
+confirmed defect at a remembered line number.
+
 AND THE WARNING WAS LEFT FALSE. D-43 removed the 8000/8001 fallback but the
 stderr message still announced "Falling back to 8000/8001 GUESSES. A 200 there
 is NOT proof of MyClaude." Nothing falls back and nothing probes them. The

@@ -40,6 +40,7 @@ Companion: `DECISIONS.md` holds the *why* (D-01…D-46). This file holds the *wh
 | A20 | GitHub MCP narrowed | live `tools/list` through the registered wrapper: 9 tools / 28,958 B / ~7.2k tokens |
 | A21 | `.env` invariants (D-13) | 7 credentials, 0 pins, 0 guard caps, mode 600, owner ML:ML — re-verified every session |
 | A22 | Doctor contract | FAIL=0 with a warm cache; pass count grows, so the contract is FAIL=0 not a number |
+| A23 | `git_hygiene` verdict is visibility-aware | four branches read: TREE REAL -> do not commit or push; HISTORY + PRIVATE/LOCAL -> advisory; HISTORY + PUBLIC -> rc=1; HISTORY + UNKNOWN -> advisory with a comment that an install publishes nothing. Formerly listed as OPEN B3 |
 
 ---
 
@@ -49,13 +50,20 @@ Companion: `DECISIONS.md` holds the *why* (D-01…D-46). This file holds the *wh
 |---|---|---|---|---|
 | B1 | **Host disk** | `C:` 3.9G / 100%, falling across sessions; `errors=remount-ro` armed on a dynamically-expanding vhdx | Windows-side: free space. Not a code change | **P0 operational** |
 | B2 | **Self-matching gates** | 14 instances. Latest: `grep -c '8000/8001 GUESSES'` counted the comment describing its removal | Strip `^\s*#` before every code assertion; make checks semantic, not lexical | P1 |
-| B3 | **`git_hygiene` push verdict** | line 368 `REAL SECRET(S) PRESENT -- do not push`, unconditional | Distinguish PRIVATE (permitted, D-14) from PUBLIC (forbidden); read visibility | P1 |
-| B4 | **`status.sh:7` comment** | claims `set -uo pipefail`; the `-u` pattern found only comments | Measure the real `set` line, then make prose match code | P2 |
+| B4 | **`status.sh:7` comment** | claimed `set -uo pipefail`; measured active `set` lines = 0. Comment described options the file never sets | CORRECTED D-47: the comment now states the measured fact. Kept here as the record of a prose-vs-code defect | done |
 | B5 | **PRD is local-only** | `.gitignore:84` ignores `PRD.md`; every PRD fix is invisible to a clone | Owner policy (D-40). Ship corrections in README/DECISIONS instead | P2 note |
 | B6 | **`rotate_keys.sh` has no D-13 guard** | writes `NVIDIA_API_KEY_*` and `LITELLM_MASTER_KEY`; guards only source + EUID | Owner's call: add a refusal guard, or leave the tool unused by decision | P2 owner |
 | B7 | **`--expect-hold` asymmetry** | `--expect-acquire` / `--expect-cap` absent, so a negative control cannot override the two newly-compared fields | Add both flags | P3 |
 
 ---
+
+> **B3 WITHDRAWN 2026-11-24.** It asserted "line 368 `REAL SECRET(S) PRESENT --
+> do not push`, unconditional". The comment-filtered grep for that string returned
+> EMPTY, and the four verdict branches were then read: the gate ALREADY splits
+> TREE from HISTORY and ALREADY reads visibility. The row was written from
+> recollection, not measurement — in the very file whose preamble demands
+> measurement. Moved to A23. The ID gap is deliberate: it records that B3 existed
+> and was refuted, rather than silently renumbering history.
 
 ## C. NOT OBSERVED — never measured, deliberately not assumed
 
@@ -78,8 +86,8 @@ Companion: `DECISIONS.md` holds the *why* (D-01…D-46). This file holds the *wh
    item unmeasurable.
 2. **C1 + C2 + C3** — one systemd-enabled container run settles three unknowns
    and is the last unrun test of the one-command promise.
-3. **B2, B3** — instrument honesty. Cheap, and they prevent the next false
-   finding.
+3. **B2** — instrument honesty. Cheap, and it prevents the next false finding.
+   B3 is withdrawn; see A23.
 4. **B4, B7, C4, C5, C6** — small reads and small fixes.
 5. **C7, C8** — human proofs, two minutes each.
 6. **B5, B6** — owner decisions, not engineering.
