@@ -442,10 +442,13 @@ verify() {
   # (4) guard announcement -- now works even when /proc failed
   if [ "${DROPIN_FILE}" != "${REAL_DROPIN}" ]; then
     say "   ⚪ skipping the guard-announcement witness (test copy)"
-  elif [ ! -f "${GUARD_LOG}" ]; then
-    guard_state="no-log"
-    say "   ⚪ ${GUARD_LOG} absent"
   else
+    # N14: the journal witness was nested behind `[ ! -f GUARD_LOG ]`, so an
+    # absent guard.log SKIPPED it. But journalctl -u myclaude is provenance-safe
+    # BY CONSTRUCTION and does not depend on that file at all. On a fresh install,
+    # or after logrotate removes guard.log, the STRONGEST witness went dark and
+    # reported a benign-looking "no-log". Same shape as N11's false-negative
+    # oracle: a precondition that is not actually required by the read.
     # N7: attribution first, comparison second. See the header note.
     local loaded="" lts="" lhi="" le="" lcap="" laq=""
     loaded="$(journal_load_line "${pid}" "${pstart_e}")"
@@ -457,8 +460,13 @@ verify() {
     fi
 
     if [ -z "${loaded}" ]; then
-      guard_state="silent"
-      say "   ⚪ no 'module loaded' line in the unit journal or ${GUARD_LOG}"
+      if [ -f "${GUARD_LOG}" ]; then
+        guard_state="silent"
+        say "   ⚪ no 'module loaded' line in the unit journal or ${GUARD_LOG}"
+      else
+        guard_state="no-source"
+        say "   ⚪ no load line from the journal, and ${GUARD_LOG} is absent"
+      fi
     else
       lts="$(printf '%s' "${loaded}" | sed -n 's/^\[guard\] \([0-9:]*\).*/\1/p' | head -1)"
       lhi="$(printf '%s' "${loaded}" | sed -n 's/.*max_hold=\([0-9.]*\)s.*/\1/p' | head -1)"

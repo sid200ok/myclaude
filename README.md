@@ -208,8 +208,10 @@ sudo systemctl stop myclaude nginx
 # Inspect .env WITHOUT printing any secret value
 bash utils/env_status.sh
 
-# Rotate credentials with a fingerprint gate (never echoes a value)
-bash utils/rotate_keys.sh --rotate
+# D-38: this block instructed `bash utils/rotate_keys.sh --rotate`. D-13 FORBIDS
+# rotation by owner directive, so the README was telling a new user to do the
+# one thing the gate refuses. The tool remains in the tree, unused by decision.
+# Credentials are NOT rotated here; distribution is the remedy (D-14).
 
 # ALWAYS restart on the supported path. A raw `systemctl restart myclaude`
 # skips port allocation, the nginx render, the four-witness drop-in check and
