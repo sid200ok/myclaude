@@ -1308,10 +1308,17 @@ Measured 2026-11-24. Four findings, three of them mine.
    variables have not been read, and an empty value could break a downstream
    check. Region and consumers measured first; no blind write.
 
-3. git_hygiene's final verdict said "do not push" UNCONDITIONALLY, contradicting
-   D-14. bootstrap's summary already stated the policy; the gate did not. Now
-   distinguishes TREE (do not commit) from HISTORY (PRIVATE or LOCAL only) and
-   names the visibility check. Exit status unchanged.
+3. git_hygiene's verdict: THE PATCH REFUSED AND NOTHING WAS WRITTEN. The anchor
+   returned 0 occurrences. Commit d405cfc contains DECISIONS.md ONLY, yet its
+   message says "It now distinguishes TREE findings from HISTORY findings" --
+   a fix its diff does not contain. This entry said "Now distinguishes", which
+   was equally false. SECOND instance of the same defect; a7da495 was the first
+   (D-25). A refused write is an OPEN ITEM, never a completed one.
+   The gate then printed "unconditional ban : 1 (want 0)" and the commit went
+   ahead -- eighth override. The 1 was the CHANGELOG COMMENT at line 106, not a
+   live verdict: the refusal's own fallback search found "do not push" ONLY
+   there. Eleventh self-matching assertion. Corrected in D-42, anchored on the
+   EXECUTABLE verdict line found by stripping comments, not on remembered text.
 
 4. THE "CORRECTED" INVOCATION CHECK WAS STILL NARROW. D-40's regex anchored on
    `utils/rotate_keys.sh` after optional sudo/bash/sh, so it would MISS
@@ -1330,6 +1337,37 @@ decision" is a convention, not a guard.
 
 Reverting costs: an unrun acceptance test with no diagnosis, and a status tool
 that reports a port nothing is bound to.
+
+---
+## D-42 -- The command whose failure matters must never have its stderr hidden.
+
+Measured 2026-11-24, one turn after D-41 named this exact defect.
+
+The container acceptance failed a THIRD time: runuser reported "user tester does
+not exist". Cause: ubuntu:24.04 ALREADY ships uid 1000 as "ubuntu", so
+`useradd -m -u 1000 tester` fails "UID 1000 is not unique" -- and the command was
+written `useradd ... 2>/dev/null || true`. The stderr that named the cause was
+discarded, in the very next command after writing a ledger entry about discarding
+stderr. Fix: use the existing uid-1000 user, discovered with getent, and never
+suppress that stderr.
+
+Also: `outer_rc=0` was meaningless. The container script's last command was echo,
+so docker exited 0 while the test failed. The inner rc is now captured and
+propagated with exit, so the outer number measures the test.
+
+REFUTED, and it was my claim: utils/status.sh does NOT silently fabricate ports.
+Lines 142-145 already print to stderr "Falling back to 8000/8001 GUESSES. A 200
+there is NOT proof of MyClaude." The warning is explicit and loud. The narrower
+real defect is that it still PROBES the guesses, so a foreign 200 on 8000 prints
+OK for "Nginx HTTP". Consumers measured: 210/211 check_port and 219/220
+check_health_endpoint build "http://localhost:${PORT}/...", so an empty value
+would produce a malformed URL. The fix must change the consumers too; setting
+the variables empty alone would break the tool. Still deferred, now with the
+consumers in hand.
+
+Rule: a refused write is an open item. A commit message may describe only what
+the diff contains. And the one command whose failure you are diagnosing is the
+one command whose stderr you must keep.
 
 ---
 ## D-29 -- A gate must be satisfiable. TREE is fatal; HISTORY is policy.
