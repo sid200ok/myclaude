@@ -1526,6 +1526,25 @@ that were never read. Whether nounset is active is therefore NOT OBSERVED, and
 the "unbound variable check was vacuous" claim is withdrawn until those two
 lines are read. An anchored zero does not refute an unanchored two.
 
+RESOLVED 2026-11-24: the two lines WERE read. Both are COMMENTS (lines 7 and 8,
+a note explaining why a reporting tool must not use errexit). So no active
+errexit or nounset exists, an unbound variable would not error, and the ORIGINAL
+vacuity claim was correct. The withdrawal was right when written and is now
+superseded by measurement -- leaving it standing would be the same staleness
+this ledger exists to prevent. Withdrawing a claim pending evidence is not the
+same as the claim being false.
+
+FOURTEENTH self-matching assertion, same session. The D-46 patch replaced the
+false fallback warning and inserted a comment QUOTING it: 'this block used to
+announce "Falling back to 8000/8001 GUESSES"'. The gate ran
+grep -c '8000/8001 GUESSES', counted that comment, printed 1 against a stated 0,
+and the commit went ahead. Comment-stripped it is 0, and the control proves the
+behaviour: rc=0, UNKNOWN=2, real ports=0, stderr reads "NOT probed". The code was
+right; the instrument counted prose about the code. Fourteenth instance of a
+pattern this ledger has named since D-10 -- which means naming it is not enough.
+The check must be structurally incapable of matching prose: strip comment lines,
+or assert on a semantic form the prose cannot take.
+
 AND THE WARNING WAS LEFT FALSE. D-43 removed the 8000/8001 fallback but the
 stderr message still announced "Falling back to 8000/8001 GUESSES. A 200 there
 is NOT proof of MyClaude." Nothing falls back and nothing probes them. The
