@@ -1090,6 +1090,48 @@ answers to a question nobody had asked.
 
 Reverting costs: a duplicate shipped, and a correct gate weakened.
 
+CORRECTED 2026-11-24, one turn later: the D-36 fix was PARTIAL. It patched
+scan_worktree (268-269) and left scan_history carrying the IDENTICAL defect:
+"Mandatory order: (1) rotate every affected key at NVIDIA/Anthropic", printed
+git filter-repo and git push --force commands, and "Gate CLOSED. Re-run with
+MYCLAUDE_ALLOW_HISTORY_REWRITE=YES". D-13 forbids rotation; D-14 chooses no
+rewrite. So the sibling function mandated one forbidden action and printed
+commands for a second.
+
+THIRD INSTANCE OF ONE SHAPE: D-19 removed the seds and left the cp; D-20 moved
+the artifact and left seven callers; D-36 fixed one function and left its
+sibling. The unit of change is the DEFECT CLASS across the whole file, not the
+line the grep happened to return.
+
+FOURTH SCOPE MISMATCH, and it is why the partial fix read green: the gate checked
+grep -c 'rotate the key' == 0. scan_history says 'rotate every affected key'.
+Different string, same violation. D-23's rule -- derive the gate's scope from the
+discovery measurement -- was written and not applied. The gate now checks
+rotate (the|every), filter-repo, force-push and 'Mandatory order'.
+
+Also measured from the FULL file, not from a targeted grep:
+- untrack_generated() listed PRD.md. That is a TRACKED DOCUMENT, not generated
+  state, and it is absent from REQUIRED_PATTERNS, so `git rm -r --cached PRD.md`
+  staged its deletion with no ignore rule to justify it. Removed.
+- audit_modes() checked 11 entrypoints and omitted utils/dropin_apply.sh,
+  edge_state.sh, fetch_extras.sh, github_mcp_run.sh and probe_vision_routing.py.
+  install.sh invokes dropin_apply.sh directly, so a lost exec bit there breaks
+  the install and the audit would not report it. Added. claude_wrapper.sh and
+  tests/env.sh stay OUT: they are sourced, and 644 is correct (D-30).
+
+RANKING CORRECTION, and it is mine: D-31 records that dev-box disk headroom is
+EXCLUDED from product readiness by owner directive. I have ranked it P0 for a
+dozen turns against that recorded decision. It is an operational risk, noted
+once, not a launch gate.
+
+STALE LINE NUMBERS AGAIN: this entry cites 391/396/405 for the visibility arms.
+The patch removed 2 lines and added 6 above them, so everything below shifted
++4. D-32 already recorded this rule: re-measure, never carry a line number
+forward.
+
+Reverting costs: a gate that forbids rotation in one function and mandates it in
+the next.
+
 ---
 ## D-29 -- A gate must be satisfiable. TREE is fatal; HISTORY is policy.
 
