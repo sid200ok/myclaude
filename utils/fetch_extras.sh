@@ -390,6 +390,24 @@ if os.path.isfile(cat):
     unbacked = [c for c in claimed
                 if not os.path.isfile(os.path.join(sd, c, "SKILL.md"))]
     print("  CATALOG first-party=%d  unbacked=%d" % (len(claimed), len(unbacked)))
+    # D-55: rows->files is only half the contract. Two shipped tracked skills
+    # (project_orchestrator, reverse_engineer) had NO catalog row in two
+    # consecutive measurements and the gate could not see them, because it only
+    # walked the rows. They are integration pieces, deliberately outside the
+    # capability roadmap -- so this is an ADVISORY, not a failure. But it must be
+    # printed, or the next session re-discovers it and calls it a defect.
+    listed = set()
+    for line in open(cat, encoding="utf-8"):
+        cells = [c.strip() for c in line.split("|")]
+        if len(cells) > 2 and cells[1]:
+            listed.add(cells[1].strip("` *"))
+    orphans = sorted(d for d in os.listdir(sd)
+                     if os.path.isfile(os.path.join(sd, d, "SKILL.md"))
+                     and d not in listed)
+    print("  CATALOG shipped-without-row=%d %s" % (len(orphans), orphans or ""))
+    if orphans:
+        print("       ADVISORY: integration skills, outside the capability roadmap.")
+        print("       Not a failure. Rows->files is gated above; files->rows is reported here.")
     for c in unbacked:
         print("  FAIL CATALOG claims first-party but skills/%s/SKILL.md is ABSENT" % c)
     bad += len(unbacked)
