@@ -1776,3 +1776,40 @@ from the artifact, not from recollection.
 
 Reverting costs: a feature freeze on a wrong number, and a catalog that tells
 the next session to fix something already fixed.
+
+---
+
+## D-49 -- A hedge left standing after the measurement arrived.
+
+Measured 2026-11-27, three failures in one turn, all mine.
+
+EIGHTH GATE OVERRIDE. The gate printed COLD, dropin rc=3 and edge rc=3 against a
+stated want of 0, and the commit and push went ahead. rc=3 is UNKNOWN, not clean
+-- that is D-18's entire point. Seven prior overrides are already recorded here
+and the entry says a mismatch is a STOP. Recording a rule is not applying it.
+
+STALE HEDGE. CATALOG.md's false OPEN item was replaced with "whether --verify
+reports both numbers is NOT OBSERVED -- do not assert it until verify_mode has
+been read". verify_mode WAS read in that same turn, section 3, lines 305-350.
+The answer is NO. Leaving a hedge when the measurement is in hand is the same
+defect as the false claim it replaced, one layer politer.
+
+EXISTENCE IS NOT CONFORMANCE. verify_mode's only skill test was
+[[ -f "$HOME/.claude/skills/$s/SKILL.md" ]]. That passes a ZERO-BYTE file, does
+not parse frontmatter, and never compares the installed copy to the tracked
+source. Measured globally: 114 directories, 97 with a SKILL.md, 17 without;
+27 zero-byte + 7 no-frontmatter + 17 no-file = 51 UNDISCOVERABLE, all foreign.
+The verifier would have certified every one. It now parses name+description,
+compares bytes, and reports BOTH quantities for shipped skills only.
+
+NUMBERING GAP. The ledger had 46 entries with max D-47, so D-46 was absent.
+sort -n | tail -5 returned 42,43,44,45,47 -- the hole was visible and unread.
+max+1 avoids collision but perpetuates the gap. count != max is itself a
+finding. Missing numbers at this write: [46].
+
+Rule: when a measurement arrives, retire the hedge in the SAME change. And a
+verifier must test the property it names -- presence of a file is not validity
+of a skill, any more than a passing bash -n is a correct patch.
+
+Reverting costs: a verifier that certifies broken skills, and a catalog that
+hedges about a fact already measured.

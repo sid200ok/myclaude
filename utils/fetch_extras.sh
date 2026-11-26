@@ -331,6 +331,46 @@ PYREAD2
   for s in "${want_skills[@]}"; do
     [[ -f "$HOME/.claude/skills/$s/SKILL.md" ]] && ok "skill present: $s" || { bad "skill missing: $s"; rc=1; }
   done
+  # D-49: existence is not conformance. [[ -f ]] passes a ZERO-BYTE SKILL.md,
+  # and it never compares the installed copy to the tracked source. MEASURED
+  # 2026-11-27 globally: 27 zero-byte + 7 no-frontmatter + 17 no-SKILL.md = 51
+  # broken entries, all foreign. This verifier would have certified every one.
+  # Now, for the skills THIS repo ships only: parse frontmatter, compare bytes,
+  # and report BOTH quantities so the wrong one cannot decide a budget again.
+  local sk_out sk_rc
+  sk_out="$("$PY" - "$REPO" "$HOME/.claude/skills" <<'PYSK'
+import os, re, sys
+repo, dest = sys.argv[1], sys.argv[2]
+sd = os.path.join(repo, "skills")
+names = sorted(n for n in os.listdir(sd)
+               if os.path.isfile(os.path.join(sd, n, "SKILL.md"))) if os.path.isdir(sd) else []
+bad = 0; fm = 0; fb = 0
+for n in names:
+    src = os.path.join(sd, n, "SKILL.md")
+    dst = os.path.join(dest, n, "SKILL.md")
+    raw = open(src, "rb").read()
+    txt = raw.decode("utf-8", "replace")
+    fb += len(raw)
+    m = re.match(r"^---\s*\n(.*?)\n---", txt, re.S)
+    nm = re.search(r"^name:\s*(.+)$", m.group(1), re.M) if m else None
+    de = re.search(r"^description:\s*(.+)$", m.group(1), re.M) if m else None
+    if not (nm and de):
+        print("  FAIL %s: no frontmatter name+description -- UNDISCOVERABLE" % n); bad += 1; continue
+    fm += len(nm.group(1).encode()) + len(de.group(1).encode())
+    if not os.path.isfile(dst):
+        print("  FAIL %s: not installed" % n); bad += 1; continue
+    if open(dst, "rb").read() != raw:
+        print("  FAIL %s: installed copy DRIFTED from tracked source" % n); bad += 1; continue
+    print("  OK   %s: frontmatter valid, installed copy identical" % n)
+print("  MEASURED shipped skills=%d  discovery surface=%d B  file bytes=%d B"
+      % (len(names), fm, fb))
+print("  (discovery surface = frontmatter name+description, the progressive-")
+print("   disclosure cost. File bytes are NOT resident context. Budget the first.)")
+sys.exit(1 if bad else 0)
+PYSK
+)" && sk_rc=0 || sk_rc=$?
+  printf '%s\n' "$sk_out"
+  [[ "$sk_rc" -eq 0 ]] || rc=1
   if [[ -f "$REPO/github-mcp.lock.json" ]]; then
     local gw gs
     gw="$("$PY" -c "import json,sys;print(json.load(open(sys.argv[1])).get('binary_sha256') or '')" "$REPO/github-mcp.lock.json")"

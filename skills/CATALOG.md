@@ -34,8 +34,15 @@ MEASURED 2026-11-27 across the 97 global SKILL.md files:
   sum of FILE bytes       134214   <- the wrong quantity
   sum of name+description   4684   <- the discovery surface, 14% of a 32 KiB budget
 So the budget was NEVER breached on the quantity that matters, and no feature
-freeze was ever justified. Whether fetch_extras.sh --verify reports both numbers
-is NOT OBSERVED -- do not assert it until verify_mode has been read.
+freeze was ever justified.
+
+verify_mode HAS NOW BEEN READ (2026-11-27, lines 305-350). At that point it did
+NOT report either number, and its only skill test was [[ -f SKILL.md ]] -- which
+passes a ZERO-BYTE file and never compares the installed copy to the tracked
+source. Globally there are 27 zero-byte + 7 no-frontmatter + 17 no-SKILL.md = 51
+broken entries; that verifier would have certified every one. Existence is not
+conformance. It now parses frontmatter, compares bytes, and prints BOTH
+quantities for the skills this repo ships (D-49).
 
 The design rule does not depend on either number: keep SKILL.md small and put
 everything large in a sibling reference file the agent reads on demand. That is
@@ -43,9 +50,10 @@ what reverse_engineer already does -- a small SKILL.md plus COMMANDS.md and
 CAPABILITIES.md read only when needed.
 
 A SKILL.md with no frontmatter, no name, or no description is BROKEN, not cheap.
-MEASURED 2026-11-27: 27 zero-byte + 7 no-frontmatter = 34 UNDISCOVERABLE. Every
-one is FOREIGN (upwork-* x7, 27 system-design topics). myclaude ships 2 skills
-and both are healthy. We report foreign breakage; we never edit or delete it.
+MEASURED 2026-11-27: 114 skill directories, 97 with a SKILL.md, 17 without.
+27 zero-byte + 7 no-frontmatter + 17 no-file = 51 UNDISCOVERABLE, every one
+FOREIGN. myclaude ships 2 and both parse and match their installed copies.
+We report foreign breakage; we never edit or delete it.
 
 SCOPE GAP, recorded so the next metric does not repeat it: globbing */SKILL.md
 found 97 files, but ~/.claude/skills holds more directories than that. A
