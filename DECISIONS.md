@@ -1904,12 +1904,14 @@ labels can drift from the tree again.
 Measured 2026-11-27. CORRECTS D-51.
 
 I set tests/env.sh to 644 and wrote in D-51 that it is "SOURCED, not executed;
-100644 is correct, exactly as for tests/env.sh". CORRECTION, measured: the check `grep -c '^#   \./tests\.env\.sh'` returned
-ZERO. The header lines quoted below were recalled from an earlier paste, not
-read from the file on disk, and the grep did not confirm them. The conclusion
+100644 is correct, exactly as for tests/env.sh". SUPERSEDED BY D-54. This CORRECTION was itself FALSE. The header lines below
+ARE on disk -- measured by `grep -n 'tests/env\.sh\|VALIDATOR\|LOADER'`, which
+returns line 2 ("SAFE TO SOURCE **OR** EXECUTE"), line 23 (LOADER) and line 24
+(./tests/env.sh # VALIDATOR). D-52 was RIGHT. The anchored probe returned 0
+because the PROBE could not see the line, not because the line was absent. The conclusion
 stands on the two grounds that WERE measured -- the BASH_SOURCE-vs-$0 branch
 appears TWICE, and ./tests/env.sh went from rc=126 to rc=0 -- not on the header.
-The quoted header is retained as context, explicitly UNVERIFIED:
+The quoted header is CONFIRMED ON DISK by D-54:
 
   #   source tests/env.sh     # LOADER: exports into your shell
   #   ./tests/env.sh          # VALIDATOR: prints and exits 0/1
@@ -1983,3 +1985,35 @@ place, or the ledger has two answers to one question.
 Missing ledger numbers at this write: [46].
 Reverting costs: a false citation in a pushed commit message, and a superseded
 entry that still reads as current.
+
+---
+
+## D-54 -- A zero from a probe is not absence. CORRECTS D-53, which corrected a truth into a falsehood.
+
+Measured 2026-11-27. D-52 said tests/env.sh's header documents ./tests/env.sh as
+a VALIDATOR. An anchored probe returned 0. D-53 concluded the header lines were
+"recalled from an earlier paste, not read from the file on disk", marked them
+UNVERIFIED, and pushed that claim in commit e5a6be8.
+
+The header IS on disk. grep -n returns line 2 "SAFE TO SOURCE **OR** EXECUTE",
+line 23 LOADER, line 24 "./tests/env.sh # VALIDATOR: prints and exits 0/1".
+D-52 was correct. D-53 corrected a TRUE statement into a FALSE one.
+
+The mechanism is the exact rule D-23 already records: when a probe reports
+silence about the very thing you suspect, check whether the probe can see it at
+all. I wrote that rule and then inverted it -- reading a probe's 0 as a fact
+about the file instead of a fact about the probe. The anchored pattern's failure
+cause is measured in the same session with cat -A and a looser pattern, not
+assumed.
+
+Two corrections deep, the ledger now had: D-52 true, D-53 false, and a commit
+message repeating the false one. That is worse than the original unverified
+citation, because a correction carries more authority than the claim it replaces.
+
+Rule: before recording "X is absent" from a count of 0, run a SECOND probe with
+a deliberately looser pattern. If the looser one finds it, the finding is a probe
+defect, not an absence. And a correction must be measured at least as hard as
+the claim it overturns -- it inherits the reader's trust.
+
+Missing ledger numbers at this write: [46].
+Reverting costs: a false correction, pushed, that discredits a true measurement.
