@@ -1813,3 +1813,46 @@ of a skill, any more than a passing bash -n is a correct patch.
 
 Reverting costs: a verifier that certifies broken skills, and a catalog that
 hedges about a fact already measured.
+
+---
+
+## D-50 -- A fix must cover the population its own verifier names.
+
+Measured 2026-11-27, two scope failures in the D-49 turn, both mine.
+
+CONFORMANCE SKIPPED THE HIGHEST-RISK SKILL. verify_mode's existence loop checks
+THREE skills: want_skills=(hallmark) plus the generic skills/*/ loop. The new
+conformance block enumerated only repo/skills/*/SKILL.md, so it covered TWO.
+Hallmark lives at hallmark/skills/hallmark/SKILL.md -- it is the LARGEST (18 KB),
+the only one installed from a gitignored nested repo, and the only one with no
+tracked source under skills/. It is exactly where a zero-byte or drifted copy
+would go undetected, and D-49's whole purpose was "existence is not conformance".
+The source path is on disk and install_skills() already resolves it; only the
+LOCATION differs. Now covered, and the summary reports tracked vs vendored so
+the count cannot silently exclude one again.
+
+EIGHT CLAIMS, ZERO ARTIFACTS. skills/CATALOG.md marked ui-audit, ui-direction,
+motion-core, motion-perf, motion-a11y, be-tdd, be-sec and be-e2e as first-party,
+defined in its own legend as "authored in this repo now". skills/ contained
+project_orchestrator and reverse_engineer, neither of which maps to any of those
+ids. Same defect as the phantom utils/skills_install.sh this catalog once named:
+a tracked document asserting artifacts the tree does not contain. All eight are
+now PLANNED, with the rule that the label may change only in the commit that
+adds the file.
+
+UNDER-COUNTED METRIC. The discovery surface printed 710 B for two skills. With
+hallmark it is about 968 B. The metric was corrected so the RIGHT quantity gets
+budgeted; reporting two-thirds of it repeats the under-count in a new place.
+
+COMMIT OVERCLAIM. The message said missing ledger numbers are "printed at each
+write". They were written INTO the file, not printed. The operator could not see
+the gap without opening the ledger. Now printed to stdout as well.
+
+Rule: derive the fix's population from the population the VERIFIER already
+names, not from the directory that happens to be convenient. And a status label
+in a tracked document is a claim about the tree -- it must be checked against
+the tree, not against intent.
+
+Missing ledger numbers at this write: [46].
+Reverting costs: a verifier that certifies the largest skill by existence alone,
+and a catalog that promises eight capabilities nobody wrote.

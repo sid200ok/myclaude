@@ -52,7 +52,9 @@ CAPABILITIES.md read only when needed.
 A SKILL.md with no frontmatter, no name, or no description is BROKEN, not cheap.
 MEASURED 2026-11-27: 114 skill directories, 97 with a SKILL.md, 17 without.
 27 zero-byte + 7 no-frontmatter + 17 no-file = 51 UNDISCOVERABLE, every one
-FOREIGN. myclaude ships 2 and both parse and match their installed copies.
+FOREIGN. myclaude INSTALLS 3: two TRACKED (project_orchestrator, reverse_engineer) plus
+one VENDORED (hallmark, materialised from extras.lock.json). All three are
+parsed and byte-compared by fetch_extras.sh --verify (D-49, D-50).
 We report foreign breakage; we never edit or delete it.
 
 SCOPE GAP, recorded so the next metric does not repeat it: globbing */SKILL.md
@@ -65,32 +67,38 @@ the glob cannot see it. Count directories first, then classify each.
 ### UI and design
 | id | capability | upstream (UNVERIFIED) | status |
 |----|-----------|----------------------|--------|
-| ui-audit | audit/critique/polish/live passes; kill generic AI styling | pbakaus/impeccable | first-party |
+| ui-audit | audit/critique/polish/live passes; kill generic AI styling | pbakaus/impeccable | PLANNED |
 | ui-taste | layout, visual density, brutalist/minimalist/soft, brand kits | taste-skill | pending |
-| ui-direction | explicit typographic + aesthetic direction BEFORE code | anthropics frontend-design | first-party |
+| ui-direction | explicit typographic + aesthetic direction BEFORE code | anthropics frontend-design | PLANNED |
 | ui-system | palettes, font pairings, React/Next/Tailwind/shadcn rules | ui-ux-pro-max | pending |
 | ui-remix | extract layout + styling from a reference site into components | /remix | pending |
 
 ### Motion
 | id | capability | upstream (UNVERIFIED) | status |
 |----|-----------|----------------------|--------|
-| motion-core | tactile physical motion; timing and easing review | Emil Kowalski motion | first-party |
+| motion-core | tactile physical motion; timing and easing review | Emil Kowalski motion | PLANNED |
 | motion-gsap | pinned heroes, scrubbed timelines, SplitText, Lenis sync | iart-ai gsap-web | pending |
-| motion-perf | GPU-only transform/opacity; no layout thrashing | iart-ai 60fps | first-party |
+| motion-perf | GPU-only transform/opacity; no layout thrashing | iart-ai 60fps | PLANNED |
 | motion-route | App Router enter/exit with AnimatePresence | iart-ai page-transition | pending |
-| motion-a11y | prefers-reduced-motion fallbacks | iart-ai accessible | first-party |
+| motion-a11y | prefers-reduced-motion fallbacks | iart-ai accessible | PLANNED |
 | motion-3d | WebGL / three.js scenes from reference images | img2threejs | pending |
 
 ### Backend and verification
 | id | capability | upstream (UNVERIFIED) | status |
 |----|-----------|----------------------|--------|
-| be-tdd | test-first, plan-before-code, root-cause debugging | superpowers | first-party |
+| be-tdd | test-first, plan-before-code, root-cause debugging | superpowers | PLANNED |
 | be-docs | live version-specific framework docs | Context7 (MCP) | pending, MCP |
-| be-sec | routes, auth flows, SQL, env handling audit | Trail of Bits | first-party |
+| be-sec | routes, auth flows, SQL, env handling audit | Trail of Bits | PLANNED |
 | be-mcp | scaffold MCP servers exposing CRUD to agents | mcp-builder | pending |
-| be-e2e | Playwright: E2E flows, API checks, console, screenshots | webapp-testing | first-party |
+| be-e2e | Playwright: E2E flows, API checks, console, screenshots | webapp-testing | PLANNED |
 
-`first-party` = the capability is authored in this repo now.
+`PLANNED` = NOT YET AUTHORED. Measured 2026-11-27: eight rows carried
+`first-party`, defined here as "authored in this repo now", while skills/ held
+only project_orchestrator and reverse_engineer -- neither maps to any of those
+eight ids. A tracked document asserting artifacts the tree does not contain is
+the same defect as the phantom utils/skills_install.sh this file once named.
+The label is now honest. Change it to `first-party` ONLY in the same commit
+that adds skills/<id>/SKILL.md.
 `pending` = recorded in stack.lock.json as UNVERIFIED; fetched only with
 headroom and a provenance check, never blind.
 

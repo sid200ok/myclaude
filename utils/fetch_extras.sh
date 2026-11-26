@@ -342,11 +342,20 @@ PYREAD2
 import os, re, sys
 repo, dest = sys.argv[1], sys.argv[2]
 sd = os.path.join(repo, "skills")
-names = sorted(n for n in os.listdir(sd)
-               if os.path.isfile(os.path.join(sd, n, "SKILL.md"))) if os.path.isdir(sd) else []
+pairs = []
+if os.path.isdir(sd):
+    for n in sorted(os.listdir(sd)):
+        p = os.path.join(sd, n, "SKILL.md")
+        if os.path.isfile(p): pairs.append((n, p, "tracked"))
+# D-50: hallmark is VENDORED, not tracked. install_skills() copies it from
+# hallmark/skills/hallmark/, and the existence loop above already includes it.
+# D-49 enumerated only skills/*/, so the LARGEST skill (18 KB) and the only one
+# installed from a gitignored nested repo got an EXISTENCE check only -- exactly
+# the zero-byte / drift hazard this block exists to catch. Scope mismatch, D-23.
+hp = os.path.join(repo, "hallmark", "skills", "hallmark", "SKILL.md")
+if os.path.isfile(hp): pairs.append(("hallmark", hp, "vendored"))
 bad = 0; fm = 0; fb = 0
-for n in names:
-    src = os.path.join(sd, n, "SKILL.md")
+for n, src, kind in pairs:
     dst = os.path.join(dest, n, "SKILL.md")
     raw = open(src, "rb").read()
     txt = raw.decode("utf-8", "replace")
@@ -355,15 +364,16 @@ for n in names:
     nm = re.search(r"^name:\s*(.+)$", m.group(1), re.M) if m else None
     de = re.search(r"^description:\s*(.+)$", m.group(1), re.M) if m else None
     if not (nm and de):
-        print("  FAIL %s: no frontmatter name+description -- UNDISCOVERABLE" % n); bad += 1; continue
+        print("  FAIL %s (%s): no frontmatter name+description -- UNDISCOVERABLE" % (n, kind)); bad += 1; continue
     fm += len(nm.group(1).encode()) + len(de.group(1).encode())
     if not os.path.isfile(dst):
-        print("  FAIL %s: not installed" % n); bad += 1; continue
+        print("  FAIL %s (%s): not installed" % (n, kind)); bad += 1; continue
     if open(dst, "rb").read() != raw:
-        print("  FAIL %s: installed copy DRIFTED from tracked source" % n); bad += 1; continue
-    print("  OK   %s: frontmatter valid, installed copy identical" % n)
-print("  MEASURED shipped skills=%d  discovery surface=%d B  file bytes=%d B"
-      % (len(names), fm, fb))
+        print("  FAIL %s (%s): installed copy DRIFTED from source" % (n, kind)); bad += 1; continue
+    print("  OK   %s (%s): frontmatter valid, installed copy identical" % (n, kind))
+print("  MEASURED installed skills=%d (tracked=%d vendored=%d)  discovery surface=%d B  file bytes=%d B"
+      % (len(pairs), sum(1 for x in pairs if x[2]=="tracked"),
+         sum(1 for x in pairs if x[2]=="vendored"), fm, fb))
 print("  (discovery surface = frontmatter name+description, the progressive-")
 print("   disclosure cost. File bytes are NOT resident context. Budget the first.)")
 sys.exit(1 if bad else 0)
