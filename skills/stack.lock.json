@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "note": "Named upstreams from the source recommendation. NONE has been fetched or verified. status=UNVERIFIED means the URL, package name and install command are CLAIMS from a third-party paste, not measurements. Do not fetch without disk headroom and a provenance check.",
+  "budget_bytes": 32768,
+  "upstreams": [
+    {"id": "ui-audit",     "name": "impeccable",            "kind": "skill",  "claimed_install": "npx skills add pbakaus/impeccable",        "status": "UNVERIFIED"},
+    {"id": "ui-taste",     "name": "taste-skill",           "kind": "skill",  "claimed_install": "unknown",                                  "status": "UNVERIFIED"},
+    {"id": "ui-direction", "name": "frontend-design",       "kind": "skill",  "claimed_install": "anthropics/skills marketplace",            "status": "UNVERIFIED"},
+    {"id": "ui-system",    "name": "ui-ux-pro-max",         "kind": "skill",  "claimed_install": "unknown",                                  "status": "UNVERIFIED"},
+    {"id": "ui-remix",     "name": "remix",                 "kind": "skill",  "claimed_install": "unknown",                                  "status": "UNVERIFIED"},
+    {"id": "motion-core",  "name": "emil-motion",           "kind": "skill",  "claimed_install": "unknown",                                  "status": "UNVERIFIED"},
+    {"id": "motion-gsap",  "name": "web-animation-skills",  "kind": "skill",  "claimed_install": "npx skills add iart-ai/web-animation-skills", "status": "UNVERIFIED"},
+    {"id": "motion-3d",    "name": "img2threejs",           "kind": "skill",  "claimed_install": "unknown",                                  "status": "UNVERIFIED"},
+    {"id": "be-tdd",       "name": "superpowers",           "kind": "plugin", "claimed_install": "/plugin install superpowers",              "status": "UNVERIFIED"},
+    {"id": "be-docs",      "name": "context7",              "kind": "mcp",    "claimed_install": "/plugin install context7",                 "status": "UNVERIFIED"},
+    {"id": "be-sec",       "name": "trail-of-bits",         "kind": "skill",  "claimed_install": "unknown",                                  "status": "UNVERIFIED"},
+    {"id": "be-mcp",       "name": "mcp-builder",           "kind": "skill",  "claimed_install": "anthropics/skills marketplace",            "status": "UNVERIFIED"},
+    {"id": "be-e2e",       "name": "webapp-testing",        "kind": "skill",  "claimed_install": "/plugin marketplace add anthropics/skills", "status": "UNVERIFIED", "note": "the claimed command adds a MARKETPLACE, not the skill -- category error in the source"}
+  ]
+}

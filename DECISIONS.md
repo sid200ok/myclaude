@@ -1723,3 +1723,56 @@ about the very thing you suspect, check whether the probe can see it at all.
 PROCESS: one repoint paste produced ZERO output, not even the trailing marker.
 It was re-run. A block that prints nothing has not been shown to run; silence
 is not success. Every block now ends with an explicit MARKER.
+
+---
+
+## D-48 -- A grep count is not the code. My own measurement refuted my diagnosis.
+
+Measured 2026-11-27. The skills work opened with a diagnosis that the very next
+measurement destroyed, and the false claim had already been written into a
+tracked file.
+
+REFUTED BY MY OWN INSTRUMENT. I asserted that fetch_extras.sh install_skills()
+hardcodes hallmark and reverse_engineer, that project_orchestrator was installed
+by hand, and that a generic skills/*/ loop had to be added. The region I then
+printed contains that loop ALREADY, with a D-38 comment describing exactly that
+fix. install.sh defines install_extras at 645 and calls it at 948. Both of our
+skills measure repo=YES global=YES IDENTICAL. The "hardcoded names: 2" count was
+dest/hallmark twice, which is CORRECT because Hallmark ships from its own
+vendored repo. I read a count and wrote a defect.
+
+THE BUDGET PANIC WAS UNFOUNDED. The framing that started this work was 134214 B
+against a 32768 B budget, 4x over. Measured on the quantity the decision actually
+depends on -- frontmatter name + description, the progressive-disclosure surface
+-- the total is 4684 B, 14% of the budget. There was never a reason to freeze
+anything. The wrong metric would have blocked the entire feature request.
+
+TWELFTH self-matching assertion. The catalog check grep -c 'skills_install'
+returned 1 against a stated 0, because the replacement text reads "There is NO
+utils/skills_install.sh". The invocations were gone; the sentence explaining
+their removal was counted. Scope the check to INVOCATIONS and allow prose.
+
+A SECOND unverified claim in the same write: "both quantities are now measured
+and reported separately by fetch_extras.sh --verify". verify_mode had not been
+read. Removed and replaced with the recipe that IS proven, plus an explicit
+NOT OBSERVED.
+
+SCOPE GAP. glob(*/SKILL.md) found 97 files while ~/.claude/skills holds more
+directories than that. A directory with NO SKILL.md is as undiscoverable as a
+zero-byte one and the glob cannot see it. Count directories, then classify.
+
+OWNERSHIP. 34 undiscoverable skills (27 zero-byte, 7 no-frontmatter) are ALL
+foreign. 112 foreign entries against 2 that this repo ships. Reported, never
+edited. myclaude owns only the names it ships.
+
+NUMBERING. The ledger was at 46 entries; I proposed D-29 from a stale mental
+model. The `if "## D-29" in s` guard refused and prevented a duplicate. Derive
+the next number from the file, never from memory.
+
+Rule: a count answers "how many lines match", never "what does the code do".
+Before writing a defect into a tracked file, read the region that the count
+points at. And derive every identifier -- entry numbers, counts, file sets --
+from the artifact, not from recollection.
+
+Reverting costs: a feature freeze on a wrong number, and a catalog that tells
+the next session to fix something already fixed.
