@@ -376,6 +376,23 @@ print("  MEASURED installed skills=%d (tracked=%d vendored=%d)  discovery surfac
          sum(1 for x in pairs if x[2]=="vendored"), fm, fb))
 print("  (discovery surface = frontmatter name+description, the progressive-")
 print("   disclosure cost. File bytes are NOT resident context. Budget the first.)")
+# D-51: a status label in CATALOG.md is a CLAIM ABOUT THE TREE. Eight rows once
+# said first-party while skills/ held two unrelated directories. Demoting them
+# was a one-time edit; nothing enforced the legend. Now the verifier does.
+cat = os.path.join(sd, "CATALOG.md")
+if os.path.isfile(cat):
+    claimed = []
+    for line in open(cat, encoding="utf-8"):
+        if "| first-party |" in line:
+            cells = [c.strip() for c in line.split("|")]
+            if len(cells) > 2 and cells[1]:
+                claimed.append(cells[1].strip("` *"))
+    unbacked = [c for c in claimed
+                if not os.path.isfile(os.path.join(sd, c, "SKILL.md"))]
+    print("  CATALOG first-party=%d  unbacked=%d" % (len(claimed), len(unbacked)))
+    for c in unbacked:
+        print("  FAIL CATALOG claims first-party but skills/%s/SKILL.md is ABSENT" % c)
+    bad += len(unbacked)
 sys.exit(1 if bad else 0)
 PYSK
 )" && sk_rc=0 || sk_rc=$?

@@ -367,8 +367,15 @@ utils/edge_state.sh                   # disk == bound == answering == state file
 ./venv/bin/python tests/probe_vision_routing.py --trials 8
 ```
 
-A fresh clone of the tracked tree passes `install.sh --selftest` on a clean
-Ubuntu container.
+NOT OBSERVED: a fresh clone in a clean container. The one attempt at that test
+failed as an INSTRUMENT, not as a product verdict -- the clone's stderr was
+discarded and the nested `su -c` quoting ran `cd /tmp/t` whether or not the clone
+succeeded, so the run ended `rc=127` with zero files cloned. Nothing about the
+tracked tree was measured. An earlier revision of this file said the container
+test PASSED; that claim was false and is withdrawn.
+
+What IS measured on this host: `install.sh --selftest` passes, and the tracked
+tree carries the exec bits a clone needs.
 
 NOT OBSERVED: the systemd and nginx stages of a full fresh install. A plain
 container has no systemd, so those stages need a systemd-enabled container
