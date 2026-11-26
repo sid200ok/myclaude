@@ -69,7 +69,7 @@ the glob cannot see it. Count directories first, then classify each.
 |----|-----------|----------------------|--------|
 | ui-audit | audit/critique/polish/live passes; kill generic AI styling | authored here (no upstream) | first-party |
 | ui-taste | layout, visual density, brutalist/minimalist/soft, brand kits | taste-skill | pending |
-| ui-direction | explicit typographic + aesthetic direction BEFORE code | anthropics frontend-design | PLANNED |
+| ui-direction | explicit typographic + aesthetic direction BEFORE code | authored here (no upstream) | first-party |
 | ui-system | palettes, font pairings, React/Next/Tailwind/shadcn rules | ui-ux-pro-max | pending |
 | ui-remix | extract layout + styling from a reference site into components | /remix | pending |
 
@@ -78,7 +78,7 @@ the glob cannot see it. Count directories first, then classify each.
 |----|-----------|----------------------|--------|
 | motion-core | tactile physical motion; timing and easing review | Emil Kowalski motion | PLANNED |
 | motion-gsap | pinned heroes, scrubbed timelines, SplitText, Lenis sync | iart-ai gsap-web | pending |
-| motion-perf | GPU-only transform/opacity; no layout thrashing | iart-ai 60fps | PLANNED |
+| motion-perf | GPU-only transform/opacity; no layout thrashing | authored here (no upstream) | first-party |
 | motion-route | App Router enter/exit with AnimatePresence | iart-ai page-transition | pending |
 | motion-a11y | prefers-reduced-motion fallbacks | authored here (no upstream) | first-party |
 | motion-3d | WebGL / three.js scenes from reference images | img2threejs | pending |

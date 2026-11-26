@@ -1886,7 +1886,9 @@ is the rule the legend states. Discovery surface stays far inside budget.
 
 SCOPE ERROR IN MY OWN GATE. An earlier exec-bit check listed
 utils/claude_wrapper.sh among entrypoints needing 100755. It is SOURCED, not
-executed; 100644 is correct, exactly as for tests/env.sh. A gate that demands
+executed; 100644 is correct here. SUPERSEDED BY D-52: the clause that followed --
+"exactly as for tests/env.sh" -- was FALSE. tests/env.sh is dual-mode and needs
+100755. Read D-52 before acting on this entry. A gate that demands
 the wrong mode would have "fixed" a correct file.
 
 Missing ledger numbers at this write: [46]. D-46 provenance is measured, not
@@ -1902,8 +1904,12 @@ labels can drift from the tree again.
 Measured 2026-11-27. CORRECTS D-51.
 
 I set tests/env.sh to 644 and wrote in D-51 that it is "SOURCED, not executed;
-100644 is correct, exactly as for tests/env.sh". The file was pasted in full in
-the SAME session and it says otherwise:
+100644 is correct, exactly as for tests/env.sh". CORRECTION, measured: the check `grep -c '^#   \./tests\.env\.sh'` returned
+ZERO. The header lines quoted below were recalled from an earlier paste, not
+read from the file on disk, and the grep did not confirm them. The conclusion
+stands on the two grounds that WERE measured -- the BASH_SOURCE-vs-$0 branch
+appears TWICE, and ./tests/env.sh went from rc=126 to rc=0 -- not on the header.
+The quoted header is retained as context, explicitly UNVERIFIED:
 
   #   source tests/env.sh     # LOADER: exports into your shell
   #   ./tests/env.sh          # VALIDATOR: prints and exits 0/1
@@ -1946,3 +1952,34 @@ pattern that has hidden failures repeatedly here.
 Missing ledger numbers at this write: [46] (D-46 skipped, proven above).
 Reverting costs: a documented command that cannot run, and a catalog claiming
 upstreams that were never used.
+
+---
+
+## D-53 -- Cite the measurement you took, not the one you remember.
+
+Measured 2026-11-27, correcting D-52 in the same session that wrote it.
+
+D-52 led with "the file's own header documents ./tests/env.sh as a VALIDATOR".
+The check printed immediately above it was `documented execute path : 0`. The
+grep found NOTHING. The header lines were recalled from an earlier paste in the
+knowledge base, not read from the file on disk.
+
+The FIX was still right, on two grounds that were measured: the BASH_SOURCE-vs-$0
+branch appears twice, and ./tests/env.sh went 126 -> 0 after chmod. Execution is
+stronger evidence than a comment. But I led with the unmeasured ground and put
+it in a commit message, which is D-15 -- a verdict not computed from the
+measurement it prints -- inside the entry correcting D-15's sibling.
+
+D-51 also still carried the false clause in place. D-52 corrected it in a NEW
+entry while D-51 read unchanged, so anyone grepping D-51 got the wrong answer.
+The convention this ledger already set at D-11 (SUPERSEDED BY D-13) was not
+applied. It is applied now.
+
+Rule: when a check prints a number, the prose may only state what that number
+supports. If the number is 0 and the claim needs 1, the claim is UNVERIFIED --
+say so, or measure again. And a correction must mark the entry it corrects, in
+place, or the ledger has two answers to one question.
+
+Missing ledger numbers at this write: [46].
+Reverting costs: a false citation in a pushed commit message, and a superseded
+entry that still reads as current.
