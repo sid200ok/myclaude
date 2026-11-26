@@ -1894,3 +1894,55 @@ assumed: git log -S decides whether a decision was lost or a number skipped.
 
 Reverting costs: a README that promises a test nobody ran, and a catalog whose
 labels can drift from the tree again.
+
+---
+
+## D-52 -- A mode is a decision about the BRANCH, not about the file extension.
+
+Measured 2026-11-27. CORRECTS D-51.
+
+I set tests/env.sh to 644 and wrote in D-51 that it is "SOURCED, not executed;
+100644 is correct, exactly as for tests/env.sh". The file was pasted in full in
+the SAME session and it says otherwise:
+
+  #   source tests/env.sh     # LOADER: exports into your shell
+  #   ./tests/env.sh          # VALIDATOR: prints and exits 0/1
+  ...
+  if [ "${BASH_SOURCE[0]}" != "$0" ]; then return "$_mc_fail"; else exit "$_mc_fail"; fi
+
+It is DUAL-MODE by construction. The 644 decision came from the OLD single-mode
+file that ended in a bare top-level return. The dual-mode rewrite made 755
+correct again and I reverted the mode without re-reading the branch that decides
+it. ./tests/env.sh then failed with permission denied -- a documented invocation
+path, broken by me. Restored to 755 in the worktree AND the index, and both paths
+proven by execution.
+
+utils/claude_wrapper.sh is genuinely different: it defines claude() and has no
+top-level exit path, so 644 is right there. Two files, two contracts, one
+sweeping claim -- that was the error.
+
+CATALOG PROVENANCE. Flipping ui-audit and motion-a11y to first-party left their
+upstream column naming pbakaus/impeccable and iart-ai accessible. Both were
+authored here from scratch; neither derives from those repos. The row asserted
+external provenance and first-party authorship at once -- the same defect D-51
+names, one column over. Now "authored here (no upstream)".
+
+D-46 SETTLED. git log -S '## D-46' -- DECISIONS.md returned ZERO commits, and
+D-44/45/47/48 are all present. So the number was SKIPPED, never written; no
+decision was lost. max+1 numbering avoids collision and leaves the hole, which
+is correct -- inventing a retroactive D-46 would fabricate history.
+
+PROSE WHERE A NUMBER EXISTED, again. The 2fa80ca message said the discovery
+surface "remains far inside the 32 KiB budget". The verifier printed 1614 B in
+that same session. D-51's own second finding is this exact defect, repeated in
+the commit that records it. Measured: 1614 B of 32768 = 4.9%, five installed
+skills (four tracked, one vendored).
+
+DISCARDED INSTALL STATUS. fetch_extras.sh --install ran with >/dev/null 2>&1
+|| true. The subsequent --verify proves the END STATE, which is the load-bearing
+evidence, but the install path itself is unobserved. || true on a write is the
+pattern that has hidden failures repeatedly here.
+
+Missing ledger numbers at this write: [46] (D-46 skipped, proven above).
+Reverting costs: a documented command that cannot run, and a catalog claiming
+upstreams that were never used.
