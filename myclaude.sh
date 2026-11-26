@@ -46,10 +46,16 @@ DOTENV="$MYCLAUDE_DIR/.env"
 UNIT="myclaude"
 
 usage() {
-    cat <<'USAGE'
+    # The heredoc delimiter MUST NOT appear as a line anywhere in the body.
+    # The previous version used USAGE as BOTH the delimiter and a section
+    # heading, so bash closed the heredoc at the heading (line 52) and parsed
+    # the remaining help text as commands -- "read logs (see below)" hit '('
+    # and the whole script failed bash -n. Delimiter is now MC_USAGE_EOF and
+    # the heading is COMMANDS.
+    cat <<'MC_USAGE_EOF'
 myclaude - single entry point for the MyClaude proxy (Claude Code -> NVIDIA NIM)
 
-USAGE
+COMMANDS
   myclaude                      same as `myclaude start`
   myclaude start                allocate ports, rebuild config, apply the drop-in,
                                 render nginx, start both tiers, verify health,
@@ -75,7 +81,7 @@ NOTES
   * Ports are DYNAMIC. Every start allocates fresh ones; the claude() shell
     wrapper re-reads .nginx_port on each invocation, so a new shell always
     targets the live edge. Port pinning is deliberately unsupported.
-  * `myclaude start` and `myclaude restart` do EVERYTHING. Do not run
+  * myclaude start and myclaude restart do EVERYTHING. Do not run
     systemctl restart myclaude, build_config.sh, or nginx by hand: those skip
     port allocation, the nginx render, the four-witness drop-in check and
     .config_sha, which is how the unit and nginx get out of sync.
@@ -85,7 +91,7 @@ NOTES
 
 EXIT CODES
   0 success   1 runtime failure   2 unknown command or bad usage
-USAGE
+MC_USAGE_EOF
 }
 
 need_repo() {
