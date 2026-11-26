@@ -76,7 +76,7 @@ the glob cannot see it. Count directories first, then classify each.
 ### Motion
 | id | capability | upstream (UNVERIFIED) | status |
 |----|-----------|----------------------|--------|
-| motion-core | tactile physical motion; timing and easing review | Emil Kowalski motion | PLANNED |
+| motion-core | tactile physical motion; timing and easing review | authored here (no upstream) | first-party |
 | motion-gsap | pinned heroes, scrubbed timelines, SplitText, Lenis sync | iart-ai gsap-web | pending |
 | motion-perf | GPU-only transform/opacity; no layout thrashing | authored here (no upstream) | first-party |
 | motion-route | App Router enter/exit with AnimatePresence | iart-ai page-transition | pending |
@@ -86,7 +86,7 @@ the glob cannot see it. Count directories first, then classify each.
 ### Backend and verification
 | id | capability | upstream (UNVERIFIED) | status |
 |----|-----------|----------------------|--------|
-| be-tdd | test-first, plan-before-code, root-cause debugging | superpowers | PLANNED |
+| be-tdd | test-first, plan-before-code, root-cause debugging | authored here (no upstream) | first-party |
 | be-docs | live version-specific framework docs | Context7 (MCP) | pending, MCP |
 | be-sec | routes, auth flows, SQL, env handling audit | Trail of Bits | PLANNED |
 | be-mcp | scaffold MCP servers exposing CRUD to agents | mcp-builder | pending |
