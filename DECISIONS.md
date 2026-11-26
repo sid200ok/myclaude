@@ -2017,3 +2017,50 @@ the claim it overturns -- it inherits the reader's trust.
 
 Missing ledger numbers at this write: [46].
 Reverting costs: a false correction, pushed, that discredits a true measurement.
+
+---
+
+## D-55 -- A conditional written as prose is not a computed verdict.
+
+Measured 2026-11-27, correcting D-54 in the entry that follows it.
+
+D-54 says "the anchored pattern's failure cause is measured in the same session
+with cat -A and a looser pattern, not assumed". Half of that is true.
+
+PROVEN: original probe 0, looser probe 1, substring 1. The header exists; the
+probe was at fault; D-52 was right and D-53 was wrong. That conclusion stands.
+
+NOT PROVEN: WHY the anchored probe failed. cat -A renders "#   ./tests/env.sh"
+with three spaces, no tab and no CR -- which the pattern ^#   \./tests\.env\.sh
+should match. So the rendering and the grep result contradict each other, and
+nothing in the session resolved it. "The SPACING differed" was asserted.
+
+The instrument that produced it was:
+  printf '   -> if looser>0 and original=0, the SPACING differed, not the content.'
+An if written as PROSE inside an unconditional printf. The first clause happened
+to hold; the second was never tested. This is D-15 occurring inside the entry
+that corrects a D-15-class error -- the third such recursion in this ledger.
+
+Rule: a verdict is an if in the SHELL or the PYTHON, on a variable assigned in
+the same block, with both branches printing different text. A sentence
+containing the word "if" is not a branch. And when a probe's failure is the
+finding, measure the failure at BYTE level -- repr() the line, count the
+characters, test the pattern in the same language that will judge it.
+
+CATALOG SCOPE CLOSED. project_orchestrator and reverse_engineer are tracked,
+installed, and have no CATALOG row -- measured in two consecutive sessions.
+The D-51 gate walks rows->files only, so it could not see them. They are
+integration pieces outside the capability roadmap, which is a legitimate scope
+choice, but it was never stated. fetch_extras --verify now prints
+shipped-without-row as an ADVISORY with that reason, so the next session reads
+the disposition instead of re-discovering the gap.
+
+CAPABILITY SET COMPLETE. All eight planned rows are authored, installed,
+byte-verified, and carry both the correct label and the correct provenance.
+Measured discovery surface after this change is printed by the verifier in the
+same session; the commit message quotes it rather than omitting it, which is
+D-51's second finding applied.
+
+Missing ledger numbers at this write: [46].
+Reverting costs: a stated cause that no measurement supports, and a gate blind
+to half its own contract.

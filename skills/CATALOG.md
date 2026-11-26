@@ -88,9 +88,9 @@ the glob cannot see it. Count directories first, then classify each.
 |----|-----------|----------------------|--------|
 | be-tdd | test-first, plan-before-code, root-cause debugging | authored here (no upstream) | first-party |
 | be-docs | live version-specific framework docs | Context7 (MCP) | pending, MCP |
-| be-sec | routes, auth flows, SQL, env handling audit | Trail of Bits | PLANNED |
+| be-sec | routes, auth flows, SQL, env handling audit | authored here (no upstream) | first-party |
 | be-mcp | scaffold MCP servers exposing CRUD to agents | mcp-builder | pending |
-| be-e2e | Playwright: E2E flows, API checks, console, screenshots | webapp-testing | PLANNED |
+| be-e2e | Playwright: E2E flows, API checks, console, screenshots | authored here (no upstream) | first-party |
 
 `PLANNED` = NOT YET AUTHORED. Measured 2026-11-27: eight rows carried
 `first-party`, defined here as "authored in this repo now", while skills/ held
