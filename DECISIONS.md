@@ -1856,3 +1856,41 @@ the tree, not against intent.
 Missing ledger numbers at this write: [46].
 Reverting costs: a verifier that certifies the largest skill by existence alone,
 and a catalog that promises eight capabilities nobody wrote.
+
+---
+
+## D-51 -- A label is a claim, and a claim needs a gate.
+
+Measured 2026-11-27.
+
+FALSE VERIFICATION IN THE README. The "What is proven" section said a fresh
+clone passes install.sh --selftest on a clean Ubuntu container. The one attempt
+at that test ended rc=127 with ZERO files cloned: the clone's stderr was
+discarded and the nested su -c quoting ran cd /tmp/t regardless. It was an
+INSTRUMENT failure, so the honest status is NOT OBSERVED -- neither passed nor
+failed. The claim is withdrawn in the same commit that records this.
+
+ESTIMATE WHERE A MEASUREMENT EXISTED. The D-50 entry and its commit message say
+the discovery surface is "about 968 B" with hallmark. The verifier in the SAME
+session printed 972 B. Writing an estimate beside an available measurement is
+the same defect as writing prose beside a number.
+
+THE LABEL WAS DEMOTED BUT NOT ENFORCED. Eight CATALOG rows claimed first-party
+with no artifact. Demoting them to PLANNED fixed the instance, not the class.
+fetch_extras.sh --verify now parses every first-party row and fails on any
+without skills/<id>/SKILL.md, so the label cannot drift from the tree again.
+
+FIRST CAPABILITIES AUTHORED. ui-audit and motion-a11y are written, installed and
+verified, and their two rows flipped to first-party in the SAME change -- which
+is the rule the legend states. Discovery surface stays far inside budget.
+
+SCOPE ERROR IN MY OWN GATE. An earlier exec-bit check listed
+utils/claude_wrapper.sh among entrypoints needing 100755. It is SOURCED, not
+executed; 100644 is correct, exactly as for tests/env.sh. A gate that demands
+the wrong mode would have "fixed" a correct file.
+
+Missing ledger numbers at this write: [46]. D-46 provenance is measured, not
+assumed: git log -S decides whether a decision was lost or a number skipped.
+
+Reverting costs: a README that promises a test nobody ran, and a catalog whose
+labels can drift from the tree again.

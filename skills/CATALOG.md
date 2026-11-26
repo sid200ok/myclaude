@@ -67,7 +67,7 @@ the glob cannot see it. Count directories first, then classify each.
 ### UI and design
 | id | capability | upstream (UNVERIFIED) | status |
 |----|-----------|----------------------|--------|
-| ui-audit | audit/critique/polish/live passes; kill generic AI styling | pbakaus/impeccable | PLANNED |
+| ui-audit | audit/critique/polish/live passes; kill generic AI styling | pbakaus/impeccable | first-party |
 | ui-taste | layout, visual density, brutalist/minimalist/soft, brand kits | taste-skill | pending |
 | ui-direction | explicit typographic + aesthetic direction BEFORE code | anthropics frontend-design | PLANNED |
 | ui-system | palettes, font pairings, React/Next/Tailwind/shadcn rules | ui-ux-pro-max | pending |
@@ -80,7 +80,7 @@ the glob cannot see it. Count directories first, then classify each.
 | motion-gsap | pinned heroes, scrubbed timelines, SplitText, Lenis sync | iart-ai gsap-web | pending |
 | motion-perf | GPU-only transform/opacity; no layout thrashing | iart-ai 60fps | PLANNED |
 | motion-route | App Router enter/exit with AnimatePresence | iart-ai page-transition | pending |
-| motion-a11y | prefers-reduced-motion fallbacks | iart-ai accessible | PLANNED |
+| motion-a11y | prefers-reduced-motion fallbacks | iart-ai accessible | first-party |
 | motion-3d | WebGL / three.js scenes from reference images | img2threejs | pending |
 
 ### Backend and verification
