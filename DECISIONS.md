@@ -2908,3 +2908,16 @@ the instrument or record the failure. A gate that checks for the presence of a
 decision heading but not the test outcome is a rubber stamp, not a gate.
 Reverting costs: a ledger that asserts a portability proof the instrument
 explicitly denied.
+---
+## D-73 -- Ledger numbering desync: presence is not proof of addition.
+Measured 2026-11-27. Commit d8b160b claimed to add D-69, and the pre-commit
+gate verified "D-69 present = 1". However, the Python script that wrote the
+entry calculated nxt=65 and appended "## D-65". The gate passed because D-69
+ALREADY EXISTED in the file from a prior session, so grep -c returned 1. The
+regex max() calculation failed to detect 69 as the maximum, likely due to a
+formatting anomaly in the existing D-69 heading.
+RULE: A gate must verify the NEWLY WRITTEN ID, not just the presence of the
+expected ID. A commit message must be generated AFTER the ledger write confirms
+the exact ID used. The historical record for d8b160b is internally contradictory
+(claims D-69, contains D-65). This entry corrects the record without rewriting
+pushed history.
