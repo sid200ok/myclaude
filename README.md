@@ -451,7 +451,7 @@ myclaude/
 | Layer | Implementation |
 |-------|----------------|
 | systemd | `NoNewPrivileges=true`, `PrivateTmp=true`, `ProtectSystem=full`, `ProtectHome=read-only`, `ReadWritePaths=__REPO_DIR__` (this is why guard.log at repo root is writable), `ProtectKernelTunables=yes`, `ProtectKernelModules=yes` |
-| nginx | Security headers (X-Content-Type-Options, X-Frame-Options, Referrer-Policy), admin surface denied (`/admin`, `/config`, `/keys`, `/spend` -> 404), SSE unbuffered (`proxy_buffering off`) |
+| nginx | Security headers (X-Content-Type-Options, X-Frame-Options, Referrer-Policy), admin surface denied (`/admin`, `/config`, `/keys`, `/spend`, `/ui` -> 404), SSE unbuffered (`proxy_buffering off`) |
 | Rate limiting | Per-API-key 30 r/m via one nginx `limit_req` zone keyed on the `x-api-key`/`Authorization` map (see Rate limiting above) |
 | File permissions | `.env` = 600, install directory = 750, owned by the service user |
 | TLS | TLS 1.2/1.3 only, modern cipher suites, HSTS, OCSP stapling (when enabled via `install.sh --https --domain`; note this re-runs the installer and re-allocates ports) |
@@ -471,7 +471,7 @@ myclaude/
 | Global concurrency | 84 in-flight (general_settings.global_max_parallel_requests) |
 | NVIDIA hard wall | 16 workers per key (ResourceExhausted if exceeded) |
 | Health endpoints | nginx `/health` (200), LiteLLM `/health/liveliness` (200) |
-| Metrics | `/metrics` returns 400 (`telemetry: false`) |
+| Metrics | `/metrics` returns 401 (auth-gated; measured through the edge) |
 
 ---
 
