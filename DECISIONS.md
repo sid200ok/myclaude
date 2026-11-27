@@ -3161,3 +3161,54 @@ fired two seconds before the socket existed. That correction is now in the gate.
 
 Reverting costs: an admin UI reachable through the only enforcement point, and
 a README that claims it is denied.
+
+---
+
+## D-79 -- A denylist cannot cover a framework. The schema was public.
+
+Measured 2026-11-27 through the live edge, backend already on loopback.
+
+THE DISCLOSURE. /openapi.json returns 200 with 1465038 bytes and NO auth,
+enumerating 105 admin routes (/key/*, /model/*, /team/*, /user/*, /guardrails/*,
+/config/*). /redoc 200 and /swagger 307 render it as browsable docs. Severity
+stated precisely: reconnaissance-grade information disclosure, not admin
+access -- mutations still require the master key. What it hands over is the
+complete route map and parameter shapes.
+
+MY PROBE'S SCOPE WAS WRONG TWICE.
+(1) I wrote "anything 200/307 is NOT denied". /login, /key/generate, /model/new
+and /guardrails return 405 -- LiteLLM rejecting the GET METHOD, which proves
+nginx PROXIED them. 405 is evidence of exposure, not of denial. Four admin
+mutation endpoints were reachable and my criterion did not count them.
+(2) 404 is AMBIGUOUS: nginx's `return 404` and LiteLLM's own 404 are
+indistinguishable by status. /logout /sso /team /user /organization /docs all
+returned 404 and I could not say which layer produced it. The correct
+instrument compares the edge against the BACKEND ON LOOPBACK for the same
+path, plus content-type/body shape. Equal status + JSON means proxied.
+
+FIX: ALLOWLIST. Permit only what the product uses -- /v1* and /health/* --
+and return 404 for everything else. One regex location plus a catch-all in
+both writers, brace-balance asserted before bash -n. The five hand-named
+prefixes are kept as explicit intent but are no longer load-bearing.
+
+REAL DEFECT, MECHANISM MEASURED, NOT FIXED HERE. /v1/models returns 500. The
+traceback is unambiguous: user_api_key_auth -> _handle_authentication_error ->
+PrismaDBExceptionHandler.is_database_infrastructure_error -> `import prisma`
+-> ModuleNotFoundError. prisma is NOT in the venv and DATABASE_URL is unset,
+so the handler that should produce 401 raises instead. Scope: this is the
+FAILURE path only -- a valid master key never reaches it, so Claude Code's
+happy path is unaffected. But every bad-credential request returns 500 rather
+than 401, which breaks the error contract for clients and monitoring. Options
+are a dependency change, a DATABASE_URL, or an upstream fix; none is chosen
+blind and no package is installed on a constrained host.
+
+MEMORY FORMULA CORRECTED BY MEASUREMENT. Max=int(MemTotal*0.6)=6571, then
+High=int(Max*0.8)=5256 -- reproduces the live values exactly. My earlier
+int(MemTotal*0.6*0.8) gives 5257. Derive High FROM Max, not from MemTotal.
+
+USED-PATH SET WAS INCOMPLETE. probe_think_stream.py, diag_paths.py and
+probe_cancel.py build a root URL and append paths the first grep did not show.
+An allowlist derived from a partial enumeration can break those probes, so
+the set is completed before the change is applied to the live edge.
+
+Reverting costs: an unauthenticated 1.46 MB map of every admin endpoint.
