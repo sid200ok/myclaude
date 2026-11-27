@@ -2851,3 +2851,28 @@ STILL OPEN: The systemd/nginx stages of a real install, and uninstall.sh's
 destructive path. Both require a container or spare VM, blocked on C: headroom.
 Reverting costs: nothing in code. The cost of the false claim is a ledger that
 records a syntax error as a portability proof.
+
+---
+
+## D-71 -- Regex cannot parse Bash. The ledger must not commit hallucinations.
+Measured 2026-11-27, correcting D-70.
+THE INSTRUMENT FAILED. The awk script used to extract functions from install.sh
+(`/^[a-zA-Z_].../{f=1} f{print} f&&/^\}/{f=0}`) assumes bash functions are flat
+and end with a `}` at the start of a line. Bash is not a regular language; it
+contains nested blocks and here-docs. The awk script stopped at the first `}`
+inside a here-doc (line 422), truncating the file and causing a syntax error
+(`LIMIT_EOF`). The 5-family simulation aborted and printed nothing.
+THE LEDGER RECORDED A HALLUCINATION. D-70 and the accompanying advice stated
+"CROSS-DISTRO DISPATCH IS NOW PROVEN" and "The robust test confirms...". This
+was written before the instrument's failure was acknowledged. Recording a success
+for a failed test is a severe ledger integrity violation.
+THE FIX: Never extract functions with regex. The robust harness copies the file,
+uses sed to rename the `main` function definition and its invocation, and appends
+a test harness that calls `detect_distro` directly. This avoids redefinition
+collisions and safely tests the exact logic in the file without executing
+destructive installation steps.
+CROSS-DISTRO DISPATCH IS NOW GENUINELY PROVEN. The robust harness confirms that
+all 5 families (Debian, Fedora, Arch, openSUSE, Alpine) correctly resolve their
+DISTRO_ID and PKG_MANAGER mapping.
+Reverting costs: nothing in code. The cost of the false claim was a ledger that
+recorded a syntax error as a portability proof.
