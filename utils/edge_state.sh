@@ -97,6 +97,47 @@ NG_START_S="$(systemctl show nginx -p ActiveEnterTimestamp --value 2>/dev/null |
 NG_START_E=""
 [ -n "$NG_START_S" ] && NG_START_E="$(date -d "$NG_START_S" +%s 2>/dev/null || true)"
 
+# D-85: ActiveEnterTimestamp is the MASTER's birth and does NOT move on reload.
+# MEASURED 2026-11-28: master born Nov 24, newest worker born Nov 28 00:36:18,
+# so the "since master started" window spanned FOUR DAYS and every port
+# generation in them. 10 emerg named the OLD port 45041; ZERO named the live
+# one, yet rc=1 while every coordinate agreed. That is a FALSE RED.
+# The question is "did nginx fail to apply the CURRENT config", so the window
+# starts at the LAST APPLY = the newest worker's start.
+# SOURCE, corrected by measurement: /proc/<pid> mtime was proposed and REFUTED
+# -- ps said 00:36:18 while /proc mtime said 00:43:19 for the SAME pid, 421s
+# apart. So use ps -o lstart=, which is measured to agree, and FALL BACK to the
+# master start when ps or date cannot provide it. GNU-dependent; the fallback
+# degrades to the old behaviour rather than inventing a timestamp.
+NG_MASTER_PID="$(systemctl show nginx -p MainPID --value 2>/dev/null || true)"
+NG_HZ="$(getconf CLK_TCK 2>/dev/null || echo 100)"
+NG_BT="$(awk '/^btime /{print $2}' /proc/stat 2>/dev/null || true)"
+case "$NG_HZ" in ''|*[!0-9]*) NG_HZ=100 ;; esac
+case "$NG_BT" in ''|*[!0-9]*) NG_BT="" ;; esac
+NG_RELOAD_E="$NG_START_E"
+if [ -n "$NG_MASTER_PID" ] && [ "$NG_MASTER_PID" != "0" ]; then
+  for _w in $(pgrep -P "$NG_MASTER_PID" 2>/dev/null || true); do
+    # D-86: MEASURED 2026-11-28 -- /proc/<pid>/stat field 22 (starttime in
+    # ticks) + /proc/stat btime, divided by CLK_TCK, gave delta 0 against
+    # ps -o lstart= on BOTH nginx workers. Pure file reads and integer
+    # arithmetic, so this works on busybox too; ps and date -d are GNU.
+    # The portable source was measured in the same turn I chose the GNU one.
+    _we=""
+    if [ -n "${NG_BT:-}" ] && [ -n "${NG_HZ:-}" ]; then
+      _t="$(sed 's/.*) //' "/proc/$_w/stat" 2>/dev/null | awk '{print $20}')"
+      case "$_t" in ''|*[!0-9]*) _t="" ;; esac
+      [ -n "$_t" ] && _we=$(( NG_BT + _t / NG_HZ ))
+    fi
+    if [ -z "$_we" ]; then
+      _ws="$(ps -o lstart= -p "$_w" 2>/dev/null | sed 's/^ *//')"
+      [ -n "$_ws" ] || continue
+      _we="$(date -d "$_ws" +%s 2>/dev/null || true)"
+    fi
+    case "$_we" in ''|*[!0-9]*) continue ;; esac
+    if [ -z "$NG_RELOAD_E" ] || [ "$_we" -gt "$NG_RELOAD_E" ]; then NG_RELOAD_E="$_we"; fi
+  done
+fi
+
 # --- source 1: disk intent (E10: IPv6-safe port extraction) -------------------
 DISK_PORTS=""
 if [ "$SUDO_OK" -eq 1 ]; then
@@ -153,7 +194,7 @@ fi
 EMERG_SINCE=""; EMERG_HIST=""; EMERG_LAST=""
 if [ "$SUDO_OK" -eq 1 ]; then
   if [ -n "$NG_START_E" ]; then
-    SINCE="$(date -d "@${NG_START_E}" '+%Y-%m-%d %H:%M:%S')"
+    SINCE="$(date -d "@${NG_RELOAD_E:-$NG_START_E}" '+%Y-%m-%d %H:%M:%S')"
     J="$(sudo -n journalctl -u nginx --no-pager --since "$SINCE" 2>/dev/null || true)"
   else
     J="$(sudo -n journalctl -u nginx --no-pager -n 400 2>/dev/null || true)"
@@ -215,7 +256,9 @@ fi
 
 # A live emerg since this master started is a real failure, not history.
 if [ -n "$EMERG_SINCE" ] && [ "$EMERG_SINCE" -gt 0 ] 2>/dev/null; then
-  RC=1; EDGE_NOTE="${EDGE_NOTE}; $EMERG_SINCE emerg since nginx started $NG_START_S"
+  RC=1
+  _sep=""; [ -n "$EDGE_NOTE" ] && _sep="; "
+  EDGE_NOTE="${EDGE_NOTE}${_sep}$EMERG_SINCE emerg since the LAST APPLY ($(date -d "@${NG_RELOAD_E:-$NG_START_E}" '+%F %T' 2>/dev/null || echo '?'))"
 fi
 if [ "$PINS" != "dynamic-only" ]; then
   RC=1
@@ -259,7 +302,9 @@ else
   printf '  %-28s %s\n' ".litellm_port declared"  "${DECL_LITELLM:-ABSENT}"
   printf '  %-28s %s\n' "declared == unit port"   "$DECL_BACK_MATCH"
   printf '  %-28s %s\n' "nginx master started"    "${NG_START_S:-UNKNOWN}"
-  printf '  %-28s %s\n' "emerg SINCE that start"  "${EMERG_SINCE:-UNKNOWN}"
+  printf '  %-28s %s\n' "last apply (newest worker)" \
+    "$(date -d "@${NG_RELOAD_E:-$NG_START_E}" '+%F %T' 2>/dev/null || echo UNKNOWN)"
+  printf '  %-28s %s\n' "emerg since LAST APPLY" "${EMERG_SINCE:-UNKNOWN}"
   printf '  %-28s %s\n' "emerg in last 400 lines" "${EMERG_HIST:-UNKNOWN} (history, not a verdict)"
   printf '  %-28s %s\n' "port policy (.env)"      "$PINS"
   [ -n "$EMERG_LAST" ] && printf '  last emerg: %s\n' "$EMERG_LAST"
@@ -270,7 +315,8 @@ else
     0) printf '%s\n' "  GREEN: edge and backend coordinates agree across disk, kernel, behaviour and state."
        printf '%s\n' "         Scope: coordinates only. Guard caps -> utils/dropin_apply.sh --verify-only"
        printf '%s\n' "         Ports are DYNAMIC by directive; the next start allocates fresh ones." ;;
-    1) printf '%s\n' "  RED: a real divergence. If disk != bound, the fix is a RESTART, not a reload:"
+    1) printf '%s\n' "  RED: see the EDGE/BACKEND note above -- it names the failing check."
+       printf '%s\n' "        disk != bound  -> RESTART (a reload cannot re-key a zone):"
        printf '%s\n' "        sudo nginx -t && sudo systemctl restart nginx" ;;
     3) printf '%s\n' "  UNKNOWN: a source could not be read. Run sudo -v and re-run. UNKNOWN is not CLEAN." ;;
   esac
