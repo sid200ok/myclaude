@@ -122,3 +122,4 @@ github-mcp-server/bin/
 *.save
 .env.bak
 .env.old
+guard.log*
