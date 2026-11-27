@@ -3613,6 +3613,16 @@ PASS from a clone.
 ---
 
 ## D-88 -- Branch selection is not package existence. Two install-breakers found.
+CORRECTED BY D-89. Three claims here are refuted by the same turn's own output.
+(1) "the only repo mentions are uninstall.sh and bootstrap.sh -- references, not
+a writer" is FALSE: bootstrap.sh:319 assigns the 99-memory.conf path and :327
+prints "99-memory.conf written (MemoryMax=${MEM_CAP}M)". That IS a writer. The
+lines were printed in section 3 of the same block; I read a grep -l filename
+list instead. (2) The correction note quotes "Four of five dispatch branches
+remain unexercised" -- section 4 found NO such string. (3) "this turn's df
+printed 4.3G" -- no df ran this turn. Also "extracts to 108 lines" was measured
+as 115 after the DEPS patch added comments.
+
 
 Measured 2026-11-28. PORTABILITY DISPATCH IS NOW PROVEN. The bounded region
 between detect_distro (133) and check_existing_installation (241) contains ZERO
@@ -3668,3 +3678,54 @@ second is the distro's own package index -- no container, no image, no disk.
 STILL NOT OBSERVED: the systemd/nginx stages of a real install, uninstall.sh's
 destructive path, and Fedora's bare procps alias. The tracked tree itself is
 proven: 797 files, 40 exec bits, --selftest PASS from a clone.
+
+---
+
+## D-89 -- Installing a package is not calling it.
+
+Measured 2026-11-28. The DEPS fix landed and all five families are exercised.
+Reading the FULL install.sh immediately exposed three defects the branch
+simulation could not see.
+
+VENV MECHANISM MISMATCH. install_python_deps line 362 calls
+`python3 -m venv "$INSTALL_DIR/venv"`. D-88 replaced the non-existent
+python3-venv with python3-virtualenv on Fedora and openSUSE -- but that package
+ships /usr/bin/virtualenv, a DIFFERENT mechanism. It does not provide the venv
+module, and on RPM distros ensurepip is stripped from the stdlib. So the fix
+removed an abort at the package step and left a failure at the venv step. The
+install gets further and breaks somewhere else. Now: try venv, fall back to
+virtualenv. Every non-Debian branch already ships a virtualenv provider, so the
+fallback exists on all five families.
+
+SETUP_HTTPS HARDCODED APT-GET, SILENTLY. Lines 613-614 ran apt-get update and
+apt-get install certbot with >/dev/null 2>&1, inside a script advertising five
+families. On Fedora/Arch/SUSE/Alpine both fail silently and certbot --nginx then
+runs against a missing binary. install_dependencies already computes
+CERTBOT_DEPS and PKG_INSTALL per family and installs them when --https is set,
+so the block was redundant AND wrong. It now fails loudly with the remedy.
+
+D-88 CORRECTED IN PLACE, three claims. bootstrap.sh IS a writer of
+99-memory.conf (319 assigns the path, 327 prints "written"); the correction note
+quoted a string section 4 could not find; and it cited a df that never ran this
+turn. All three came from reading a filename list or a memory instead of the
+lines printed directly above.
+
+DEAD CODE SHIPPED. The D-88 patcher contained
+'...(measured across\n' + ind_ph if False else '...'
+where ind_ph is UNDEFINED. It survived only because a conditional expression
+never evaluates the false branch. A drafting leftover reached a patcher that
+wrote a production file. Removed; the D-89 patcher has no dead branches.
+
+UNASKED QUESTION, now measured rather than assumed: install.sh renders an
+ALLOWLIST (D-78/D-79: location ~ ^/(v1(/|$)|health/) ... location / { return 404; })
+while the myclaude.sh block last read rendered a catch-all proxy_pass.
+myclaude start is the SUPPORTED path, so the LIVE edge may be the permissive
+one. Step 1 probes /openapi.json, /ui/ and /redoc through the edge -- the only
+authority. No patch is made until that returns.
+
+SMALLER, named not fixed: print_summary line 811 advertises `myclaude` as
+"Launch Claude Code via proxy" while lines 645-650 state it does NOT exec the
+CLI; and line 918 has two comments spliced mid-sentence by an earlier patch.
+
+Reverting costs: an installer that passes the package step and fails at venv on
+two of five families, and an --https path that silently does nothing on four.
