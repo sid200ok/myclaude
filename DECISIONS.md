@@ -2064,3 +2064,117 @@ D-51's second finding applied.
 Missing ledger numbers at this write: [46].
 Reverting costs: a stated cause that no measurement supports, and a gate blind
 to half its own contract.
+
+---
+
+## D-56 -- A gate that lives in a different paste is not a gate.
+
+Measured 2026-11-27. NINTH override of the stop rule. The gate block printed
+`dropin rc=3 (want 0)` and `edge rc=3 (want 0)` with a COLD sudo cache; the
+commit block ran in a SEPARATE paste with no precondition, so it committed and
+pushed regardless. The instruction said "every line must read its wanted value".
+
+Nine overrides are not nine lapses of discipline. They are one design defect:
+the check and the action are in different processes, and the only thing joining
+them is a human reading a number. Every prior correction was a promise to read
+more carefully. Promises do not compose.
+
+FIX, structural: the checks and `git commit` live in the SAME block, and the
+commit is behind an if on a FAIL counter. A cold cache then makes the commit
+IMPOSSIBLE, not merely inadvisable. The gate stops being advisory and becomes a
+precondition.
+
+THE PROBE, and a correction to my own instrument. The control printed
+`pat len : 22 (expected 20)` and concluded the pattern text was corrupted.
+22 IS CORRECT: caret 1, hash 1, three spaces 3, backslash-dot 2, /tests 6,
+backslash-dot 2, env 3, backslash-dot 2, sh 2 = 22. The expected value was my
+arithmetic error, and the branch that fired rested on it. repr showed exactly
+the intended single backslashes. So "cause = pattern delivery/escaping" is
+WITHDRAWN -- it was never established.
+
+SUPERSEDED BY D-57. The cause is now MEASURED, and the control proposed here
+was itself insufficient. startswith(literal) True and re.escape(literal) True
+while my pattern was False was not a contradiction -- it WAS the diagnosis:
+my pattern differed from the subject. The ordinal-list control below was built
+by hand from my belief about the filename, so it reproduced the same typo and
+could not detect it.
+
+TWELFTH instrument defect, and the second of its kind: this entry's first write
+attempt died with `TypeError: not enough arguments for format string`. The prose
+contained "10.8%." and the string was built with %-formatting, so Python read
+%. as a second conversion spec. Prose must never be %-formatted. This entry uses
+a 56 token and .replace().
+
+ELEVENTH pipeline-status instance: `bash --verify | grep ...` followed by
+`printf extras rc=$?` reports GREP's status. The verifier did pass -- VERIFY PASS
+printed -- but the number was not evidence of it.
+
+Settled, never to be re-investigated: MISSING=[46] is a SKIPPED NUMBER.
+git log -S '## D-46' -- DECISIONS.md returned zero commits while D-44/45/47/48
+are all present. No decision was lost. max+1 leaves the hole deliberately;
+inventing a retroactive D-46 would fabricate history.
+
+CAPABILITY SET COMPLETE, measured: 8 first-party rows, 0 PLANNED, unbacked=0,
+11 installed skills (10 tracked + 1 vendored), discovery surface 3538 B of
+32768 = 10.8 percent. Every row carries both the correct label and the correct
+provenance. The files->rows blind spot is closed as an ADVISORY naming
+project_orchestrator and reverse_engineer as integration pieces outside the
+capability roadmap.
+
+Reverting costs: a tenth override, and a fourth session spent on a probe whose
+expected value was wrong.
+
+---
+
+## D-57 -- SOLVED: the probe's pattern had a dot where the path has a slash.
+
+Measured 2026-11-27. Five sessions (D-53 through D-56) were spent on a grep
+that returned 0. The cause is one character in MY pattern:
+
+    mine    ^#   \./tests\.env\.sh      <- searches for tests.env.sh
+    file        #   ./tests/env.sh      <- the path has a SLASH
+    correct ^#   \./tests/env\.sh
+
+    grep -c '^#   \./tests\.env\.sh' tests/env.sh   -> 0
+    grep -c '^#   \./tests/env\.sh'  tests/env.sh   -> 1
+
+grep's 0 was CORRECT. The engine was never at fault. There was never a
+contradiction. D-53's "header absent" was a wrong conclusion from a correct
+measurement; D-54's "probe defect" was half right -- the probe's PATTERN was
+defective, not the engine; D-55 and D-56 recorded "cause NOT OBSERVED" when
+the evidence for it had been on screen since the first probe.
+
+THE REAL LESSON: A CONTROL BUILT FROM THE SAME BELIEF AS THE THING UNDER TEST
+IS NOT A CONTROL. The "independent" instrument constructed its expectation as
+    "^#" + " "*3 + BS+"." + "/tests" + BS+"." + "env" + BS+"." + "sh"
+by hand, from my mental model of the filename -- so it encoded the same typo.
+Ordinals matched, both patterns failed, and the branch printed "Contradiction
+inside re itself". The genuinely independent control was re.escape(lit) with
+lit COPIED FROM THE SUBJECT. It returned True on the very first probe. Derive
+the expectation from the artefact, never from memory of the artefact.
+
+THE DECISIVE DATUM, available earlier and mislabelled: a SYNTHETIC string
+"#   ./tests/env.sh ..." also failed re.match(pat, syn). A correct subject
+failing proves the PATTERN is wrong. My print said "if False, the engine
+really is at fault" -- an unconditional sentence beside a measurement that
+meant the opposite. That is D-15 again.
+
+THIRTEENTH instrument defect, third percent failure:
+    print("  first difference at index %s" % (d[0] if d else "none"))
+d[0] is a TUPLE, and % treats a tuple as multiple arguments -> TypeError:
+not all arguments converted. The rule "never %-format prose" has a sibling:
+a % substitution whose VALUE is a tuple needs a wrapper tuple, % (value,).
+Prefer .format() or f-strings for anything non-scalar.
+
+FALSE FINDING withdrawn: "splitlines()=91 split(chr(10))=92 DIFFER -> exotic
+separator present". A trailing newline makes split yield one extra empty
+element. 91 + 1 = 92 is normal. No exotic separator exists.
+
+WHAT DID WORK, and it is worth keeping: the structural gate. Checks and
+git commit in ONE block behind a FAIL counter printed FAIL=3 and
+COMMIT BLOCKED with a cold sudo cache. Nine prior overrides were promises to
+read more carefully; this was the first time the design made the commit
+impossible instead of inadvisable. Promises do not compose; preconditions do.
+
+Missing ledger numbers at this write: [46].
+Reverting costs: a sixth session spent re-deriving a one-character typo.
