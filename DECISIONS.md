@@ -3682,6 +3682,13 @@ proven: 797 files, 40 exec bits, --selftest PASS from a clone.
 ---
 
 ## D-89 -- Installing a package is not calling it.
+CORRECTED BY D-90. This entry left the nginx question OPEN -- "the LIVE edge may
+be the permissive one ... No patch is made until that returns." It HAD returned,
+in the same turn: /openapi.json 404, /ui/ 404, /redoc 404, and BOTH writers render
+the identical allowlist (install.sh 547/570/571, myclaude.sh 262/296-298/300,
+live site 21/55/59). The hypothesis is REFUTED. A hedge left standing after the
+measurement arrived is the same defect as the false claim it replaces.
+
 
 Measured 2026-11-28. The DEPS fix landed and all five families are exercised.
 Reading the FULL install.sh immediately exposed three defects the branch
@@ -3729,3 +3736,47 @@ CLI; and line 918 has two comments spliced mid-sentence by an earlier patch.
 
 Reverting costs: an installer that passes the package step and fails at venv on
 two of five families, and an --https path that silently does nothing on four.
+
+---
+
+## D-90 -- The security hypothesis was wrong, and the answer was already on screen.
+
+Measured 2026-11-28.
+
+NGINX PARITY, SETTLED POSITIVELY. I hypothesised that install.sh renders an
+allowlist while myclaude.sh renders a catch-all proxy, making the LIVE edge
+permissive because myclaude start is the supported path. Measured through the
+edge on port 45761: /openapi.json 404, /ui/ 404, /redoc 404, /health 200. Both
+writers carry location ~ ^/(v1(/|$)|health/), the admin deny, and
+location / { return 404; }. The live rendered site agrees. NO DIVERGENCE. The
+admin surface is not exposed. D-89 left this as an open question after the probe
+had already answered it; corrected in place above.
+
+PHRASE OWNERSHIP, derived not asserted. The phrase IS in D-87 (lines [3562]). D-89's claim that 'section 4 found NO such string' is FALSE -- the earlier grep missed it and I recorded the miss as an absence.
+
+MEMORY CAP, restated narrower and correct. bootstrap.sh IS a writer: it assigns
+/etc/systemd/system/myclaude.service.d/99-memory.conf, builds the wanted body
+with MemoryHigh, MemoryMax, MemorySwapMax=0, OOMPolicy=continue and
+OOMScoreAdjust=-200, tees it under sudo, daemon-reloads, and prints "written".
+So the cap ships via BOOTSTRAP.SH and NOT via INSTALL.SH. My earlier "does not
+ship" was too broad. The real finding is two entry points with two outcomes:
+someone who runs install.sh directly gets MemoryMax=infinity from the template.
+
+STALE COMMENT, named not fixed. bootstrap.sh says "myclaude.sh rewrites
+myclaude.conf from a heredoc on EVERY start ... hardcodes MYCLAUDE_MAX_HOLD=2400
+... (defect X6)". The current myclaude.sh DELEGATES to utils/dropin_apply.sh
+--apply; there is no heredoc. The comment describes a retired architecture. Not
+a functional defect -- 99-memory.conf is a separate file and 99- sorts last.
+
+/V1/MODELS returns 500 UNAUTHENTICATED where 401 belongs. Authenticated it
+returns 200. This is the prisma ModuleNotFoundError on the auth-failure path.
+Bounded: it blocks nobody holding a key, and it does not leak the admin surface.
+
+VENV FALLBACK, context stated. virtualenv is ABSENT on this box, which is
+correct: Debian ships python3-venv and the primary path works, so the fallback
+is never reached here. It is available on all four other families by their own
+package names. The fallback is therefore UNTESTED on this host by construction,
+not by omission.
+
+Reverting costs: nothing in code. The cost of the stale hedge is a ledger that
+sends the next session to re-probe a question already answered.
