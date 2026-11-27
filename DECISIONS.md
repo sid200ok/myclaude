@@ -2639,6 +2639,14 @@ Reverting costs: an installer whose port helper captures a wrapper banner.
 
 ## D-67 -- Harden BOTH writers, and do not depend on a foreign TMPDIR.
 
+CORRECTED BY D-68. This entry's EE1 justification is FALSE. It claims that with
+no venv "the measured MPS-ADMIT banner would be captured AS THE PORT". Measured
+2026-11-27: bash -c 'python3 -c "print(4242)"' with NO venv returns 4242, clean.
+The wrapper is an INTERACTIVE-shell alias/function and does not reach an
+executed script. myclaude.sh is EXECUTED, so it was never exposed. The hardening
+is harmless and defensively sound; the reason recorded here was wrong.
+
+
 Measured 2026-11-27, after D-66 landed and was proven observable: two
 consecutive selftests produced 45469/46829 then 45795/47621, all inside the
 measured ephemeral range 44620-48715. Different ports on identical input is
@@ -2675,3 +2683,51 @@ region-local diagnostic.
 
 Reverting costs: a launcher that captures a wrapper banner as its port when
 the venv is absent, and an acceptance gate that writes into another project.
+
+---
+
+## D-68 -- Sourced and executed are different shells. Measure in the right one.
+
+Measured 2026-11-27, correcting D-67 in the entry that follows it.
+
+THE FALSE HAZARD. D-67 and commit 960da18 assert that myclaude.sh, without a
+venv, would capture the MPS-ADMIT banner as its port. Measured:
+
+  bash -c 'python3 -c "print(4242)"'                        -> 4242
+  bash -c 'source venv/bin/activate; python3 -c "print(4242)"' -> 4242
+
+Both clean. The earlier banner capture was $(python3 ...) inside a subshell of
+the INTERACTIVE shell, where the alias/function is live. myclaude.sh has a
+#!/bin/bash shebang and is EXECUTED -- a fresh non-interactive bash with no
+aliases. The hazard never reached it.
+
+THE LEDGER ALREADY KNEW. The tests/env.sh note records: "Executing the file used
+a NON-interactive bash (no aliases), which is why the error only ever appeared
+when sourcing." That is the distinguishing fact. EE1 was real for tests/env.sh
+precisely BECAUSE it is sourced. I carried the conclusion across to an executed
+file without carrying the precondition. Fourth instance of asserting a hazard
+from a measurement taken in a different context.
+
+RULE: a measurement is only evidence about the context it was taken in. Before
+applying a finding to another file, ask whether that file runs in the same
+shell mode -- sourced vs executed, interactive vs not, venv vs system PATH.
+
+THE HARDENING STAYS. Absolute interpreter plus an all-digits range-checked
+filter cannot hurt, and it removes a class of failure if the PATH ever changes.
+The abort guard and the identical-port rejection are independently correct.
+Only the JUSTIFICATION is corrected, not the code.
+
+THE EXPENSIVE INSTRUMENT WAS NOT THE ONLY INSTRUMENT. The fresh-clone
+acceptance had been deferred for several turns because a container pulls
+~230 MB onto a 100%-full host. But the question -- does the tracked tree
+suffice? -- needs only a local git clone of HEAD, about 10 MB, and a run of
+install.sh --selftest inside it. No image, no daemon, no C: growth worth
+mentioning. Deferring a question because one instrument is expensive is a
+mistake when a cheaper instrument answers the same question.
+
+STILL NOT OBSERVED: the owner of 127.0.0.1:8000. The socket was measured in an
+earlier block (backlog 50); the pid/cwd probe ran with a cold sudo cache and
+returned nothing. The socket claim stands, the ownership claim does not exist.
+
+Reverting costs: nothing in code. The cost of the false claim is a ledger that
+sends the next session hunting a hazard that cannot occur.
