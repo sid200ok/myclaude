@@ -2245,3 +2245,227 @@ preconditions do.
 
 Missing ledger numbers at this write: [46].
 Reverting costs: a sixth session re-deriving a one-character typo.
+
+---
+
+## D-59 -- Emit only the steps the measurement earned. And unknown is not a default.
+
+CORRECTED BY D-60. This entry's central claim -- "TWO MEASURED DEFECTS FIXED
+HERE" -- is FALSE. Both patchers printed "anchor -> 0" and REFUSED with
+write_rc=1. Nothing was written to utils/status.sh or utils/git_hygiene.sh.
+Worse, the status.sh finding was never a defect: step 1 of that same session
+printed both exact-string anchors as 0, and lines 141-145 of the file say in
+its own words that D-43 REMOVED the 8000/8001 fallback and D-46 corrected the
+prose describing it. Line 123 is NGINX_PORT="". The finding came from a grep
+captured in an EARLIER session and was never re-read against the live file.
+The structural gate caught the false commit: FAIL=2, COMMIT BLOCKED.
+
+
+Measured 2026-11-27. Step 1 reported three facts about myclaude.sh: it parses,
+all four heredoc delimiters have exactly ONE terminator (MC_USAGE_EOF at 55 ->
+94, PY 109 -> 123, LIMIT_EOF 206 -> 219, NGINX_EOF 221 -> 270), and help exits 0.
+The USAGE-collision defect described in an earlier record was ALREADY FIXED.
+
+A patch step for it was emitted anyway, as Step 3 of a numbered 1-2-3-4
+sequence, with a prose condition saying to run it only if the delimiter had
+more than one terminator AND the file failed to parse. Neither held. It was
+pasted twice; the first produced no output at all, the second printed
+"open anchors -> 0" and REFUSED.
+
+The prose gate was correct. The DELIVERY was wrong. Blocks get pasted in order;
+a step that must usually be skipped should never have been sent. The
+measurement decides what to emit, not a condition the reader must evaluate.
+This is the third time a count-asserted patcher prevented a wrong edit, after
+install.sh:789 (a self-test fixture, not a pin violation) and HTTPS_PORT (a live
+three-way contract, not a contradiction). The guard is worth more than the
+instruction.
+
+TWO MEASURED DEFECTS FIXED HERE, both the same shape as older ones:
+
+utils/status.sh defaulted NGINX_PORT to 8000 and LITELLM_PORT to 8001 when
+nothing was published. Nothing in this project allocates those numbers -- D-01
+uses bind(("",0)) on every start. So the tool reported a plausible coordinate
+that no process ever bound. Same class as fmt_epoch rendering an unknown epoch
+as 1970-01-01 (N10). An unpublished port is now empty, with an explicit note.
+D-09 governs publication; this governs REPORTING, and the rule is the same:
+never substitute a plausible value for an unknown one.
+
+utils/git_hygiene.sh printed "REAL SECRET(S) PRESENT -- do not push"
+unconditionally, while bootstrap.sh already stated the D-13/D-14 policy and
+distinguished PRIVATE from PUBLIC. Two tools, one policy, two answers. The
+verdict is now scoped by visibility, with UNKNOWN treated as PUBLIC. The
+finding and the exit status are unchanged; only the sentence is corrected.
+
+DEFERRED, with the reason measured rather than asserted: the fresh-clone
+container acceptance pulls ~78 MB of image plus ~150 MB of apt packages into a
+vhdx hosted on C:, which is at 3.7G / 100%. Running it now would consume the
+headroom it needs to survive. It waits for the disk, not for convenience.
+
+Missing ledger numbers at this write: [46].
+Reverting costs: a status tool that invents ports, and a gate that contradicts
+the policy it enforces.
+
+---
+
+## D-60 -- A ledger entry may only claim what a read-back confirmed.
+
+CORRECTED BY D-61. Two claims in this entry are refuted by the session that
+wrote it. (1) "THE HYGIENE ANCHOR FAILED ON INDENTATION, NOT CONTENT" is false:
+the anchor matched a COMMENT, and the next patch replaced that comment with
+executable code inside classify_hit(). (2) The "OPEN, NOT OBSERVED" note about
+NGINX_PORT:-8000 was already resolved by step 1 of that same session -- it is
+prose at line 151 quoting the deleted D-43 fallback.
+
+
+Measured 2026-11-27, correcting D-59 in the entry that follows it.
+
+D-59 says "TWO MEASURED DEFECTS FIXED HERE". Both writes REFUSED:
+  utils/status.sh      anchor -> 0   REFUSE   write_rc=1
+  utils/git_hygiene.sh anchor -> 0   REFUSE   write_rc=1
+The commit message repeated both claims. The structural gate printed FAIL=2
+and COMMIT BLOCKED, which is the only reason a false claim did not enter
+history. The gate is now two-for-two on catching this exact class.
+
+THE STATUS FINDING WAS NEVER A DEFECT. Step 1 printed:
+  status NGINX default : 0
+  status LITELLM default: 0
+and the file itself says at 141-145 that D-43 REMOVED the 8000/8001 fallback,
+the ports are left empty, every consumer is guarded, and the tool prints
+"port UNKNOWN". Line 123 is NGINX_PORT="". I based the finding on a grep from
+an EARLIER session (lines 139-140 of an older file) and never re-read the
+current bytes. This is the SAME error as the myclaude.sh USAGE collision one
+turn earlier: acting on a stale record while the live measurement contradicts
+it. Two turns, two instances, one cause.
+
+RULE, mechanical: a step is emitted only when the CURRENT measurement earns
+it. An anchor count of 0 means the change is already applied or the premise is
+wrong -- either way, do not emit the patch. And a ledger entry describing a
+fix must be written AFTER the read-back, never in the same batch as the write
+that might refuse.
+
+THE HYGIENE ANCHOR FAILED ON INDENTATION, NOT CONTENT. The substring count
+was 1; the patcher hardcoded four leading spaces and the file had moved after
+D-37 added five names to the exec-bit audit. Fix: DERIVE the indentation from
+the live line with re.match(r'[ \t]*', line). Never type what you can read --
+the same lesson as the regex probe that was rebuilt from memory instead of
+copied from the subject.
+
+OPEN, NOT OBSERVED: grep -cF 'NGINX_PORT:-8000' returns 1 while the full
+assignment form returns 0. Something survives in another shape -- prose
+quoting the deleted code, or a different expression. Step 1 of this session
+locates it. Until then no claim is made about it.
+
+DEFERRED, reason measured: the fresh-clone container acceptance pulls ~230 MB
+into a vhdx hosted on C:, at 3.7G / 100%. It waits for headroom.
+
+Missing ledger numbers at this write: [46].
+Reverting costs: a ledger that reports refused writes as completed fixes.
+
+---
+
+## D-61 -- An anchor must match CODE. Matching prose edits the wrong region.
+
+CORRECTED BY D-62. This entry says "the real executable verdict line has NOT
+been located". Step 1 of the SAME session located all five -- 417, 430, 435,
+444, 451 -- and they refute the premise of the whole patch. See D-62.
+
+
+Measured 2026-11-27. The hygiene patcher searched for the substring
+'REAL SECRET(S) PRESENT -- do not push'. Step 1 printed exactly one hit and
+showed it with cat -A:
+
+  106:  # gate prints "REAL SECRET(S) PRESENT -- do not push" on a clean repo.$
+
+The hash was visible. The line is a COMMENT inside classify_hit()'s header,
+explaining the false-positive fix. The patcher derived its indentation from
+that line and REPLACED it with a seventeen-line executable block: say(), a
+gh repo view call, and a case statement.
+
+WHY THIS IS WORSE THAN A FALSE COUNT. classify_hit is invoked as
+kind="$(classify_hit "$tok")" and must print exactly REAL or PLACEHOLDER.
+With the block injected it prints push-policy lines first, so kind becomes
+multi-line text and every REAL/PLACEHOLDER comparison misfires. It also makes
+a NETWORK call per scanned token. The security gate's classifier was broken.
+
+AND EVERY CHECK PASSED. bash -n clean -- the result is syntactically valid.
+The post-write assertions counted 'visibility=PRIVATE -> push PERMITTED' and
+found 1. The gate line 'hygiene PRIVATE branch' read its wanted value. Three
+green signals over a broken function, because none of them asked WHAT REGION
+was edited or WHETHER THE FUNCTION STILL RETURNS WHAT ITS CALLER PARSES.
+
+This is D-10 / N12 escalating. Ten prior instances produced a wrong COUNT.
+This one produced a wrong EDIT. The rule is no longer "strip comments before
+asserting" -- it is: an anchor used for WRITING must be verified to be
+executable code, and the enclosing function must be identified before the
+write. A substring hit is a location, not a target.
+
+CORRECTIVE ACTION: reverted utils/git_hygiene.sh from the backup taken before
+the patch. The real executable verdict line has NOT been located; step 1
+prints candidates and no further edit is made until it is read. Reverting is
+cheaper than guessing twice.
+
+STATUS.SH SETTLED, TWICE. Lines 141-145 state that D-43 removed the 8000/8001
+fallback and D-46 corrected the prose. The assignments are
+NGINX_PORT="${NGINX_PORT:-}" and LITELLM_PORT="${LITELLM_PORT:-}". The lone
+surviving 'NGINX_PORT:-8000' is at line 151, a COMMENT quoting the deleted
+code. There was never a defect. Two sessions proposed a patch for it.
+
+WHAT WORKED: the structural gate. FAIL=3 (cold sudo, dropin 3, edge 3) printed
+COMMIT BLOCKED -- the third time it has made a bad commit impossible rather
+than merely inadvisable. Without it, a broken security gate would be in
+history now.
+
+Missing ledger numbers at this write: [46].
+Reverting costs: a security gate whose classifier returns prose.
+
+---
+
+## D-62 -- The defect did not exist. Read the CURRENT behaviour before proposing a fix.
+
+Measured 2026-11-27, and it corrects D-60 and D-61 at the root.
+
+The hygiene gate was accused of printing "do not push" unconditionally, in
+conflict with bootstrap.sh's D-13/D-14 policy. Step 1 printed the REAL
+executable verdicts:
+
+  417  REAL SECRET IN THE TRACKED TREE -- do not commit or push
+  430  tree CLEAN; history holds REAL material (permanent, D-13).
+  435  history holds REAL material and remote=PUBLIC.
+  444  tree CLEAN; history holds REAL material; remote=$vis.
+  451  PASS (placeholders tolerated, real secrets: none)
+
+THE GATE WAS ALREADY VISIBILITY-SCOPED. It already distinguished PUBLIC from
+other visibility and already cited D-13. The string I searched for,
+'REAL SECRET(S) PRESENT -- do not push', existed ONLY in a comment at line 106
+explaining an OLD false-positive fix. Comment-stripped count: 0.
+
+So the patch was wrong twice. It targeted prose (D-61), and it proposed a
+change that had already been made. The second error is the more expensive one:
+even a perfectly anchored patcher would have added a duplicate policy branch
+to a function that already had one.
+
+THIRD INSTANCE of this class in three sessions: myclaude.sh's USAGE heredoc
+(already MC_USAGE_EOF), status.sh's 8000/8001 defaults (already removed by
+D-43), and now this. Each time the finding came from a grep captured in an
+EARLIER session and was never re-read against the live file.
+
+RULE, mechanical: before proposing a fix, print the CURRENT executable
+behaviour -- not a historical grep, not a comment, not a changelog. If the
+behaviour already matches the proposal, the correct action is NO ACTION, and
+the ledger records it as REFUTED so no future session re-derives it.
+
+BACKUP ORDERING, a second instrument defect found in the same output.
+cp -a PRESERVES THE SOURCE mtime, so four backups of the same file version all
+carried mtime Nov 25 20:04. `ls -t` cannot order them by creation time and
+picked one of four arbitrarily. They were identical, so the restore was
+correct by luck. The epoch in the FILENAME is the real backup time; sort on
+that, never on mtime.
+
+WHAT WORKED, twice in one session. The revert restored a clean classify_hit:
+injected block 0, gh calls inside 0, parses, body prints exactly REAL or
+PLACEHOLDER. And the structural gate printed FAIL=3 (cold sudo, dropin 3,
+edge 3) and COMMIT BLOCKED -- the fourth time it has made a bad commit
+impossible rather than merely inadvisable.
+
+Missing ledger numbers at this write: [46].
+Reverting costs: a fourth session spent patching a defect that is not there.
