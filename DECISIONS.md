@@ -2469,3 +2469,33 @@ impossible rather than merely inadvisable.
 
 Missing ledger numbers at this write: [46].
 Reverting costs: a fourth session spent patching a defect that is not there.
+
+---
+
+## D-63 -- A quarantine that leaves the artifact in the restore path is not a quarantine.
+
+Measured 2026-11-27. The revert of the classify_hit injection saved the broken
+file as backups/hygiene.bad.<epoch>. That name still matches the hygiene.* glob
+every restore uses, and because it was written today its mtime is the NEWEST --
+so `ls -t | head -1`, the selector used by the revert itself, would now choose
+the broken file and re-inject the defect. D-62 recorded the mtime-ordering
+hazard and left the trap armed. Renamed to BAD-DO-NOT-RESTORE-hygiene.bad.* so
+no restore glob can reach it; bytes kept as evidence. Select backups by the
+FILENAME EPOCH, never mtime: cp -a preserves the source mtime, so four backups
+of one version share a timestamp.
+
+SECOND, OPEN, measured not assumed: two allocators, two policies.
+  myclaude.sh:148  bind(("",0)) twice -- kernel-assigned, independent
+  install.sh:301   for ((port=8000; ...)) -- fixed scan start
+  install.sh:311   LITELLM_PORT=$((NGINX_PORT + 1)) -- fixed offset
+The selftest prints "free-port scan produced 8000/8001" on every run. Not a pin
+(nothing is written to .env) but deterministic, against a directive that says
+dynamic only. Same two-writer class as D-04/D-05, which was closed for nginx and
+never examined for ports. Also unverified: _port_free reads ss -tulnH, which
+cannot see a DNAT-published port with no userland proxy -- docker publishes
+8000 for another project on this box. NOT OBSERVED whether ss reports it free.
+
+CORRECTION to D-62: its verdict line numbers (417/430/435/444/451) were read
+from the PRE-revert 21709-byte file. The live 20736-byte file measures 413/418/
+430. The behaviour claim stands; the coordinates were stale by the revert's own
+delta. Cite behaviour, not line numbers.
