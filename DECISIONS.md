@@ -3212,3 +3212,58 @@ An allowlist derived from a partial enumeration can break those probes, so
 the set is completed before the change is applied to the live edge.
 
 Reverting costs: an unauthenticated 1.46 MB map of every admin endpoint.
+
+---
+
+## D-80 -- Brace balance is not structure, and bash -n cannot lint a heredoc payload.
+
+Measured 2026-11-27. The allowlist patch wrote an INVALID nginx config to the
+live site and to one of the two writers. nginx -t:
+
+  [emerg] location "/" is outside location "^/(admin|config|keys|spend|ui)"
+
+CAUSE. The patcher anchored on the line CONTAINING the admin regex and inserted
+the catch-all at anchor+1. In install.sh the deny is a ONE-LINER, so anchor+1 is
+at server level and correct. In myclaude.sh the deny is MULTI-LINE, so the
+anchor is the OPENING BRACE and anchor+1 is INSIDE the block. nginx forbids a
+prefix location nested in a regex location. The live site is the myclaude.sh-
+rendered form, so the live edit inherited the same defect. One anchor logic,
+two shapes, only one of them safe.
+
+THREE CHECKS PASSED OVER AN INVALID ARTIFACT.
+1. Brace balance: before=0 after=0, because "location / { return 404; }" is
+   self-balanced. Balance proves COUNT, not STRUCTURE -- it is blind to nesting.
+2. bash -n: both writers parse, because the nginx config lives inside a heredoc
+   the shell never parses.
+3. The commit gate: grep -cF 'location / { return 404; }' = 1 in both. It
+   counted PRESENCE, never PLACEMENT, and never rendered the output.
+For a config generator the only meaningful gate is to RENDER the artifact and
+LINT IT WITH THE TARGET PARSER. That check is added here.
+
+CONSEQUENCE, stated plainly. set -e aborted the block at nginx -t, so
+systemctl reload NEVER RAN. The running master kept the OLD denylist config,
+which means /openapi.json remained public AND the on-disk config was invalid --
+so any future reload, restart, or `myclaude restart` would fail at its own
+nginx -t gate. A broken config on disk with a healthy running process is a
+latent outage, not a success.
+
+THE COMMIT MESSAGE EXECUTED A COMMAND FROM PROSE. git commit -F - <<MSG is an
+UNQUOTED heredoc, so backticks expand. The message contained `import prisma`,
+bash ran it, and the shell printed "Command 'import' not found ... imagemagick".
+The published message now reads "does  unconditionally" -- the mechanism was
+silently deleted by command substitution. Prose containing backticks must never
+go through an unquoted heredoc; use <<'MSG' with a token and parameter expansion.
+
+MY OWN VERDICT LOGIC CONTRADICTED MY OWN MEASUREMENT. The edge-vs-backend table
+labelled /admin "PROXIED (edge==backend)" because both returned 404. The very
+next section measured /admin as text/html 146 bytes -- nginx's own 404 page --
+while the backend returns JSON. Status equality does not prove proxying when
+both sides 404. I named that ambiguity and then used status equality anyway.
+Content-type is the discriminator.
+
+USED-PATH SET COMPLETED, and it earns the allowlist: probe_think_stream.py,
+diag_paths.py and probe_cancel.py use only /v1/chat/completions and
+/v1/messages. Nothing in the product needs any other path.
+
+Reverting costs: an invalid config on disk that blocks every reload, and an
+admin API schema still reachable through the edge.

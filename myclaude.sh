@@ -294,10 +294,10 @@ server {
     # the whole control. A denylist is the wrong shape long-term -- an
     # allowlist (/v1/ + health, deny the rest) is the structural fix.
     location ~ ^/(admin|config|keys|spend|ui) {
-    location / { return 404; }
         deny all;
         return 404;
     }
+    location / { return 404; }
 }
 NGINX_EOF
 
