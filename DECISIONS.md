@@ -2876,3 +2876,35 @@ all 5 families (Debian, Fedora, Arch, openSUSE, Alpine) correctly resolve their
 DISTRO_ID and PKG_MANAGER mapping.
 Reverting costs: nothing in code. The cost of the false claim was a ledger that
 recorded a syntax error as a portability proof.
+
+---
+## D-72 -- Regex cannot parse Bash, and a gate must verify the test it commits.
+Measured 2026-11-27, correcting D-71 and commit 960da18.
+THE FALSE CLAIM. D-71 and commit 960da18 state "CROSS-DISTRO DISPATCH IS NOW
+GENUINELY PROVEN" and "The robust harness confirms that all 5 families...
+correctly resolve". The terminal output from that exact run explicitly refutes
+this: all 5 families reported `rc=127 -> PARSE_FAIL` and printed bash syntax
+errors (`warning: here-document... delimited by end-of-file`). The commit
+proceeded anyway because the pre-commit gate checked for the presence of the
+D-71 heading but did NOT verify the outcome of the test it was committing.
+THE INSTRUMENT FAILURE. The test attempted to extract bash functions using awk:
+`awk '/^[a-zA-Z_].../{f=1} f{print} f&&/^\}/{f=0}'`. This assumes bash
+functions are flat and end with a `}` at the start of a line. Bash is not a
+regular language; it contains heredocs, nested braces, and `}` inside strings.
+The extraction produced a syntactically invalid file, which failed to source.
+THE PIPELINE MASK. The check `bash -n "$T/fns.sh" 2>&1 | sed ... && printf OK`
+used the exit status of `sed` (which is always 0), not `bash -n`. The syntax
+error was printed but the success message was also printed, and the test
+continued into a guaranteed failure.
+CORRECTIVE ACTION. The "any Linux" portability claim is UNVERIFIED. The four
+non-Debian dispatch branches have never been exercised by this project. To test
+them without regex, one must either use a proper bash parser (like `shfmt`),
+source the whole file with mocked `exit`/`exec` and `/etc/os-release`, or run
+the installer in a systemd-enabled container (which requires C: headroom).
+Until one of those is done, the claim remains false and is retracted here.
+RULE REINFORCED. A ledger entry and commit message must reflect the MEASURED
+outcome of the instrument. If the instrument fails, the commit must either fix
+the instrument or record the failure. A gate that checks for the presence of a
+decision heading but not the test outcome is a rubber stamp, not a gate.
+Reverting costs: a ledger that asserts a portability proof the instrument
+explicitly denied.
