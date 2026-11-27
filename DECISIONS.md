@@ -2634,3 +2634,44 @@ D-65 CORRECTED IN PLACE. The structural gate printed FAIL=3 and COMMIT BLOCKED
 -- sixth time it has made a bad commit impossible rather than inadvisable.
 
 Reverting costs: an installer whose port helper captures a wrapper banner.
+
+---
+
+## D-67 -- Harden BOTH writers, and do not depend on a foreign TMPDIR.
+
+Measured 2026-11-27, after D-66 landed and was proven observable: two
+consecutive selftests produced 45469/46829 then 45795/47621, all inside the
+measured ephemeral range 44620-48715. Different ports on identical input is
+dynamic allocation demonstrated, not asserted.
+
+THE DNAT HYPOTHESIS IS REFUTED A SECOND TIME. ss shows 8000 held by
+tcp LISTEN 127.0.0.1:8000 with backlog 50 -- a PLAIN local socket, visible to
+ss -- and docker publishes 8000 = 0. So _port_free correctly avoided it and
+the scan adapted. The allocator change is justified by CONSISTENCY between the
+two writers and by the kernel never returning a bound port, not by an observed
+blind spot. The narrower justification is the honest one.
+
+EE1 PARITY, the real remaining defect. install.sh was hardened in D-66;
+myclaude.sh still called BARE python3 with NO filter in get_free_port. It works
+today only because `source venv/bin/activate` puts venv/bin first in PATH, so
+python3 resolves to a real binary. That is ORDERING, NOT A DEFENCE: with no
+venv -- a fresh clone before install_python_deps, or a deleted venv -- the
+guard skips activation, system python3 is used, and the measured MPS-ADMIT
+banner would be captured AS THE PORT. Same class as the bug that cost six days
+on tests/env.sh. Both writers now use an absolute interpreter and an
+all-digits, range-checked filter. A failed allocation now ABORTS instead of
+proceeding with an empty port, and identical ports are rejected rather than
+assumed impossible.
+
+FOREIGN TMPDIR, fixed at the source. install.sh used tdir="$(mktemp -d)",
+which honours TMPDIR=/home/ML/veda/.veda/tmp -- another project's tree. The
+acceptance gate must not depend on a foreign directory existing or being
+writable. The scratch is now created with TMPDIR=/tmp explicitly.
+
+LIMITATION STATED: the if/fi balance helper counts words on non-comment lines.
+A string containing "if" would miscount. It agreed with bash -n here; bash -n
+remains the authoritative check and the balance assertion is only a faster,
+region-local diagnostic.
+
+Reverting costs: a launcher that captures a wrapper banner as its port when
+the venv is absent, and an acceptance gate that writes into another project.
