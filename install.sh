@@ -531,7 +531,13 @@ server {
     client_body_timeout 120s;
     client_header_timeout 60s;
     send_timeout 3600s;
-    location / {
+    # D-79: ALLOWLIST, not denylist. MEASURED through the edge: /openapi.json
+    # serves 1465038 bytes UNAUTHENTICATED, enumerating 105 admin routes;
+    # /redoc 200, /swagger 307; /login /key/generate /model/new /guardrails
+    # return 405 -- which is LiteLLM rejecting the METHOD, i.e. PROXIED, not
+    # denied. Five hand-named prefixes cannot cover a framework's surface.
+    # Permit only what the product uses (/v1*, /health/*), deny the rest.
+    location ~ ^/(v1(/|$)|health/) {
         limit_req zone=api_key_limit burst=10 nodelay;
         limit_req_status 429;
         limit_req_log_level warn;
@@ -555,6 +561,7 @@ server {
     # the whole control. A denylist is the wrong shape long-term -- an
     # allowlist (/v1/ + health, deny the rest) is the structural fix.
     location ~ ^/(admin|config|keys|spend|ui) { deny all; return 404; }
+    location / { return 404; }
 }
 NGINX_EOF
     sudo ln -sf /etc/nginx/sites-available/myclaude /etc/nginx/sites-enabled/myclaude
