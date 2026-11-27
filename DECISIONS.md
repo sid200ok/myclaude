@@ -1990,6 +1990,10 @@ entry that still reads as current.
 
 ## D-54 -- A zero from a probe is not absence. CORRECTS D-53, which corrected a truth into a falsehood.
 
+SUPERSEDED BY D-58. "Probe defect, not absence" was half right and the wrong
+half was acted on. The probe's PATTERN was defective -- an escaped dot where
+the path has a slash. The engine and the transport were never at fault.
+
 Measured 2026-11-27. D-52 said tests/env.sh's header documents ./tests/env.sh as
 a VALIDATOR. An anchored probe returned 0. D-53 concluded the header lines were
 "recalled from an earlier paste, not read from the file on disk", marked them
@@ -2021,6 +2025,12 @@ Reverting costs: a false correction, pushed, that discredits a true measurement.
 ---
 
 ## D-55 -- A conditional written as prose is not a computed verdict.
+
+SUPERSEDED BY D-58. "Cause NOT OBSERVED" was recorded when the evidence had
+been on screen since the first probe: re.escape(lit) with lit copied from the
+subject matched, while my hand-typed pattern did not. That difference WAS the
+diagnosis. The control I built next reproduced my own typo, so it could not
+see it.
 
 Measured 2026-11-27, correcting D-54 in the entry that follows it.
 
@@ -2178,3 +2188,60 @@ impossible instead of inadvisable. Promises do not compose; preconditions do.
 
 Missing ledger numbers at this write: [46].
 Reverting costs: a sixth session spent re-deriving a one-character typo.
+
+---
+
+## D-58 -- A control built from the same belief as the subject is not a control.
+
+Measured 2026-11-27, closing D-53 through D-57.
+
+THE CAUSE, one character: my pattern was ^#   \./tests\.env\.sh -- an escaped
+DOT where the path has a SLASH. It searched for tests.env.sh. grep's 0 was
+correct. Correct pattern -> 1. No engine defect, no transport corruption, no
+contradiction. Five sessions spent on my own typo.
+
+WHY IT SURVIVED FIVE SESSIONS. Every "independent" control I built constructed
+its expectation BY HAND from my mental model of the filename:
+
+    want = "^#" + " "*3 + BS+"." + "/tests" + BS+"." + "env" + BS+"." + "sh"
+
+That encodes the same typo. Ordinals matched, both patterns failed, and the
+branch printed "Contradiction inside re itself". A control that shares its
+premise with the thing under test cannot detect an error in that premise.
+
+The genuinely independent control was re.escape(lit) with lit COPIED FROM THE
+SUBJECT. It returned True on the FIRST probe. The answer was on screen for
+five sessions and I labelled it "half right" instead of reading it.
+
+RULE: derive the expectation from the artefact, never from memory of the
+artefact. If the control and the subject agree on a premise, the control is
+not independent -- it is a restatement.
+
+THE DECISIVE DATUM, mislabelled when it arrived: a SYNTHETIC correct string
+also failed re.match. A correct subject failing proves the PATTERN is wrong.
+The print beside it said "if False, the engine really is at fault" -- an
+unconditional sentence asserting the opposite of what the measurement meant.
+D-15 again, inside the instrument diagnosing D-15.
+
+FALSE FINDING withdrawn: splitlines()=91 vs split(chr(10))=92 is a TRAILING
+NEWLINE, not an exotic separator. 91 + 1 = 92 is normal.
+
+THIRTEENTH instrument defect, third percent failure: "%s" % (d[0] if d else
+"none") where d[0] is a TUPLE. % reads a tuple as multiple arguments. The
+prose rule has a sibling -- a % substitution whose value is a tuple needs a
+wrapper tuple, or use .format().
+
+CORRECTION to commit 79e9edc: its message says "D-53 through D-56 are corrected
+in place". Only D-56 carried a marker at that write. D-54 and D-55 were
+unmarked and are marked here. The gate checked D-56 alone -- the same scope
+mismatch as D-23: the check must cover exactly what the claim covers.
+
+WHAT WORKED, and it is the one thing worth keeping from this arc: the
+STRUCTURAL GATE. Checks and git commit in ONE block behind a FAIL counter
+printed FAIL=3 and COMMIT BLOCKED on a cold sudo cache. Nine prior overrides
+were promises to read more carefully. This was the first time the design made
+the commit IMPOSSIBLE rather than inadvisable. Promises do not compose;
+preconditions do.
+
+Missing ledger numbers at this write: [46].
+Reverting costs: a sixth session re-deriving a one-character typo.
