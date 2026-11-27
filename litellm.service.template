@@ -38,7 +38,12 @@ RestrictRealtime=yes
 RestrictSUIDSGID=yes
 RemoveIPC=no
 PrivateDevices=no
-ProtectProc=full
+# MEASURED 2026-11-27: ProtectProc=full is NOT a valid systemd value
+# (valid: no, default, invisible, ptraceable). systemd logged
+# "Failed to parse ProtectProc=full, ignoring: Invalid argument" and STARTED
+# THE UNIT ANYWAY -- verify returned rc=0. The hardening was silently absent
+# in the template AND in the live unit. invisible preserves the intent.
+ProtectProc=invisible
 ProcSubset=all
 
 # Capabilities (drop all, add only needed)
@@ -51,6 +56,10 @@ LimitNPROC=infinity
 MemoryMax=infinity
 MemoryHigh=infinity
 CPUQuota=200%
+# CPUAccounting is a no-op on systemd >= 240 (accounting is always on) and is
+# reported as "removed and ignored" there. It is KEPT because systemd < 240
+# (CentOS 7 = 219) REQUIRES it for CPUQuota= to take effect. Removing it would
+# trade a harmless warning here for a real regression on the RHEL family.
 CPUAccounting=yes
 MemoryAccounting=yes
 IOAccounting=yes
@@ -64,7 +73,11 @@ RestartPreventExitStatus=255
 # Startup
 ExecStartPre=/bin/bash -c 'test -f __REPO_DIR__/config.yaml || exit 1'
 ExecStartPre=/bin/bash -c 'test -r __REPO_DIR__/.env || exit 1'
-ExecStart=__VENV_DIR__/bin/litellm --config __REPO_DIR__/config.yaml --port __PORT__ --host 0.0.0.0
+# SECURITY (measured): the backend was bound to 0.0.0.0, so anything reaching
+# the port directly bypassed nginx's per-key 30 r/m limit AND its admin deny
+# (/admin /config /keys /spend -> 404). nginx proxies to 127.0.0.1, and every
+# consumer in this repo uses loopback, so the backend never needs to be routable.
+ExecStart=__VENV_DIR__/bin/litellm --config __REPO_DIR__/config.yaml --port __PORT__ --host 127.0.0.1
 
 # Logging
 StandardOutput=journal

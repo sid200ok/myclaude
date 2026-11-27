@@ -2971,6 +2971,12 @@ environment, not the product itself.
 ---
 
 ## D-75 -- A gate that checks a heading cannot verify a claim.
+QUALIFIED BY D-76. "Both failures are INSTRUMENT failures, not product verdicts"
+was correct for the ExecStart error (my map sent __VENV_DIR__ to venv/bin/python3;
+the real map is ${INSTALL_DIR}/venv) and for the nginx pid/log permissions. It was
+NOT correct as a blanket claim: re-linted with the REAL map, ProtectProc=full is a
+REAL defect -- an invalid value systemd silently ignores. See D-76.
+
 
 Measured 2026-11-27. The previous commit wrote D-74 and titled its message
 "D-70". The gate checked grep -c '^## D-70' and read 1 -- because D-70 ALREADY
@@ -3006,3 +3012,59 @@ STILL NOT PROVEN, unchanged: "any Linux" (four of five dispatch branches), the
 systemd/nginx stages of a real install, and uninstall.sh's destructive path.
 Per D-31 the dev-box disk is EXCLUDED from product readiness; it is an
 operational note, not a launch gate.
+
+---
+
+## D-76 -- rc=0 is not a verdict. Two real defects behind a passing exit code.
+
+Measured 2026-11-27, with the render map read from install_systemd_service rather
+than guessed: __SERVICE_USER__=SERVICE_USER, __REPO_DIR__=INSTALL_DIR,
+__VENV_DIR__=INSTALL_DIR/venv, __PORT__=LITELLM_PORT. Tokens left: none.
+
+SYSTEMD-ANALYZE RETURNED 0 WHILE A HARDENING WAS DISCARDED. The current template
+produced two OURS lines: "Failed to parse ProtectProc=full, ignoring: Invalid
+argument" and "Support for option CPUAccounting= has been removed and it is
+ignored". rc=0 in both the current and the candidate render. A gate that read
+only the exit code would have called this VALID. The verdict must be computed
+from the parsed defect lines, and "ignoring" is a WARNING that still starts the
+unit -- so a silently-unapplied hardening scores green.
+
+DEFECT 1, SECURITY. The backend binds 0.0.0.0:45855 (ss measured) and the
+template ships --host 0.0.0.0. nginx is the ONLY enforcement point for the
+per-key 30 r/m limit and the admin deny (/admin /config /keys /spend -> 404).
+Anything reaching the port directly bypasses both. Scope stated precisely:
+concurrency_guard still caps 14/alias in-process and LiteLLM admin routes still
+require the master key -- what is lost is the QUOTA control and the DENY rule,
+not all authentication. Fixed to 127.0.0.1; nginx proxies to loopback and every
+consumer in the repo uses loopback, verified by scanning the artefacts before
+the write rather than by recalling it.
+
+DEFECT 2, HARDENING. ProtectProc=full is not a valid systemd value (no, default,
+invisible, ptraceable). Present in the template AND in the live unit, confirmed
+by systemctl cat. Changed to invisible, which preserves the intent.
+
+NOT APPLIED, deliberately: the A/B candidate also removed CPUAccounting,
+MemoryAccounting and IOAccounting and scored zero defects. Only CPUAccounting
+warned; the other two were silent. On systemd >= 240 they are no-ops, but on
+systemd < 240 (CentOS 7 = 219) CPUAccounting=yes is REQUIRED for CPUQuota= to
+work. The candidate passing HERE is not evidence about the RHEL family, which
+this product claims to support. Kept, with the trade-off recorded at the line.
+
+CORRECTS D-75: its blanket "both failures are instrument failures" was half
+right. The ExecStart "not executable: Not a directory" WAS mine -- the derived
+map sent __VENV_DIR__ to venv/bin/python3, yielding python3/bin/litellm. The real
+target venv/bin/litellm IS executable. ProtectProc was never an instrument artefact.
+
+THE TEMPLATE FIX DOES NOT FIX THE RUNNING UNIT. myclaude.sh seds only --port on
+the live unit; it does not re-render from the template. The live service keeps
+0.0.0.0 and ProtectProc=full until install.sh runs again or the unit is edited
+directly. That is an owner decision, recorded as open, not performed here.
+
+STILL NOT OBSERVED: MyClaude's ACTUAL nginx config. The linter now works
+(access_log off + temp paths inside scratch -> rc=0) but it tested a hand-written
+dummy. The real heredoc is install.sh:522-553. Also unobserved: whether
+99-memory.conf ships, while the template declares MemoryMax=infinity.
+
+Missing ledger numbers at this write: [46].
+Reverting costs: a backend reachable around its own rate limit and admin deny,
+and a hardening the file claims but systemd never applies.
