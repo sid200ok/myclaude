@@ -8,6 +8,57 @@ An entry marked SUPERSEDED is kept, not deleted: the measurement still stands,
 only the chosen action changed. A STATUS line records what was measured on a
 named date. NOT OBSERVED means the thing was not read — it is not absent.
 
+
+## INDEX
+
+Generated from the headings below. Newest last. Corrections are marked
+in place with SUPERSEDED BY / CORRECTED BY; read the marker first.
+
+- **D-24** — Forward a CONTRACT, do not fake an answer. And read the branch you change.
+- **D-25** — A dry run must not announce an install, and a test must reach the code it claims.
+- **D-26** — Measure the BRANCH, not the line number.
+- **D-27** — A truncated view is not a measurement. CORRECTS D-25.
+- **D-28** — Launch record, and the boundary of what was proven.
+- **D-31** — Production readiness is a FRESH-CLONE property, not a running-box property.
+- **D-33** — git clone tests HEAD, not the working tree.
+- **D-34** — ss -t omits Netid; ss -tu puts it back. Field 4 is not the address.
+- **D-35** — Derive the instrument's parameter from the code under test.
+- **D-36** — Check whether it is already fixed BEFORE proposing a fix.
+- **D-37** — The entry the code cites must exist.
+- **D-38** — Scope the DISCOVERY to the defect class, not to one file.
+- **D-39** — The file set that SHIPS is the one that matters.
+- **D-40** — Fix the INSTRUMENT, not the prose. And read the answer you already have.
+- **D-41** — A discarded stderr is a discarded diagnosis. And a default is a claim.
+- **D-42** — The command whose failure matters must never have its stderr hidden.
+- **D-43** — Read the branch before claiming it is wrong. Third false commit claim.
+- **D-44** — Record a PASS as loudly as a failure.
+- **D-45** — Read the path mechanism. Then prove the branch was reached.
+- **D-47** — A register of measurements must not contain a recollection.
+- **D-29** — A gate must be satisfiable. TREE is fatal; HISTORY is policy.
+- **D-30** — A discarded stderr is not a test result, and a sourced file is not an entrypoint.
+- **D-48** — A grep count is not the code. My own measurement refuted my diagnosis.
+- **D-49** — A hedge left standing after the measurement arrived.
+- **D-50** — A fix must cover the population its own verifier names.
+- **D-51** — A label is a claim, and a claim needs a gate.
+- **D-52** — A mode is a decision about the BRANCH, not about the file extension.
+- **D-53** — Cite the measurement you took, not the one you remember.
+- **D-54** — A zero from a probe is not absence. CORRECTS D-53, which corrected a truth into a falsehood.
+- **D-55** — A conditional written as prose is not a computed verdict.
+- **D-56** — A gate that lives in a different paste is not a gate.
+- **D-57** — SOLVED: the probe's pattern had a dot where the path has a slash.
+- **D-58** — A control built from the same belief as the subject is not a control.
+- **D-59** — Emit only the steps the measurement earned. And unknown is not a default.
+- **D-60** — A ledger entry may only claim what a read-back confirmed.
+- **D-61** — An anchor must match CODE. Matching prose edits the wrong region.
+- **D-62** — The defect did not exist. Read the CURRENT behaviour before proposing a fix.
+- **D-63** — A quarantine that leaves the artifact in the restore path is not a quarantine.
+- **D-64** — One allocator policy, and a measurement that answered nothing.
+- **D-65** — Derive every anchor, and measure every expected value.
+- **D-66** — A derived anchor does not validate the REPLACEMENT.
+- **D-67** — Harden BOTH writers, and do not depend on a foreign TMPDIR.
+- **D-68** — Sourced and executed are different shells. Measure in the right one.
+- **D-69** — The tracked tree is proven. "Any Linux" is not.
+
 ---
 
 ## D-01 — Ports are DYNAMIC ONLY. Pins are forbidden.
@@ -2731,3 +2782,47 @@ returned nothing. The socket claim stands, the ownership claim does not exist.
 
 Reverting costs: nothing in code. The cost of the false claim is a ledger that
 sends the next session hunting a hazard that cannot occur.
+
+---
+
+## D-69 -- The tracked tree is proven. "Any Linux" is not.
+
+Measured 2026-11-27. THE LAST UNRUN ACCEPTANCE TEST PASSED, and it cost 10 MB:
+
+  git clone --no-hardlinks ~/myclaude $T/clone   -> rc=0
+  tracked files: clone 797 == repo 797
+  venv NO, .env NO (both gitignored, as intended)
+  exec bits preserved: 40
+  install.sh --selftest FROM THE CLONE -> rc=0, 15 OK, [SELFTEST] PASS
+  ports 48043/45027 and 48237/46379, inside the measured range 44620-48715
+
+So the committed tree alone carries everything the installer's acceptance gate
+needs, with runnable permissions. The one-command promise is verified for the
+tracked tree. The expensive instrument (a container pulling ~230 MB) was never
+necessary for this question.
+
+WHAT IS STILL NOT PROVEN, and it is the other half of the original requirement:
+"any Linux". The clone ran on THIS distro. install.sh advertises Debian/Ubuntu,
+RHEL/Fedora, Arch/Manjaro, SUSE and Alpine, and four of those five dispatch
+branches have never been exercised. A wrong package name or a missing
+--noconfirm would fail a real install and no test here would see it.
+
+THE DISK CONSTRAINT IS NARROWER THAN I DESCRIBED. / has 714G free; only C: is
+full at 3.4G. Docker's data-root lives inside the WSL vhdx on C:, which is why
+the container was expensive and a local clone was cheap. "Waits for headroom"
+was true for docker and false for anything writing to the Linux filesystem.
+
+LEDGER COST, stated rather than hidden: 146 KB and 67 entries, ~293 KB of
+transient I/O per write on a full host. Sixteen recent entries correct my own
+instruments rather than record product decisions. The trail is worth keeping;
+the fix is an index, not a deletion.
+
+HOST-DEPENDENT ASSERTION LABELLED: the selftest prints ORIGINAL_USER=ML. That
+is correct here and is NOT a portable invariant -- on a foreign box it is that
+box's user. Do not read it as a cross-platform guarantee.
+
+STILL NOT OBSERVED: the systemd/nginx stages of a real install, uninstall.sh's
+destructive path, and the owner of 127.0.0.1:8000.
+
+Reverting costs: nothing in code. The cost of not measuring the dispatch is a
+portability claim nobody has tested.
