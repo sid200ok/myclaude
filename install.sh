@@ -538,6 +538,7 @@ server {
         proxy_pass http://127.0.0.1:${LITELLM_PORT};
         proxy_http_version 1.1;
         proxy_set_header Host \$host;
+        proxy_set_header Connection "";
         proxy_set_header X-Real-IP \$remote_addr;
         proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto \$scheme;
@@ -547,7 +548,7 @@ server {
         proxy_buffering off;
         proxy_request_buffering off;
     }
-    location = /health { access_log off; return 200 "healthy"; add_header Content-Type text/plain; }
+    location = /health { access_log off; return 200 "healthy\n"; add_header Content-Type text/plain; }
     location ~ ^/(admin|config|keys|spend) { deny all; return 404; }
 }
 NGINX_EOF

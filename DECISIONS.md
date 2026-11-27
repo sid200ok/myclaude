@@ -3068,3 +3068,52 @@ dummy. The real heredoc is install.sh:522-553. Also unobserved: whether
 Missing ledger numbers at this write: [46].
 Reverting costs: a backend reachable around its own rate limit and admin deny,
 and a hardening the file claims but systemd never applies.
+
+---
+
+## D-77 -- A fixed sleep is not a readiness check, and a static 200 is not health.
+
+Measured 2026-11-27. The live security remediation WORKED -- Uvicorn reports
+http://127.0.0.1:45855 -- but the block that verified it printed "bind now:
+NOT FOUND" and "edge: 200", and neither line meant what it appeared to.
+
+THE RACE. The unit became active at 16:36:20; Uvicorn logged "Application
+startup complete" at 16:36:30. The check ran after `sleep 8`, i.e. 16:36:28 --
+two seconds before the socket existed. NOT FOUND was true at that instant and
+says nothing about the fix. myclaude.sh already has wait_for() for exactly
+this; the remediation block did not use it.
+
+THE SIGNAL THAT CANNOT FAIL. The block's other evidence was nginx /health =
+200. That endpoint is `location = /health { return 200 "healthy"; }` -- nginx
+answers it ITSELF. It returns 200 with LiteLLM completely down. So the block
+had one instrument that was too early and one that is structurally incapable
+of reporting failure. A readiness signal must traverse the proxy:
+/health/liveliness through the edge, not the edge's own static return.
+
+THE MEMORY CAP DOES NOT SHIP, measured: 99-memory.conf tracked in repo = 0,
+present in /etc = YES, template MemoryMax=infinity. The live drop-in sets
+MemoryHigh=5.1G / MemoryMax=6.4G and its own comment blames the infinity
+defaults for five failed starts -- OOM-kill, Restart=on-failure, StartLimitBurst
+latch. A fresh install on ANY Linux therefore ships the unbounded config this
+host needed a hand-written file to survive. This is a product gap, not a
+dev-box quirk. Sizing is an owner decision (the host-local file uses 60 percent
+of MemTotal); it is recorded as OPEN rather than guessed into the template.
+
+TWO NGINX WRITERS, TWO OUTPUTS. install.sh's heredoc omits
+`proxy_set_header Connection "";` and returns "healthy"; myclaude.sh and the
+live rendered file have Connection "" and "healthy\n". With
+proxy_http_version 1.1 a cleared Connection header is what enables upstream
+keepalive. This is a CONSISTENCY defect of the D-04/D-05 class -- one file, one
+contract -- not a functional break, and it is stated at that size. install.sh
+is now at parity; both anchors were derived and the backslash built with
+chr(92) rather than typed.
+
+DENY COVERAGE, NOW LOAD-BEARING. With the backend on loopback, nginx is the
+SOLE enforcement point for the per-key limit and the admin deny. The rule is
+^/(admin|config|keys|spend), which does not match /ui -- where LiteLLM serves
+its admin UI. Measured through the edge in this session rather than asserted.
+
+CORRECT TOOL, recorded so it is not second-guessed: `systemctl restart` reused
+the unit's --port, so .litellm_port and .nginx_port stayed valid and nginx
+needed no edit. The ledger's warning about raw restart skipping allocation
+applies to CHANGING ports; preserving them was the goal here.
