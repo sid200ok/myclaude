@@ -166,7 +166,11 @@ install_dependencies() {
             PKG_MANAGER="dnf"
             PKG_UPDATE="dnf makecache -q >/dev/null 2>&1"
             PKG_INSTALL="dnf install -y"
-            DEPS=(nginx python3 python3-venv curl jq procps)
+            # D-88: python3-venv does not exist on ANY RPM distro (measured: names
+# and provides, whole RPM index). python3-virtualenv does. procps-ng is
+# the canonical Fedora name; the bare "procps" alias is NOT OBSERVED
+# here, so the measured name is used rather than an unverified alias.
+            DEPS=(nginx python3 python3-virtualenv curl jq procps-ng)
             CERTBOT_DEPS=(certbot python3-certbot-nginx)
             PKG_CHECK="dnf list installed"
             ;;
@@ -182,7 +186,10 @@ install_dependencies() {
             PKG_MANAGER="zypper"
             PKG_UPDATE="zypper refresh -q >/dev/null 2>&1"
             PKG_INSTALL="zypper install -y"
-            DEPS=(nginx python3 python3-venv curl jq procps)
+            # D-88: python3-venv does not exist here either; python3-virtualenv does
+# (Leap 15.5/15.6 RPMs measured). "procps" IS a real openSUSE package
+# (Tumbleweed, Leap 16.x, 15.x measured) so it is deliberately UNCHANGED.
+            DEPS=(nginx python3 python3-virtualenv curl jq procps)
             CERTBOT_DEPS=(certbot python3-certbot-nginx)
             PKG_CHECK="zypper search -i"
             ;;

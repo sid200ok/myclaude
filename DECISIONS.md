@@ -3509,6 +3509,9 @@ claim reached history.
 ---
 
 ## D-86 -- grep -c counts LINES. And the portable source was measured, then ignored.
+CORRECTED BY D-87. The disk figure below is stale on arrival: it quotes 66M
+from the PREVIOUS turn while this turn's own df printed 5.9M and then 5.7M.
+
 
 Measured 2026-11-28. The edge patch landed and the false RED closed: edge_state
 reports GREEN, rc=0, emerg since the last apply 0, with all 11 historical emerg
@@ -3551,3 +3554,117 @@ which is the only reason no false claim reached history.
 DISK, emergency not backlog: C: measured 66M free at 100%, down from 279M. The
 guest has 793G free inside the vhdx so small writes reuse allocated blocks, but
 any Windows-side growth write can remount the box read-only.
+
+---
+
+## D-87 -- The launch blocker shipped. And ^} inside a heredoc is not a function end.
+CORRECTED BY D-88. Two claims here were refuted by the SAME turn that wrote them.
+(1) "Four of five dispatch branches remain unexercised" -- Step 2 exercised ALL
+FIVE before this entry was written: debian/apt-get, fedora/dnf, arch/pacman,
+opensuse-leap/zypper, alpine/apk, each with its own DEPS. (2) The disk figure
+quotes 5.7M while this turn's df printed 4.3G. Third consecutive instance of a
+number carried forward beside its own measurement.
+
+
+Measured 2026-11-28. THE FOUR-TURN BLOCKER IS CLOSED AND PUSHED. Commit ec71a34
+carries config_base.yaml, utils/edge_state.sh and this ledger; the gate read
+FAIL=0 with opus-5-5 answering 200 through the live edge, mapping present in
+config.yaml, six fallbacks intact, sites 1, aether directives 0.
+
+THE GATE ERROR WAS MINE, CONFIRMED BY ARITHMETIC. grep -c NG_RELOAD_E returned 4;
+grep -o | wc -l returned 6. Line 120 alone carries three occurrences. grep -c
+counts LINES. The patch was correct and the expected value was wrong -- the same
+class as GUESSES=1 against a measured 2, and pat len 22 against an expected 20.
+The check is now behavioural: edge rc=0 plus the label matching the window.
+
+THE PORTABLE SOURCE IS NOW PRIMARY, AND IT NEEDS NO PRIVILEGE. With a COLD sudo
+cache the new row still printed "last apply (newest worker) 2026-11-28
+01:06:21" while every journal-derived row said UNKNOWN. /proc/<pid>/stat plus
+/proc/stat btime is world-readable; ps and date -d are GNU. The arithmetic is
+portable BY CONSTRUCTION -- it has NOT been run on busybox, and that is the
+honest label, not "works on busybox".
+
+D-86's DISK FIGURE WAS STALE IN THE ENTRY WRITTEN THIS TURN. It quotes 66M while
+the same session measured 5.9M and 5.7M. Corrected in place above.
+
+THE CROSS-DISTRO INSTRUMENT FAILED FOR A DIAGNOSABLE REASON. The extractor was
+awk '/^func() {/{f=1} f{print} f&&/^}/{f=0}'. install_nginx_config()'s heredoc
+body contains } at COLUMN ZERO -- the nginx server block's closing brace. awk
+read it as the end of the shell function and truncated mid-heredoc, so the
+extracted file ended with an unterminated LIMIT_EOF and every family printed the
+same syntax error. ^} does not mean "function end" inside a heredoc. Four of
+five dispatch branches remain unexercised; that is an instrument gap, not a
+product defect. The corrected extraction takes the bounded region between
+detect_distro and check_existing_installation, which contains no heredoc.
+
+DISK IS NOW AN EMERGENCY, NOT A BACKLOG NOTE. C: 279M -> 66M -> 5.7M across three
+turns, with errors=remount-ro armed. Today's writes survived only because the
+vhdx already holds 793G of allocated free blocks that small writes reuse. Any
+Windows-side growth write can remount the box read-only. Windows action, no WSL
+shutdown required.
+
+STILL OPEN, named not guessed: the memory cap does not ship (live unit carries
+99-memory.conf with max 6.4G; the template declares MemoryMax=infinity and the
+drop-in is untracked) -- Step 1 measures it before any patch. The systemd/nginx
+stages of a real install and uninstall.sh's destructive path remain NOT
+OBSERVED. The tracked tree itself is proven: 797 files, 40 exec bits, --selftest
+PASS from a clone.
+
+---
+
+## D-88 -- Branch selection is not package existence. Two install-breakers found.
+
+Measured 2026-11-28. PORTABILITY DISPATCH IS NOW PROVEN. The bounded region
+between detect_distro (133) and check_existing_installation (241) contains ZERO
+heredocs, extracts to 108 lines and parses. Under five faked os-release files
+every family named its own manager and deps: debian/apt-get, fedora/dnf,
+arch/pacman, opensuse-leap/zypper, alpine/apk. The four-of-five gap is closed.
+
+AND THAT PROOF IMMEDIATELY EXPOSED WHAT IT COULD NOT SEE. The simulation proves
+BRANCH SELECTION. It does not prove PACKAGE EXISTENCE -- which is the question a
+real install asks. Queried the distro package indices over HTTPS, at zero disk
+cost:
+
+  python3-venv        "No package found of name python3-venv" across the whole
+                      RPM index, names AND provides. It is a Debian-only name.
+  python3-virtualenv  58 RPMs: Fedora 43/44/45/Rawhide, EPEL 9/10, AlmaLinux 8,
+                      openSUSE Leap 15.5/15.6, Mageia.
+
+So dnf install -y ... python3-venv and zypper install -y ... python3-venv both
+ABORT. Two of five advertised families could not install, and no test on this
+Debian box could ever see it. Both branches now use python3-virtualenv. Debian's
+python3-venv is a real apt package and is deliberately UNCHANGED.
+
+THREE OF FOUR SUSPICIONS REFUTED, and this is the part worth keeping. I suspected
+"procps" was wrong on Arch, Alpine and openSUSE. Measured: Arch procps-ng declares
+provides ["libproc2.so=1-64","procps","sysvinit-tools"]; Alpine procps-ng lists
+procps first among 17 provides; openSUSE ships real procps RPMs for Tumbleweed and
+Leap 16.x/15.x. ALL THREE RESOLVE. "Fixing" them would have churned three correct
+branches -- the fourth instance of that class in this ledger. Only Fedora's bare
+alias is unverified, so that branch uses the canonical procps-ng, which IS
+measured. Using a measured name to remove an unknown is not the same as asserting
+a defect that was never observed, and the comment says so.
+
+THE MEMORY CAP DOES NOT SHIP, and the formula is now DERIVED not guessed. Live
+drop-ins are 99-memory.conf and myclaude.conf; MemoryMax=6890192896 (6571 MiB),
+MemoryHigh=5511315456 (5256 MiB). The template declares MemoryMax=infinity,
+git ls-files finds no 99-memory, and the only repo mentions are uninstall.sh and
+bootstrap.sh -- references, not a writer. MemTotal 11216760 kB; floor(/1024)=10953
+MiB; int(10953*0.6)=6571; int(6571*0.8)=5256. That reproduces BOTH live values
+byte-for-byte. A fresh clone therefore gets NO memory ceiling while this box runs
+under one. Not patched blind: utils/dropin_apply.sh is the ONE drop-in writer and
+its apply()/render() bytes must be read before a sibling writer is added, or the
+project gains a second writer to one destination -- the drift already paid for
+three times.
+
+OWNER DIRECTIVE REGISTERED: dev-box disk is IGNORED. Not a readiness criterion,
+not ranked, no Windows action proposed. This supersedes the repeated P0 ranking.
+
+INSTRUMENT LESSON: name the question the decision depends on. "Does the dispatch
+pick the right branch" and "does that branch's package list exist" are different
+questions, and only the second breaks an install. The cheap instrument for the
+second is the distro's own package index -- no container, no image, no disk.
+
+STILL NOT OBSERVED: the systemd/nginx stages of a real install, uninstall.sh's
+destructive path, and Fedora's bare procps alias. The tracked tree itself is
+proven: 797 files, 40 exec bits, --selftest PASS from a clone.
