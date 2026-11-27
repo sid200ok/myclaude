@@ -57,6 +57,22 @@ general_settings:
   health_check_interval: 120
 
 router_settings:
+  # MEASURED 2026-11-28: Claude Code v2.1.332 sends model=claude-opus-5-5
+  # by default. The six scenes define 16 aliases and that is NOT one of them,
+  # so a fresh clone answered 400 on the user's FIRST message. A/B proved it:
+  # claude-opus-5-5 -> 400, claude-opus-5 -> 200, same key, same route.
+  # model_group_alias is a Router kwarg (verified present in the installed
+  # signature), so this is declarative -- no new module, no scene edits, and
+  # build_config.sh uses cp, so these bytes reach config.yaml verbatim.
+  # The first three names were MEASURED missing. The -1m forms follow this
+  # repo's established convention and are preventive, not observed.
+  # Add a line here when Anthropic ships a new default; do not pin the client.
+  model_group_alias:
+    claude-opus-5-5: claude-opus-5
+    claude-sonnet-5-5: claude-sonnet-5
+    claude-haiku-5-5: claude-haiku-5
+    claude-opus-5-5-1m: claude-opus-5-1m
+    claude-sonnet-5-5-1m: claude-sonnet-5-1m
   routing_strategy: "simple-shuffle"
   allowed_fails: 2
   cooldown_time: 30

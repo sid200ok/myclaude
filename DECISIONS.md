@@ -3374,3 +3374,180 @@ remain unexercised.
 
 Reverting costs: a gate that fails on correct output, which trains everyone
 to ignore it.
+
+---
+
+## D-83 -- The product must answer the model name the client sends.
+
+Measured 2026-11-28, from the ARTEFACT rather than from memory: the six scene
+files were read in full and counted. 74 deployments, 16 aliases, and the
+inventory reconciles exactly -- 27 ultra + 28 super-vl + 13 nano-omni +
+6 lightning. claude-opus-5-5 is NOT among the 16.
+
+Claude Code v2.1.332 sends that name by default. So git clone, install.sh, then
+claude answers 400 on the FIRST MESSAGE. The one-command promise failed at the
+last hop, and no prior test could see it because every probe used a served
+alias. The owner's workaround pinned ~/.claude/settings.json to claude-opus-5;
+that fixes one machine and ships to nobody.
+
+FIX, declarative: router_settings.model_group_alias maps the new names to the
+existing NVIDIA-backed pools. The kwarg was verified PRESENT in the installed
+Router signature before any config was written. build_config.sh line 19 is
+`cp config_base.yaml config.yaml` followed by cat of the scenes -- a TEXT
+concatenation, not a YAML round-trip -- so the bytes land verbatim and there is
+no re-serialisation risk. Assertion 7 reads router_settings.fallbacks; the
+patcher asserts all six fallback entries survived before the atomic replace.
+
+Three names were MEASURED missing (opus-5-5, sonnet-5-5, haiku-5-5). The three
+-1m forms follow this repo's established naming convention and are preventive,
+labelled as such in the config comment rather than passed off as observed.
+
+THE GATE TESTS BEHAVIOUR, NOT TEXT. Whether /v1/messages consults
+model_group_alias was NOT OBSERVED. The commit gate re-runs the A/B against the
+live edge and requires HTTP 200; a present config key with a still-400 response
+BLOCKS the commit. Sixteen prior corrections were earned by gating on the
+presence of a fix instead of its effect.
+
+TWO SUSPICIONS REFUTED BY THE SAME PASTE: models/gen_scenes.py.bak.* exists on
+disk and git status --porcelain returned 0, so it is ignored, not staged. And
+build_config.sh does not re-dump YAML, so the mapping cannot be mangled.
+
+Dev-box disk is EXCLUDED from product readiness by owner directive. C: measured
+279M this turn, the lowest in the arc; recorded as an operational fact, not a
+launch gate. Small text writes reuse blocks already allocated inside the vhdx,
+which has 793G free.
+
+---
+
+## D-84 -- A window bounded by process birth measures history, not the current apply.
+CORRECTED BY D-85. Three claims in this entry are refuted by the same session
+that wrote it. (1) "/proc/<pid> mtime is the process start epoch and works on
+busybox" -- MEASURED FALSE: ps said Nov 28 00:36:18 while /proc mtime said
+00:43:19 for the SAME pid, 421 seconds apart. (2) "nginx -T ... referenced
+aether nowhere" -- the measured count was 1. (3) "Disabled reversibly ... aether
+untouched and proven so" -- the disable REFUSED and the site is still enabled.
+
+
+Measured 2026-11-28. The alias fix was PROVEN -- opus-5-5, sonnet-5-5, haiku-5-5
+and opus-5 all answered 200 through the live edge -- and the commit gate blocked
+it on edge rc=1. The red was FALSE, and every coordinate in the same report
+said so: disk 45761 == bound 45761 == auth 45761 == declared 45761, backend 45631
+owned by MainPID, no foreign listeners, pins dynamic-only.
+
+The sole red was EMERG_SINCE=11. edge_state bounds emerg by
+ActiveEnterTimestamp, which is the MASTER's birth and DOES NOT MOVE ON RELOAD.
+Measured: master born Nov 24 06:40:11, newest worker born Nov 28 00:36:18. The
+window spanned four days and every port generation in them. Of the emerg, TEN
+named the OLD port 45041 and ZERO named the live 45761. The E7 fix bounded the
+count to avoid the last-400-lines trap; it chose the wrong anchor.
+
+Correct bound: the LAST APPLY, i.e. the newest worker's start. /proc/<pid> mtime
+is the process start epoch and works on busybox, unlike ps -o lstart=. The
+master-start count is retained as history so nothing is hidden.
+
+Also corrected: the RED text prescribed a RESTART for "disk != bound" when disk
+EQUALLED bound, and EDGE_NOTE rendered a leading "; " because the clause
+appended to an empty string. A verdict must name the check that failed.
+
+THE STRAY SITE WAS MYCLAUDE'S, NOT AETHER'S. sites-enabled held two symlinks,
+myclaude and myclaude.bak-aether, and readlink -f proved BOTH resolve to
+sites-available/myclaude. nginx -T loaded the same listen 45761 twice and
+referenced aether nowhere. The concrete cost: NG_SITES went 1 -> 2, so
+myclaude.sh chose RELOAD instead of the sole-site FULL RESTART. Under D-04 a
+reload cannot re-key a limit_req zone. It worked here only because the key did
+not change -- the apply policy was silently degraded by a stray file. Disabled
+reversibly, with the target recorded; aether untouched and proven so.
+
+Cost of the false red, stated plainly: a proven launch-blocker fix sat
+uncommitted while the instrument argued with its own measurements.
+
+---
+
+## D-85 -- A guard that matches its own subject's filename blocks its own fix.
+
+Measured 2026-11-28. Three refutations, all of my own claims, all produced by
+probes I wrote to validate them.
+
+THE PORTABLE SOURCE WAS NOT PORTABLE OR CORRECT. I proposed /proc/<pid> mtime as
+the process-start epoch and wrote it into D-84. The comparison probe printed
+ps = Nov 28 00:36:18 and /proc mtime = 00:43:19 for the SAME worker pid -- 421
+seconds apart. The mechanism is NOT OBSERVED; what is measured is that the
+source disagrees with ps, so it cannot bound the window. The fix uses
+ps -o lstart=, which is measured to agree, and falls back to the master start
+when ps or date cannot supply it. GNU-dependent, stated rather than claimed
+portable.
+
+THE AETHER GUARD MATCHED A FILENAME. nginx -T prints "# configuration file
+<path>" for every file it dumps, so the path sites-enabled/myclaude.bak-aether
+matched grep -ci aether. The guard therefore refused its own correct action.
+Fourteenth self-match, and the first where the pattern matched the SUBJECT'S
+NAME rather than prose about it. The check now excludes those header lines and
+tests directives only.
+
+THE ANCHOR WAS TYPED, NOT COPIED. The measured line is
+    SINCE="$(date -d "@${NG_START_E}" '+%Y-%m-%d %H:%M:%S')"
+and my anchor omitted the + in the date format. It matched 0 and the patch
+refused. The bytes were printed in section 1 of the same turn. Fifth instance
+of authoring an anchor from memory beside its own measurement.
+
+THE TWO FILES ARE DIFFERENT. sites-enabled/myclaude.bak-aether resolves to
+sites-available/myclaude -- the LIVE site. sites-available/myclaude.bak-aether
+is a SEPARATE stale copy on the previous generation's ports 45041/45855, and
+cmp says it is not identical to the live site. Only the symlink needs
+disabling; the stale available file is inert and is kept as evidence.
+
+nginx itself confirmed the duplicate is ignored at server level:
+[warn] conflicting server name "_" on 0.0.0.0:45761, ignored. The cost was never
+a broken vhost -- it was NG_SITES 1 -> 2, which made myclaude.sh choose reload
+over the sole-site full restart, and under D-04 a reload cannot re-key a zone.
+
+COST, stated plainly: a launch-blocker fix proven by A/B (opus-5-5 -> 200) has
+sat uncommitted across three turns while instruments failed. The structural
+gate blocked every one of those commits, which is the only reason no false
+claim reached history.
+
+---
+
+## D-86 -- grep -c counts LINES. And the portable source was measured, then ignored.
+
+Measured 2026-11-28. The edge patch landed and the false RED closed: edge_state
+reports GREEN, rc=0, emerg since the last apply 0, with all 11 historical emerg
+retained as context. The gate then blocked the commit on
+"reload window present 4 (want 6)".
+
+THE EXPECTED VALUE WAS WRONG, NOT THE PATCH. NG_RELOAD_E occurs SIX times across
+FOUR lines -- the if-condition line alone carries three occurrences. grep -c
+counts matching LINES. Measured 4 is correct. Same class as GUESSES=1 against a
+measured 2, and "pat len 22 (expected 20)". An expected value derived from my
+belief about the text rather than from the instrument's semantics. The check is
+now behavioural: edge rc=0 and the report label matching the window, not a
+count of a variable name.
+
+THE PORTABLE SOURCE WAS MEASURED AND THEN IGNORED. Section 4 of the same turn
+compared three sources on two nginx workers: ps -o lstart= epoch 1795815378;
+/proc/<pid>/stat field 22 + /proc/stat btime / CLK_TCK epoch 1795815378, delta 0;
+/proc/<pid> mtime epoch 1795815799, delta 421. The /proc/stat arithmetic is pure
+file reads and integer division -- it works on busybox. I wrote ps + date -d,
+both GNU, and documented the limitation as unavoidable. It was not unavoidable;
+the measurement disproving it was printed directly above the patch. Now primary,
+with ps as fallback.
+
+THE REPORT MISLABELLED ITS OWN WINDOW. It printed "nginx master started
+Nov 24" then "emerg SINCE that start 0" -- but 0 is since the LAST APPLY
+(Nov 28 00:36:18), not since master start. The count was right and the label was
+false: D-15 inside the artifact written to fix D-15's sibling. A row naming the
+last-apply timestamp is now printed, and the count row says LAST APPLY.
+
+CONFIRMED, not asserted: the aether guard matched a FILENAME. nginx -T prints
+"# configuration file /etc/nginx/sites-enabled/myclaude.bak-aether:"; total
+matches 1, header-excluded 0. The guard had refused its own correct action.
+With headers excluded the duplicate symlink was disabled reversibly, nginx -t
+passed, sites went 2 -> 1, and /health stayed 200. aether was never touched.
+
+COST: the alias fix, proven by A/B (opus-5-5 -> 200), has been blocked for four
+turns by instrument defects of my own. The structural gate blocked every one,
+which is the only reason no false claim reached history.
+
+DISK, emergency not backlog: C: measured 66M free at 100%, down from 279M. The
+guest has 793G free inside the vhdx so small writes reuse allocated blocks, but
+any Windows-side growth write can remount the box read-only.
