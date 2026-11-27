@@ -282,7 +282,12 @@ server {
     }
 
     # Never expose LiteLLM admin surface
-    location ~ ^/(admin|config|keys|spend) {
+    # D-78: /ui was NOT covered. MEASURED through the edge: /ui -> 307,
+    # /ui/ -> 200. LiteLLM serves its admin UI there. With the backend on
+    # loopback nginx is the SOLE enforcement point, so a missed route is
+    # the whole control. A denylist is the wrong shape long-term -- an
+    # allowlist (/v1/ + health, deny the rest) is the structural fix.
+    location ~ ^/(admin|config|keys|spend|ui) {
         deny all;
         return 404;
     }

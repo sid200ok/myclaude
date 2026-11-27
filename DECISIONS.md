@@ -3117,3 +3117,47 @@ CORRECT TOOL, recorded so it is not second-guessed: `systemctl restart` reused
 the unit's --port, so .litellm_port and .nginx_port stayed valid and nginx
 needed no edit. The ledger's warning about raw restart skipping allocation
 applies to CHANGING ports; preserving them was the goal here.
+
+---
+
+## D-78 -- A denylist misses routes. The probe found one that answers 200.
+
+Measured 2026-11-27, through the live edge, with the backend already on loopback.
+
+CONFIRMED EXPOSURE. The admin deny is ^/(admin|config|keys|spend). Probed:
+/admin 404, /config 404, /keys 404, /spend 404, /ui 307, /ui/ 200. LiteLLM serves
+its admin UI at /ui and it was reachable. Severity stated precisely: the login
+page is exposed, so this is attack-surface exposure and a FALSE SECURITY CLAIM
+in the README -- not unauthenticated admin access, since LiteLLM still requires
+the master key. What was lost is the deny rule and the surface reduction.
+
+WHY IT MATTERS MORE NOW. The backend was moved to 127.0.0.1, so nginx is the
+SOLE enforcement point for the per-key limit and the admin deny. A denylist
+that misses a route is the entire control failing.
+
+STRUCTURAL, named not guessed: a denylist of hand-enumerated admin paths loses
+to a framework that adds routes. The correct shape is an ALLOWLIST -- permit
+/v1/ and the health routes, deny everything else. That is a larger behavioural
+change and needs the used-path set measured first. This entry closes the
+MEASURED hole in both writers; the allowlist is the follow-up, with the wider
+route enumeration and the product's own path set captured in the same session.
+
+README CONTRADICTED MEASUREMENT. Performance table said /metrics returns 400
+(telemetry false). Measured 401. Security row listed four denied paths and
+implied the admin surface was closed. Both corrected.
+
+MEMORY CAP, formula DERIVED rather than guessed. MemTotal 10.7 GiB; live
+MemoryMax=6571M is 60 percent of MemTotal and MemoryHigh=5256M is 80 percent of
+MemoryMax. That is a portable policy, not a magic number, and it is what a
+fresh install should compute. The template still ships infinity, which the
+host-local drop-in's own comment blames for five failed starts. Sizing remains
+an owner decision; the arithmetic is now measured so the change is derived.
+
+ANOMALY, NOT OBSERVED: /v1/models returns 500 where an unauthenticated model
+list should be 401. Body and journal captured rather than speculated about.
+
+THE RACE LESSON HELD. The bind was POLLED and found in 1s. The previous sleep 8
+fired two seconds before the socket existed. That correction is now in the gate.
+
+Reverting costs: an admin UI reachable through the only enforcement point, and
+a README that claims it is denied.
