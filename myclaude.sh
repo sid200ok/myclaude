@@ -145,7 +145,19 @@ PY
 }
 
 get_free_port() {
-    python3 -c 'import socket; s=socket.socket(); s.bind(("",0)); print(s.getsockname()[1]); s.close()'
+    # D-67: EE1 parity with install.sh. Bare python3 can be a wrapper that
+    # prints an ADMIT banner on STDOUT -- MEASURED on this host. This file
+    # escaped it only because venv/bin/activate puts venv/bin first in PATH:
+    # ordering, not a defence. With no venv the banner becomes the "port".
+    # Absolute interpreter AND an all-digits line filter, range-checked.
+    local _py _p
+    _py="$(type -P python3 2>/dev/null || echo /usr/bin/python3)"
+    _p="$("$_py" -c 'import socket;s=socket.socket();s.bind(("",0));print(s.getsockname()[1]);s.close()' 2>/dev/null | grep -E '^[0-9]{1,5}$' | tail -1)"
+    if [[ "$_p" =~ ^[0-9]+$ ]] && (( _p >= 1024 && _p <= 65535 )); then
+        printf "%s\n" "$_p"
+    else
+        return 1
+    fi
 }
 
 wait_for() {   # wait_for <url> <tries> <label>
@@ -173,8 +185,16 @@ case "${1:-start}" in
     start|"")
         load_env
         # D-01: DYNAMIC ALLOCATION ONLY, and only now that we know we are starting.
-        LITELLM_PORT="$(get_free_port)"
-        NGINX_PORT="$(get_free_port)"
+        LITELLM_PORT="$(get_free_port)" || true
+        NGINX_PORT="$(get_free_port)" || true
+        # D-67: a failed allocation must ABORT, not proceed with an empty port.
+        # The kernel cannot hand out the same free port twice in a row here, but
+        # assert it rather than assume it -- two identical ports would make nginx
+        # proxy to itself.
+        if [ -z "$LITELLM_PORT" ] || [ -z "$NGINX_PORT" ] || [ "$LITELLM_PORT" = "$NGINX_PORT" ]; then
+            echo "port allocation failed (litellm='$LITELLM_PORT' nginx='$NGINX_PORT')" >&2
+            exit 1
+        fi
 
         echo "Starting MyClaude Proxy System..."
         echo "Cleaning up old port and PID files..."

@@ -819,7 +819,10 @@ selftest() {
     fi
     local fails=0 tdir self
     self="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/$(basename -- "${BASH_SOURCE[0]}")"
-    tdir="$(mktemp -d)"
+    # D-67: mktemp -d honours TMPDIR, which on this box is
+    # /home/ML/veda/.veda/tmp -- ANOTHER project's tree. MyClaude's acceptance
+    # gate must not depend on a foreign directory existing or being writable.
+    tdir="$(TMPDIR=/tmp mktemp -d)"
     printf '[SELFTEST] scratch=%s  (nothing outside this directory is written)\n' "$tdir"
 
     _ok()  { printf '  OK   %s\n' "$*"; }
