@@ -3267,3 +3267,110 @@ diag_paths.py and probe_cancel.py use only /v1/chat/completions and
 
 Reverting costs: an invalid config on disk that blocks every reload, and an
 admin API schema still reachable through the edge.
+
+---
+
+## D-81 -- A check that was RUN is not a check that was ADDED.
+CORRECTED BY D-82. This entry says "The check is now a tracked file,
+utils/nginx_lint.sh, so the claim is true rather than aspirational." The file
+was created and FAILED: RENDER_LINT=FAIL, rc=1, on BOTH writers. It also says
+"the render lint confirms it rather than assuming it" about install.sh -- the
+lint never passed for either writer. Existence is not conformance (D-49). The
+tool is fixed in D-82 and only then does the claim become true.
+
+
+Measured 2026-11-27. The security repair is closed and proven: the depth-derived
+placement moved the catch-all out of the admin regex block, nginx -t passed, the
+reload ran, and ten admin paths -- /openapi.json /redoc /swagger /ui/ /login
+/key/generate /model/new /guardrails /admin /docs -- all returned 404 while
+/health and /health/liveliness stayed 200. install.sh needed no change: its deny
+is a one-liner, so its catch-all was already at server level, and the render
+lint confirms it rather than assuming it.
+
+THE OVERCLAIM. Commit ad71569 says "the only meaningful gate is to render the
+artifact and lint it with the target parser; THAT CHECK IS ADDED HERE." The diff
+contains DECISIONS.md and myclaude.sh only. The render+lint ran as an ad-hoc
+paste; no tracked file gained it. The next session would have had no gate. Same
+class as the phantom utils/skills_install.sh: prose describing an artefact the
+diff does not contain. The check is now a tracked file, utils/nginx_lint.sh, so
+the claim is true rather than aspirational.
+
+SCOPE, closed at the same time. The ad-hoc harness synthesised a substitute
+limit_req_zone keyed on $http_x_api_key. The product's LIMIT_EOF block uses
+map $http_x_api_key $myclaude_client_key with an Authorization fallback, and
+that KEY is load-bearing (D-05): a zone keyed on Authorization alone is silently
+skipped for Claude Code. Linting a substitute proved placement while leaving
+the real contract untested. The tracked tool extracts BOTH heredocs.
+
+It exits 3 when nginx is absent -- NOT OBSERVED, never clean -- and creates its
+scratch with TMPDIR=/tmp so a foreign TMPDIR cannot redirect it.
+
+STILL OPEN, named not guessed: /v1/models returns 500 because litellm's auth
+exception handler imports prisma, which is absent, with DATABASE_URL unset --
+the failure path only, since a valid master key never reaches it. The memory cap
+does not ship: 99-memory.conf is untracked and the template declares
+MemoryMax=infinity, which that drop-in's own comment blames for five failed
+starts; the formula is derived (Max=int(MemTotal*0.6), High=int(Max*0.8)) and
+sizing is an owner decision. Cross-distro dispatch and uninstall.sh's
+destructive path remain unexercised.
+
+Reverting costs: a gate that exists only in a terminal scrollback.
+
+---
+
+## D-82 -- Widening a working check broke it. Shell vars and nginx vars are different.
+
+Measured 2026-11-27. utils/nginx_lint.sh was created as a tracked gate and
+FAILED on both writers with rc=1:
+
+  unexpanded variables ['$host', '$http_authorization', '$http_x_api_key',
+   '$myclaude_client_key', '$proxy_add_x_forwarded_for', '$remote_addr', '$scheme']
+
+Those are nginx's OWN RUNTIME VARIABLES. nginx evaluates them per request and
+they MUST appear literally in the rendered config. The writer is responsible
+only for SHELL variables, which in these files are UPPERCASE: NGINX_PORT,
+LITELLM_PORT.
+
+THE REGRESSION IS MINE, and it is precise. The ad-hoc harness used
+  \$\{?[A-Z_]+\}?          -- uppercase only -- and PASSED.
+The tracked tool used
+  \$\{?[A-Za-z_][A-Za-z0-9_]*\}?  -- both cases -- and FAILED.
+I widened the pattern while "improving" it and turned a working check into a
+broken one. The measured difference on the same extracted body: both-case = 7,
+UPPER-only = 0.
+
+FIX, and it checks BOTH directions. Absence of uppercase shell variables is
+only half the contract; an over-eager substitution could pass by stripping
+nginx's variables too. So the tool now also asserts that $host, $remote_addr,
+$scheme, $proxy_add_x_forwarded_for, $http_x_api_key and $myclaude_client_key
+SURVIVED. That is a named contract, independent of the regex under test --
+not a restatement of it, which is the D-58 lesson.
+
+D-81 CORRECTED IN PLACE. It recorded a broken tool as a working gate. Existence
+is not conformance -- the same defect D-49 named for [[ -f SKILL.md ]] passing
+a zero-byte file. A file that exits 1 is not a gate.
+
+A VACUOUS CHECK INSIDE THE GATE. chk "lint tool exec bit" compared
+git ls-files -s output to the EMPTY STRING, and ran BEFORE git add, so the
+file was untracked and the substitution was empty. Empty equals empty: it
+could only pass. The real check is lint tool mode = 100755 after staging. The
+decoration is removed.
+
+REFUTED, and it was my finding: the README security row ALREADY describes the
+allowlist and names /openapi.json, /redoc and /swagger. Measured at line 454.
+No edit was needed. Fourth instance of a finding drawn from a stale record
+instead of the live file.
+
+WHAT THE GATE DID RIGHT. It printed FAIL TRACKED render lint 1 (want 0) and
+COMMIT BLOCKED. The tool was broken, the ledger overclaimed, and neither
+reached history. That is the structural precondition working as designed.
+
+STILL OPEN, measured this session and unchanged: prisma absent from the venv
+with DATABASE_URL=0, so litellm's auth-exception handler raises instead of
+returning 401 -- failure path only. 99-memory.conf untracked with the template
+declaring MemoryMax=infinity, so the cap that prevented five failed starts
+does not ship. Cross-distro dispatch and uninstall.sh's destructive path
+remain unexercised.
+
+Reverting costs: a gate that fails on correct output, which trains everyone
+to ignore it.
