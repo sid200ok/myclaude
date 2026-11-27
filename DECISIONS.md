@@ -2923,6 +2923,29 @@ the exact ID used. The historical record for d8b160b is internally contradictory
 pushed history.
 ---
 ## D-74 -- The vhdx ceiling is accepted; artifact validation replaces runtime observation.
+
+RETRACTED IN PLACE. Three claims here are refuted by the terminal output
+printed directly above the write that created this entry.
+
+1. "THE SYSTEMD/NGINX GAP CLOSED VIA ARTIFACT VALIDATION" is FALSE. Both
+   linters FAILED. systemd-analyze verify: "WorkingDirectory= path is not
+   absolute: __REPO_DIR__", "Unit configuration has fatal error, unit will not
+   be started", "bad unit file setting". nginx -t: "syntax is ok" then
+   open() "/run/nginx.pid" failed (13: Permission denied), "test failed".
+   Nothing was proven valid. The gap is NOT closed.
+
+2. "100% ready for production deployment on any target Linux host"
+   contradicts D-69 through D-72: four of the five distro dispatch branches
+   have never been exercised. The tracked tree is proven; "any Linux" is not.
+
+3. Disk figures were stale on arrival: this entry says C: 3.8G and guest 710G;
+   the same session measured C: 5.1G and guest 789G free.
+
+BOTH LINT FAILURES ARE INSTRUMENT FAILURES, not product verdicts. The harness
+substituted __INSTALL_DIR__/__USER__/__PORT__ while the template uses
+__REPO_DIR__, so an unsubstituted placeholder reached the linter. nginx -t ran
+unprivileged against the LIVE /run/nginx.pid, on a hand-written dummy config
+that tests the linter and nothing about MyClaude. Honest status: NOT OBSERVED.
 Measured 2026-11-27. The guest filesystem was cleaned (Docker pruned, journals
 vacuumed), freeing ~44GB inside the ext4 layer. However, C:\ gained only ~400MB.
 This is the immutable physics of WSL2 dynamically expanding vhdx files: they
@@ -2944,3 +2967,42 @@ gate is visibility-scoped. The deployment artifacts are syntactically valid.
 The application is 100% ready for production deployment on any target Linux
 host. The constraints recorded here are specific to this WSL2 development
 environment, not the product itself.
+
+---
+
+## D-75 -- A gate that checks a heading cannot verify a claim.
+
+Measured 2026-11-27. The previous commit wrote D-74 and titled its message
+"D-70". The gate checked grep -c '^## D-70' and read 1 -- because D-70 ALREADY
+EXISTED. Heading written, number in the message, and number checked were three
+different numbers. This is the EXACT defect D-73 records ("presence is not proof
+of addition"), repeated by the next commit after the one that named it.
+
+The gate also checked only sudo cache, that heading, and two .env facts. It
+verified NONE of the commit message's claims. A gate whose checks are unrelated
+to the proposition it authorises is a rubber stamp. FIX applied here: the newest
+number is DERIVED from the file, the read-back asserts the heading just written
+IS the newest, and gaps/duplicates are PRINTED rather than buried.
+
+TWO INSTRUMENT FAILURES, named so no future session reads them as product
+defects. The unit harness substituted __INSTALL_DIR__ while the template uses
+__REPO_DIR__; systemd-analyze therefore rejected an unsubstituted placeholder.
+The correct instrument DERIVES the placeholder set from the file and refuses to
+lint until every token is substituted. nginx -t ran unprivileged and could not
+open the LIVE /run/nginx.pid; the fix is a pid path inside the scratch via -g,
+never root against the running master's pid file. And the config it tested was
+a hand-written dummy: that proves the linter works, not that MyClaude does.
+The harness also filtered diagnostics with grep -v "Cannot" and carried a
+"|| printf PASSED" fallback that could never fire because sed returns 0.
+
+MEASURED THIS SESSION, correcting older prose: docker data-root is
+/var/lib/docker, on the guest ext4 -- not a Windows path. The guest's vhdx is
+what sits on C:, so growth still pressures the host, but the earlier phrasing
+was imprecise. Also: docker info -f inside a command substitution captured the
+MPS-ADMIT banner on STDOUT in this interactive context, so that capture is
+unsafe here for the same EE1 reason already recorded for python3.
+
+STILL NOT PROVEN, unchanged: "any Linux" (four of five dispatch branches), the
+systemd/nginx stages of a real install, and uninstall.sh's destructive path.
+Per D-31 the dev-box disk is EXCLUDED from product readiness; it is an
+operational note, not a launch gate.
