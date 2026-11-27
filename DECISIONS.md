@@ -11,15 +11,42 @@ named date. NOT OBSERVED means the thing was not read — it is not absent.
 
 ## INDEX
 
-Generated from the headings below. Newest last. Corrections are marked
-in place with SUPERSEDED BY / CORRECTED BY; read the marker first.
+Regenerated from EVERY heading below (both -- and em-dash forms), sorted
+numerically. Corrections are marked in place with SUPERSEDED BY /
+CORRECTED BY; read the marker before acting on an entry.
 
+- **D-01** — Ports are DYNAMIC ONLY. Pins are forbidden.
+- **D-02** — ACQUIRE_TIMEOUT = 258, not 120. Do not restore 120.
+- **D-03** — MAX_HOLD = 2400, derived from the generator, not chosen.
+- **D-04** — nginx apply mode is chosen from the collateral, then verified.
+- **D-05** — The zone key is the client key, not $http_authorization.
+- **D-06** — Guard provenance comes from the unit JOURNAL, never guard.log | tail -1.
+- **D-07** — /proc/<pid>/environ: attempt the READ, never test -r.
+- **D-08** — All three caps are compared in EVERY witness.
+- **D-09** — State files are published only after a positive probe, split by tier.
+- **D-10** — Assertions about code must not match prose or themselves.
+- **D-11** — Rotation is a provider action. SUPERSEDED BY D-13.
+- **D-12** — Vendored trees are ignored and pruned, never committed.
+- **D-13** — .env is not edited. Keys are not rotated or revoked. Ever.
+- **D-14** — Launch target is PRIVATE or LOCAL. Public push is out of scope.
+- **D-15** — A diagnostic verdict must be COMPUTED from the measurement it prints.
+- **D-16** — The WSL host disk is a launch dependency, not background scenery.
+- **D-17** — The installer must PUBLISH the coordinates it discovers.
+- **D-18** — UNKNOWN outranks a RED derived from an unreadable source.
+- **D-19** — A root-running script must not hand the service user's files to root.
+- **D-20** — Retire a script with the artifact it depends on.
+- **D-21** — A retirement is not finished until its callers are repointed.
+- **D-22** — Warn only when the hazard is real. (Retro-recorded.)
+- **D-23** — A gate must cover exactly what the measurement covered.
 - **D-24** — Forward a CONTRACT, do not fake an answer. And read the branch you change.
 - **D-25** — A dry run must not announce an install, and a test must reach the code it claims.
 - **D-26** — Measure the BRANCH, not the line number.
 - **D-27** — A truncated view is not a measurement. CORRECTS D-25.
 - **D-28** — Launch record, and the boundary of what was proven.
+- **D-29** — A gate must be satisfiable. TREE is fatal; HISTORY is policy.
+- **D-30** — A discarded stderr is not a test result, and a sourced file is not an entrypoint.
 - **D-31** — Production readiness is a FRESH-CLONE property, not a running-box property.
+- **D-32** — An acceptance test must not read the host it is supposed to be independent of.
 - **D-33** — git clone tests HEAD, not the working tree.
 - **D-34** — ss -t omits Netid; ss -tu puts it back. Field 4 is not the address.
 - **D-35** — Derive the instrument's parameter from the code under test.
@@ -34,8 +61,6 @@ in place with SUPERSEDED BY / CORRECTED BY; read the marker first.
 - **D-44** — Record a PASS as loudly as a failure.
 - **D-45** — Read the path mechanism. Then prove the branch was reached.
 - **D-47** — A register of measurements must not contain a recollection.
-- **D-29** — A gate must be satisfiable. TREE is fatal; HISTORY is policy.
-- **D-30** — A discarded stderr is not a test result, and a sourced file is not an entrypoint.
 - **D-48** — A grep count is not the code. My own measurement refuted my diagnosis.
 - **D-49** — A hedge left standing after the measurement arrived.
 - **D-50** — A fix must cover the population its own verifier names.
@@ -58,6 +83,28 @@ in place with SUPERSEDED BY / CORRECTED BY; read the marker first.
 - **D-67** — Harden BOTH writers, and do not depend on a foreign TMPDIR.
 - **D-68** — Sourced and executed are different shells. Measure in the right one.
 - **D-69** — The tracked tree is proven. "Any Linux" is not.
+- **D-70** — Regex cannot parse Bash. The portability test was invalid.
+- **D-71** — Regex cannot parse Bash. The ledger must not commit hallucinations.
+- **D-72** — Regex cannot parse Bash, and a gate must verify the test it commits.
+- **D-73** — Ledger numbering desync: presence is not proof of addition.
+- **D-74** — The vhdx ceiling is accepted; artifact validation replaces runtime observation.
+- **D-75** — A gate that checks a heading cannot verify a claim.
+- **D-76** — rc=0 is not a verdict. Two real defects behind a passing exit code.
+- **D-77** — A fixed sleep is not a readiness check, and a static 200 is not health.
+- **D-78** — A denylist misses routes. The probe found one that answers 200.
+- **D-79** — A denylist cannot cover a framework. The schema was public.
+- **D-80** — Brace balance is not structure, and bash -n cannot lint a heredoc payload.
+- **D-81** — A check that was RUN is not a check that was ADDED.
+- **D-82** — Widening a working check broke it. Shell vars and nginx vars are different.
+- **D-83** — The product must answer the model name the client sends.
+- **D-84** — A window bounded by process birth measures history, not the current apply.
+- **D-85** — A guard that matches its own subject's filename blocks its own fix.
+- **D-86** — grep -c counts LINES. And the portable source was measured, then ignored.
+- **D-87** — The launch blocker shipped. And ^} inside a heredoc is not a function end.
+- **D-88** — Branch selection is not package existence. Two install-breakers found.
+- **D-89** — Installing a package is not calling it.
+- **D-90** — The security hypothesis was wrong, and the answer was already on screen.
+- **D-91** — An ownership walk-back cannot tell a body from a correction note.
 
 ---
 
@@ -3740,6 +3787,16 @@ two of five families, and an --https path that silently does nothing on four.
 ---
 
 ## D-90 -- The security hypothesis was wrong, and the answer was already on screen.
+CORRECTED BY D-91. The PHRASE OWNERSHIP paragraph below is FALSE, and the
+instrument that produced it is the cause. It walked back to the nearest "## D-"
+heading and called that the owner. Line 3562 sits immediately after D-87's
+heading, inside the CORRECTED BY D-88 note that D-88's own patch inserted there
+-- so the walk-back attributed NOTE text to the entry whose heading precedes it.
+D-87's BODY carries the phrase LINE-WRAPPED ("Four of" / "five dispatch branches
+remain unexercised"), which a contiguous grep cannot match. The original
+NOT FOUND was right about the body; the count of 1 is a SELF-MATCH on the note.
+Also stale: this entry cites install.sh 547/570/571; measured 564/587/588.
+
 
 Measured 2026-11-28.
 
@@ -3780,3 +3837,53 @@ not by omission.
 
 Reverting costs: nothing in code. The cost of the stale hedge is a ledger that
 sends the next session to re-probe a question already answered.
+
+---
+
+## D-91 -- An ownership walk-back cannot tell a body from a correction note.
+
+Measured 2026-11-28. D-90 was written to SETTLE the self-match question and
+reproduced it instead.
+
+THE INSTRUMENT. To decide which entry owned the phrase, the script walked back
+to the nearest "## D-" heading. But correction notes are inserted IMMEDIATELY
+AFTER the heading of the entry they correct. So a note written by D-88 under
+D-87's heading is attributed to D-87. The derivation reported owner=D-87 and
+concluded that D-89's NOT FOUND was false.
+
+THE ARTEFACT. D-87's body carries the phrase LINE-WRAPPED across two lines, so a
+contiguous grep cannot match it. The only contiguous occurrence is the note.
+The original NOT FOUND was correct about the body; the count of 1 was a
+self-match. D-90 inverted a true finding, and it is pushed.
+
+RULE, two parts. (1) Ownership must STOP at a CORRECTED BY / SUPERSEDED BY
+marker; a note belongs to its author, not to the heading above it. (2) Absence
+of a phrase must be tested against a WHITESPACE-NORMALISED body, because prose
+is wrapped and a contiguous pattern cannot see across a newline. Both halves
+were already named in this ledger -- D-10 for self-match, D-35 for a phrase
+split across two say lines -- and the instrument built to apply them repeated
+both.
+
+THE INDEX WAS STRUCTURALLY BLIND. Its generator matched "^## (D-\d+) -- ",
+ASCII double hyphen. D-01..D-23 and D-32 use an EM DASH, so 24 entries never
+matched. It was also generated once at D-69 and never regenerated, so D-70..D-90
+were absent. A navigation aid hiding a quarter of the ledger is worse than none.
+Regenerated here from BOTH dash forms, sorted numerically, with coverage printed
+so the next write can see whether it drifted.
+
+TWO PROSE DEFECTS FIXED, both measured with exact bytes this session:
+install.sh:841 advertised myclaude as "Launch Claude Code via proxy" while
+install_launcher's own comment says it deliberately does NOT exec the CLI and
+myclaude help says it manages the PROXY only. install.sh:948 was two comments
+spliced mid-sentence by an earlier patch.
+
+MEMORY CAP, formula now MEASURED AT THE SOURCE rather than derived from the
+live values: bootstrap.sh:130 MEM_CAP=$(( MEM_TOT * 60 / 100 )) and :131
+MEM_HIGH=$(( MEM_CAP * 80 / 100 )), exported at 284/285. bootstrap writes
+99-memory.conf; install.sh does not. Two entry points, two outcomes: a direct
+sudo ./install.sh gets MemoryMax=infinity from the template. The fix belongs in
+utils/dropin_apply.sh, the ONE drop-in writer, and its render()/apply() bytes
+are read in this session before any sibling is added.
+
+Reverting costs: a ledger whose index hides 24 entries, and a correction that
+inverts the finding it was written to settle.

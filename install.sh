@@ -838,7 +838,9 @@ print_summary() {
     echo "  4. Test with: myclaude"
     echo
     echo -e "${CYAN}Useful commands:${NC}"
-    echo "  myclaude                    # Launch Claude Code via proxy"
+    # D-91: myclaude manages the PROXY. It does not exec the Claude Code CLI.
+    echo "  myclaude                    # start the proxy (dynamic ports, health)"
+    echo "  myclaude help               # full command contract"
     echo "  sudo systemctl status myclaude  # Check service status"
     echo "  sudo journalctl -u myclaude -f  # View logs"
     echo "  sudo $INSTALL_DIR/uninstall.sh  # Uninstall"
@@ -945,7 +947,8 @@ selftest() {
     # ${ORIGINAL_HOME}/myclaude -- the DEVELOPER's repo, not the clone.
     # Measured: a clone under /home/ML/tmp.* still printed "occupied port
     # 45855/45041 correctly avoided", i.e. it tested the host. $self is
-    # already computed above from BASH_SOURCE, so it is the right source.: the hash set must mark KNOWN-LIVE ports as taken.
+    # already computed above from BASH_SOURCE, so it is the right source.
+    # D-91: the hash set must mark KNOWN-LIVE ports as taken.
     # If the awk field parse were wrong, discover_ports would hand out an
     # occupied port. Compare against ss for the live proxy/edge ports.
     local live_l live_n hp
