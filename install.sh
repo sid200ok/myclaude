@@ -297,36 +297,63 @@ discover_ports() {
     done < <( (ss -tulnH 2>/dev/null || ss -tuln 2>/dev/null | tail -n +2) | awk '{print $5}' )
     _port_free() { [[ ! -v _taken[$1] ]]; }
 
+    # D-66: ONE allocator policy, helper hardened against the EE1 banner.
+    # myclaude.sh uses bind(("",0)); install.sh scanned from a fixed 8000 and
+    # derived the backend as nginx+1 -- two writers, two policies (D-04/D-05).
+    # MEASURED: the selftest reported 8001/8002 after an earlier run reported
+    # 8000/8001, i.e. 8000 became occupied WITHIN one session. A fixed scan
+    # start is fragile; the kernel never returns a bound port.
+    # EE1 MEASURED: bare python3 captures an MPS-ADMIT banner on STDOUT
+    # (absolute /usr/bin/python3 does not). So: ABSOLUTE interpreter AND a
+    # digits-only line filter. Never trust raw captured stdout.
+    # Ephemeral range MEASURED here: 44620-48715, not the textbook range.
+    _kernel_port() {
+        local _py _p
+        _py="$(type -P python3 2>/dev/null || echo /usr/bin/python3)"
+        _p="$("$_py" -c 'import socket;s=socket.socket();s.bind(("",0));print(s.getsockname()[1]);s.close()' 2>/dev/null | grep -E '^[0-9]{1,5}$' | tail -1)"
+        if [[ "$_p" =~ ^[0-9]+$ ]] && (( _p >= 1024 && _p <= 65535 )); then
+            printf "%s" "$_p"
+        fi
+    }
     if [[ -z "$NGINX_PORT" ]]; then
-        for ((port=8000; port<=50000; port++)); do
-            if _port_free "$port"; then NGINX_PORT=$port; break; fi
-        done
+        NGINX_PORT="$(_kernel_port || true)"
+        if [[ -z "$NGINX_PORT" ]]; then
+            for ((port=8000; port<=50000; port++)); do
+                if _port_free "$port"; then NGINX_PORT=$port; break; fi
+            done
+        fi
     fi
     if [[ -z "$NGINX_PORT" ]]; then
-        log_error "Could not find free nginx port in 8000-50000 range"; exit 1
+        log_error "Could not allocate an nginx port"; exit 1
     fi
     log_info "Nginx port: $NGINX_PORT"
-
+    
     if [[ -z "$LITELLM_PORT" ]]; then
-        LITELLM_PORT=$((NGINX_PORT + 1))
-        if ! _port_free "$LITELLM_PORT"; then
-            for ((port=LITELLM_PORT+1; port<=50000; port++)); do
-                if _port_free "$port"; then LITELLM_PORT=$port; break; fi
-            done
+        LITELLM_PORT="$(_kernel_port || true)"
+        if [[ -z "$LITELLM_PORT" || "$LITELLM_PORT" == "$NGINX_PORT" ]]; then
+            LITELLM_PORT=$((NGINX_PORT + 1))
+            if ! _port_free "$LITELLM_PORT"; then
+                for ((port=LITELLM_PORT+1; port<=50000; port++)); do
+                    if _port_free "$port"; then LITELLM_PORT=$port; break; fi
+                done
+            fi
         fi
     fi
     log_info "LiteLLM port: $LITELLM_PORT"
 
     HTTPS_PORT=""
     if [[ "$ENABLE_HTTPS" == "true" ]]; then
-        for ((port=8443; port<=50000; port++)); do
-            if _port_free "$port"; then HTTPS_PORT=$port; break; fi
-        done
+        HTTPS_PORT="$(_kernel_port || true)"
+        if [[ -z "$HTTPS_PORT" ]]; then
+            for ((port=8443; port<=50000; port++)); do
+                if _port_free "$port"; then HTTPS_PORT=$port; break; fi
+            done
+        fi
         if [[ -z "$HTTPS_PORT" ]]; then log_error "Could not find free HTTPS port"; exit 1; fi
         log_info "HTTPS port: $HTTPS_PORT"
     fi
 
-    unset -f _port_free
+    unset -f _port_free _kernel_port
     log_success "Ports discovered: nginx=$NGINX_PORT, litellm=$LITELLM_PORT, https=${HTTPS_PORT:-not-enabled}"
 }
 
