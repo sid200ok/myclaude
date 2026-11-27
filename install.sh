@@ -366,7 +366,24 @@ discover_ports() {
 
 install_python_deps() {
     log_info "Setting up Python virtual environment..."
-    python3 -m venv "$INSTALL_DIR/venv"
+    # D-89: python3 -m venv is NOT provided by python3-virtualenv -- that
+    # package ships /usr/bin/virtualenv, a different mechanism. On RPM distros
+    # ensurepip is stripped from the stdlib, so `python3 -m venv` can fail even
+    # with python3 installed. D-88 replaced a non-existent package name with one
+    # that installs cleanly and is then NEVER CALLED. Every non-Debian branch
+    # already ships a virtualenv provider (arch python-virtualenv, alpine
+    # py3-virtualenv, fedora/opensuse python3-virtualenv), so the fallback is
+    # available on all five families. Try venv, fall back to virtualenv.
+    if ! python3 -m venv "$INSTALL_DIR/venv" 2>/dev/null; then
+        log_warn "python3 -m venv unavailable; trying virtualenv"
+        if command -v virtualenv >/dev/null 2>&1; then
+            virtualenv -p python3 "$INSTALL_DIR/venv"
+        else
+            log_error "neither python3 -m venv nor virtualenv is usable"
+            log_error "install the venv provider for this distro, then re-run"
+            exit 1
+        fi
+    fi
 
     # Verify venv was created successfully
     if [[ ! -f "$INSTALL_DIR/venv/bin/pip" ]]; then
@@ -617,8 +634,14 @@ setup_https() {
     log_info "Setting up HTTPS with Let's Encrypt for $TLS_DOMAIN..."
 
     if ! command -v certbot >/dev/null 2>&1; then
-        apt-get update -qq >/dev/null 2>&1
-        apt-get install -y certbot python3-certbot-nginx >/dev/null 2>&1
+        # D-89: these two lines hardcoded apt-get inside a five-family installer,
+        # with stderr DISCARDED, so on Fedora/Arch/SUSE/Alpine they failed silently
+        # and certbot --nginx then ran against a missing binary.
+        # install_dependencies already computes CERTBOT_DEPS and PKG_INSTALL per
+        # family and installs them when --https is set. Fail loudly instead.
+        log_error "certbot not found. Dependency installation was skipped or failed."
+        log_error "re-run without --no-deps:  sudo ./install.sh --https --domain $TLS_DOMAIN"
+        exit 1
     fi
 
     certbot --nginx -d "$TLS_DOMAIN" --non-interactive --agree-tos --email "admin@$TLS_DOMAIN" --redirect
