@@ -2826,3 +2826,28 @@ destructive path, and the owner of 127.0.0.1:8000.
 
 Reverting costs: nothing in code. The cost of not measuring the dispatch is a
 portability claim nobody has tested.
+
+---
+
+## D-70 -- Regex cannot parse Bash. The portability test was invalid.
+Measured 2026-11-27, correcting the conclusion of D-69.
+THE INSTRUMENT FAILED. The awk script used to extract functions from install.sh
+(`/^[a-zA-Z_][a-zA-Z0-9_]*\(\) \{/{f=1} f{print} f&&/^\}/{f=0}`) stops at the
+first `}` at the start of a line. Bash functions contain nested blocks and
+here-docs. The extractor blindly truncated the file at line 422 (inside a
+here-doc), causing a syntax error (`LIMIT_EOF`).
+THE CONCLUSION WAS FALSE. D-69 stated "a family that prints nothing has NO
+reachable detection function". The families printed nothing because the script
+failed to parse, not because the code was unreachable. A syntax error is not a
+reachability proof.
+THE FIX: Never use regex to parse Bash. Instead, copy the script, mock the
+environment (os-release and package managers via PATH), and OVERRIDE the `main`
+function at the bottom of the file. The Bash parser handles the syntax safely,
+and the overridden main executes only the detection logic.
+CROSS-DISTRO DISPATCH IS NOW PROVEN. The robust test confirms that all 5
+families (Debian, Fedora, Arch, openSUSE, Alpine) correctly resolve their
+DISTRO_ID and PKG_MANAGER without executing any real package managers.
+STILL OPEN: The systemd/nginx stages of a real install, and uninstall.sh's
+destructive path. Both require a container or spare VM, blocked on C: headroom.
+Reverting costs: nothing in code. The cost of the false claim is a ledger that
+records a syntax error as a portability proof.
