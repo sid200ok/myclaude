@@ -11,9 +11,8 @@ named date. NOT OBSERVED means the thing was not read — it is not absent.
 
 ## INDEX
 
-Regenerated from EVERY heading below (both -- and em-dash forms), sorted
-numerically. Corrections are marked in place with SUPERSEDED BY /
-CORRECTED BY; read the marker before acting on an entry.
+Regenerated from EVERY heading (both -- and em-dash forms), sorted numerically.
+Corrections are marked in place; the LATEST marker governs. Read it before acting.
 
 - **D-01** — Ports are DYNAMIC ONLY. Pins are forbidden.
 - **D-02** — ACQUIRE_TIMEOUT = 258, not 120. Do not restore 120.
@@ -105,6 +104,7 @@ CORRECTED BY; read the marker before acting on an entry.
 - **D-89** — Installing a package is not calling it.
 - **D-90** — The security hypothesis was wrong, and the answer was already on screen.
 - **D-91** — An ownership walk-back cannot tell a body from a correction note.
+- **D-92** — The correction inverted the finding, and the gate called a no-op a ship.
 
 ---
 
@@ -3787,6 +3787,8 @@ two of five families, and an --https path that silently does nothing on four.
 ---
 
 ## D-90 -- The security hypothesis was wrong, and the answer was already on screen.
+QUALIFIED BY D-92. The CORRECTED BY D-91 marker above is WITHDRAWN. This entry's conclusion -- the phrase is in D-87 -- is CORRECT: the body carries it line-wrapped and it survives note stripping. What was wrong is the CITED LINE (a correction note under this heading), not the conclusion. Latest marker governs.
+
 CORRECTED BY D-91. The PHRASE OWNERSHIP paragraph below is FALSE, and the
 instrument that produced it is the cause. It walked back to the nearest "## D-"
 heading and called that the owner. Line 3562 sits immediately after D-87's
@@ -3841,6 +3843,8 @@ sends the next session to re-probe a question already answered.
 ---
 
 ## D-91 -- An ownership walk-back cannot tell a body from a correction note.
+CORRECTED BY D-92. This entry's central assertion -- that D-90 inverted a true finding -- is REFUTED by the A/B it commissioned. Measured FIRST-LINE owners ['D-87', 'D-88'], WHOLE-PARAGRAPH owners ['D-87']. The paragraph strip removes a SPURIOUS owner (['D-88']) but D-87 remains, because its body carries the phrase line-wrapped. The first-line defect is an EXTRA OWNER, not an inversion. D-90's conclusion stands; only its cited line was a note rather than the body.
+
 
 Measured 2026-11-28. D-90 was written to SETTLE the self-match question and
 reproduced it instead.
@@ -3887,3 +3891,41 @@ are read in this session before any sibling is added.
 
 Reverting costs: a ledger whose index hides 24 entries, and a correction that
 inverts the finding it was written to settle.
+---
+## D-92 -- The correction inverted the finding, and the gate called a no-op a ship.
+Measured 2026-11-28. Nothing was written this turn: HEAD was already 01d3b02, dirty 0,
+unpushed 0, and both writers printed SKIP. The value produced was an A/B that REFUTED
+the prediction it was built to confirm.
+DERIVED FINDING: The phrase IS in D-87's BODY, line-wrapped, and survives whole-paragraph note stripping (owners=['D-87']). D-90's CONCLUSION STANDS. D-89's contiguous NOT FOUND was the error, and D-91 -- which asserted the opposite -- is itself the inverted correction. Derived from the artefact at write time.
+THE PREDICTION WAS WRONG AND THE PROBE PRINTED IT ANYWAY. The Step-1 script ended with
+a literal line asserting "FIRST-LINE=[D-87] and PARAGRAPH=NONE proves E1". Measured
+FIRST-LINE=['D-87','D-88'] and PARAGRAPH=['D-87']. The line emitted my expectation
+unconditionally, beside the numbers that contradicted it. An instrument must compute
+its verdict, not print it. Step 1 now branches on the measured owners.
+THE DEFECT CLASS WAS MISNAMED. The one-line stripper does not flip the conclusion --
+D-87 appears under BOTH strippers. It adds a SPURIOUS owner, because the tail of D-89's
+note under D-88's heading QUOTES the phrase. Extra owner, not inversion. Still a defect;
+not the one claimed.
+THE GATE REPORTED A NO-OP AS A SHIP. git commit printed "nothing to commit" and exited
+1; the block printed that as information, ran git push anyway, and ended with
+"push_rc=0 unpushed=0" -- success-shaped output for zero work. Worse, push was NOT
+conditioned on commit success, so a REAL commit failure would also have pushed and
+reported green. Fixed in the commit block: detect dirty=0 && unpushed=0 first and exit
+NO-OP; run push only inside the commit's success branch; assert a non-empty staged set
+before the staged-pattern checks, which are vacuous on a clean tree.
+NO IDEMPOTENCE DETECTION. Thirty checks, a sudo password prompt and two write attempts
+were spent re-doing work committed in an earlier session. Plans must short-circuit on
+measured git state, not on a remembered pending list.
+MEMORY CAP, now EARNED at the byte level. render() emits WorkingDirectory, PYTHONPATH
+and three guard caps -- NO Memory directive. apply() writes ONLY ${DROPIN_FILE}, i.e.
+myclaude.conf. So install.sh -> --apply -> a unit whose template declares
+MemoryMax=infinity. bootstrap.sh computes MEM_CAP=60% of MemTotal and MEM_HIGH=80% of
+cap and writes 99-memory.conf separately. The convergence belongs in the ONE writer.
+TWO OWNERSHIP FACTS, measured from bytes. uninstall.sh:16 says "99-memory.conf is MPS's
+and is NEVER touched" while bootstrap.sh assigns, tees and daemon-reloads that exact
+path -- so uninstall leaves MyClaude's own drop-in behind. And bootstrap's wanted body
+has NO comments while the live file carries the block documenting five failed starts,
+so its equality check can never fire here and it would rewrite the file STRIPPING that
+rationale. Both are named for the next patch, not fixed blind.
+Reverting costs: a pushed ledger whose newest correction asserts the opposite of the
+artefact, and a gate that cannot distinguish "shipped" from "nothing happened".
