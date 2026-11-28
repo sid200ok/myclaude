@@ -105,6 +105,7 @@ Corrections are marked in place; the LATEST marker governs. Read it before actin
 - **D-90** — The security hypothesis was wrong, and the answer was already on screen.
 - **D-91** — An ownership walk-back cannot tell a body from a correction note.
 - **D-92** — The correction inverted the finding, and the gate called a no-op a ship.
+- **D-93** — The memory ceiling ships in the ONE writer. Both entry points converge.
 
 ---
 
@@ -3929,3 +3930,38 @@ so its equality check can never fire here and it would rewrite the file STRIPPIN
 rationale. Both are named for the next patch, not fixed blind.
 Reverting costs: a pushed ledger whose newest correction asserts the opposite of the
 artefact, and a gate that cannot distinguish "shipped" from "nothing happened".
+---
+## D-93 -- The memory ceiling ships in the ONE writer. Both entry points converge.
+Measured 2026-11-28. The last measured product gap is closed. render() emitted
+no Memory directive and apply() wrote only myclaude.conf, so install.sh ->
+--apply left the template's MemoryMax=infinity -- the default the live
+99-memory.conf comment blames for five failed starts. bootstrap.sh computed
+the cap and wrote 99-memory.conf separately; two entry points, two outcomes.
+FIX, in the ONE writer. dropin_apply.sh now computes the ceiling from
+/proc/meminfo with the formula measured at bootstrap.sh:130-131:
+tot_mib=floor(MemTotal_kB/1024), cap=tot_mib*60/100, high=cap*80/100 -- High
+derived FROM THE TRUNCATED CAP, reproducing 6571M/5256M on the reference box
+exactly. MYCLAUDE_MEM_CAP / MYCLAUDE_MEM_HIGH, which bootstrap's delegate()
+already exported and NOTHING consumed, are honoured as overrides. render()
+emits MemoryHigh, MemoryMax, MemorySwapMax=0, OOMPolicy=continue,
+OOMScoreAdjust=-200; verify()'s disk witness now checks both memory values,
+so a drop-in without the ceiling is a DISAGREE, not a pass.
+ORDERING FACT, measured not assumed: DropInPaths applies 99-memory.conf THEN
+myclaude.conf -- digits sort before letters -- so myclaude.conf WINS. Bootstrap's
+comment "99- sorts last, so it wins" is false against myclaude.conf; it is true
+only among numbered files. After this patch our freshly computed values win
+over the legacy file, which is the desired convergence. On a fresh install
+there is no 99-memory.conf at all; the cap ships in OUR file, which uninstall
+removes -- no orphan.
+APPLIED on the supported path: --apply (atomic write + daemon-reload, NO
+restart). The running cgroup keeps its identical limits until the next start.
+--verify-only returns 0 with the memory witness included.
+ALSO FIXED THIS TURN, the commit template: subject and body were fused into one
+paragraph because no blank line separated them (visible in 4092cf9 and earlier).
+Subject, blank line, body -- from this commit onward. Pushed history is not
+rewritten.
+STILL OPEN, honestly scoped: the systemd/nginx stages of a real fresh install
+and uninstall.sh's destructive path (throwaway environment, never this box);
+/v1/models 500 on the auth-failure path (bounded, owner decision: document or
+measured pin bump); README truth-pass and tag.
+Reverting costs: a fresh install shipping MemoryMax=infinity again.

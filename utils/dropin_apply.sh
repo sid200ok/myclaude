@@ -201,6 +201,25 @@ CAP="14"
 # acquire_timeout bounds WAITING FOR A SLOT, max_hold bounds HOLDING one.
 ACQUIRE="258"
 HOLD="2400"
+# D-93: memory ceiling, computed here so BOTH entry points ship it.
+# Formula measured at bootstrap.sh:130-131, reproduced exactly:
+#   tot_mib = floor(MemTotal_kB/1024); cap = tot_mib*60/100;
+#   high = cap*80/100 (FROM THE TRUNCATED CAP -- the off-by-one lesson).
+# Reference box: 10953 MiB -> 6571M / 5256M, matching the live bytes.
+# bootstrap.sh exports MYCLAUDE_MEM_CAP / MYCLAUDE_MEM_HIGH; honoured here.
+_mc_kb="$(awk '/^MemTotal:/{print $2}' /proc/meminfo 2>/dev/null || echo 0)"
+case "${_mc_kb}" in ''|*[!0-9]*) _mc_kb=0 ;; esac
+_mc_tot=$(( _mc_kb / 1024 ))
+_mc_cap=$(( _mc_tot * 60 / 100 ))
+_mc_high=$(( _mc_cap * 80 / 100 ))
+if [ "${_mc_cap}" -lt 256 ]; then
+  printf 'dropin_apply: MemTotal unreadable or too small (%s MiB)\n' "${_mc_tot}" >&2
+  exit 1
+fi
+MEMCAP="${MYCLAUDE_MEM_CAP:-${_mc_cap}M}"
+MEMHIGH="${MYCLAUDE_MEM_HIGH:-${_mc_high}M}"
+MEMCAP="${MEMCAP%M}M"; MEMHIGH="${MEMHIGH%M}M"
+case "${MEMCAP%M}${MEMHIGH%M}" in *[!0-9]*) printf 'dropin_apply: invalid MEM_CAP/MEM_HIGH\n' >&2; exit 1 ;; esac
 USE_PROC=1
 
 MODE=""
@@ -258,6 +277,17 @@ Environment="MYCLAUDE_ACQUIRE_TIMEOUT=${ACQUIRE}"
 # Consequence: a reclaim at ~2400s is strong evidence of a GENUINE leak (see doctor
 # section 7 and tests/probe_cancel.py).
 Environment="MYCLAUDE_MAX_HOLD=${HOLD}"
+# D-93: memory ceiling ships in OUR drop-in so install.sh and myclaude.sh
+# converge. MEASURED DropInPaths order: 99-memory.conf THEN myclaude.conf
+# (digits sort before letters), so these values win over bootstrap's legacy
+# file -- same formula, freshly computed each start. The template's
+# MemoryMax=infinity is what the live 99-memory comment blames for five
+# failed starts; a direct install.sh previously shipped it unbounded.
+MemoryHigh=${MEMHIGH}
+MemoryMax=${MEMCAP}
+MemorySwapMax=0
+OOMPolicy=continue
+OOMScoreAdjust=-200
 EOF
 }
 
@@ -354,12 +384,16 @@ verify() {
       got_hold="$(num_from MYCLAUDE_MAX_HOLD)"
       got_cap="$(num_from MYCLAUDE_MAX_INFLIGHT)"
       got_aq="$(num_from MYCLAUDE_ACQUIRE_TIMEOUT)"
+      got_memmax="$(printf '%s\n' "$BODY" | sed -n 's/^MemoryMax=\([0-9][0-9]*M\)$/\1/p' | head -1)"
+      got_memhigh="$(printf '%s\n' "$BODY" | sed -n 's/^MemoryHigh=\([0-9][0-9]*M\)$/\1/p' | head -1)"
+      say "   disk mem  : high=${got_memhigh:-∅} max=${got_memmax:-∅} (want ${MEMHIGH}/${MEMCAP})"
       say "   disk      : hold=${got_hold:-∅} cap=${got_cap:-∅} acquire=${got_aq:-∅}  (${SIZE} B, mtime ${MTIME})"
-      if [ "${got_hold}" = "${HOLD}" ] && [ "${got_cap}" = "${CAP}" ] && [ "${got_aq}" = "${ACQUIRE}" ]; then
+      if [ "${got_hold}" = "${HOLD}" ] && [ "${got_cap}" = "${CAP}" ] && [ "${got_aq}" = "${ACQUIRE}" ] \
+         && [ "${got_memmax}" = "${MEMCAP}" ] && [ "${got_memhigh}" = "${MEMHIGH}" ]; then
         disk_state="agree"
       else
         disk_state="disagree"
-        warn "   🔴 disk values disagree with this script (want cap=${CAP} acquire=${ACQUIRE} hold=${HOLD})"
+        warn "   🔴 disk values disagree (want cap=${CAP} acquire=${ACQUIRE} hold=${HOLD} mem=${MEMHIGH}/${MEMCAP})"
         rc=1
       fi ;;
     1) disk_state="truncated"
