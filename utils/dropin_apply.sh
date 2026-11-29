@@ -220,6 +220,19 @@ MEMCAP="${MYCLAUDE_MEM_CAP:-${_mc_cap}M}"
 MEMHIGH="${MYCLAUDE_MEM_HIGH:-${_mc_high}M}"
 MEMCAP="${MEMCAP%M}M"; MEMHIGH="${MEMHIGH%M}M"
 case "${MEMCAP%M}${MEMHIGH%M}" in *[!0-9]*) printf 'dropin_apply: invalid MEM_CAP/MEM_HIGH\n' >&2; exit 1 ;; esac
+# D-94: digits-only is not enough. MEASURED: MYCLAUDE_MEM_CAP=0M was accepted
+# and became the want-value, so a typo could silently disable the ceiling.
+# Zero is rejected, High must not exceed Max, and the unit is MiB (M) ONLY.
+# systemd also accepts K/G suffixes; this contract deliberately does not,
+# because bootstrap exports ${MEM_CAP}M and one unit removes the ambiguity.
+if [ "${MEMCAP%M}" -le 0 ] || [ "${MEMHIGH%M}" -le 0 ]; then
+  printf 'dropin_apply: MEM_CAP/MEM_HIGH must be > 0 (got %s/%s)\n' "${MEMCAP}" "${MEMHIGH}" >&2
+  exit 1
+fi
+if [ "${MEMHIGH%M}" -gt "${MEMCAP%M}" ]; then
+  printf 'dropin_apply: MemoryHigh (%s) must not exceed MemoryMax (%s)\n' "${MEMHIGH}" "${MEMCAP}" >&2
+  exit 1
+fi
 USE_PROC=1
 
 MODE=""
@@ -559,7 +572,7 @@ verify() {
   case "${rc}" in
     0) if [ "${disk_state}" = agree ] && [ "${unit_state}" = agree ] \
         && { [ "${proc_state}" = agree ] || [ "${proc_state}" = n/a ] || [ "${proc_state}" = unavailable ]; }; then
-         say "   🟢 CONSISTENT: disk, merged unit and the running process all carry cap=${CAP} acquire=${ACQUIRE} hold=${HOLD}"
+         say "   🟢 CONSISTENT: disk, merged unit and the running process all carry cap=${CAP} acquire=${ACQUIRE} hold=${HOLD} mem=${MEMHIGH}/${MEMCAP}"
        else
          say "   🟡 NO BLOCKING DISAGREEMENT, but not every witness was applicable"
        fi ;;

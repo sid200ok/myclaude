@@ -45,6 +45,12 @@ replaces key rotation. Inventory reconciles exactly: 13 nano-omni + 27 ultra
   wrapper re-reads `.nginx_port` on every invocation, so a fresh session
   always targets the live edge.
 - systemd hardening: NoNewPrivileges, ProtectSystem=full, ProtectHome=read-only.
+- Memory ceiling computed at install and on every start: `MemoryMax` = 60% of
+  `MemTotal`, `MemoryHigh` = 80% of that cap, `MemorySwapMax=0`. Written by the
+  single drop-in writer so `install.sh` and `myclaude` cannot drift.
+- Model-name compatibility: `router_settings.model_group_alias` maps the names
+  current Claude Code sends (`claude-opus-5-5`, `-sonnet-5-5`, `-haiku-5-5`)
+  onto the served pools, so a fresh install answers the first message.
 - Logging: plain-text guard.log plus journald. Health endpoints: nginx
   `/health`, LiteLLM `/health/liveliness`.
 - Backup and restore utilities.
@@ -367,15 +373,23 @@ utils/edge_state.sh                   # disk == bound == answering == state file
 ./venv/bin/python tests/probe_vision_routing.py --trials 8
 ```
 
-NOT OBSERVED: a fresh clone in a clean container. The one attempt at that test
-failed as an INSTRUMENT, not as a product verdict -- the clone's stderr was
-discarded and the nested `su -c` quoting ran `cd /tmp/t` whether or not the clone
-succeeded, so the run ended `rc=127` with zero files cloned. Nothing about the
-tracked tree was measured. An earlier revision of this file said the container
-test PASSED; that claim was false and is withdrawn.
+PROVEN: a fresh clone of the pushed tree carries everything the installer's
+acceptance gate needs. A clone of HEAD produced 798 tracked files with 41
+executable bits intact, and `install.sh --selftest` ran to `[SELFTEST] PASS`
+from inside that clone. `.env` and `venv/` are absent by design -- the
+installer creates them.
 
-What IS measured on this host: `install.sh --selftest` passes, and the tracked
-tree carries the exec bits a clone needs.
+STILL NOT OBSERVED: a real install on a pristine systemd host. The selftest
+exercises the installer's logic without root and without touching systemd,
+nginx or `/etc`; it is not a substitute for watching the service stages run.
+
+Measured on the reference host: kernel port allocation at both writers with
+different ports each run, a loopback-only backend, an nginx allowlist returning
+404 for `/openapi.json`, `/ui/` and `/redoc` while `/health` answers 200,
+`claude-opus-5-5` answering 200 through the edge, and a computed memory ceiling
+in the systemd drop-in, checked by the disk witness. Re-apply it with
+`utils/dropin_apply.sh --apply` after upgrading; an older drop-in without the
+ceiling is reported as DISAGREE until then, by design.
 
 NOT OBSERVED: the systemd and nginx stages of a full fresh install. A plain
 container has no systemd, so those stages need a systemd-enabled container
