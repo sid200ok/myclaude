@@ -113,6 +113,8 @@ Corrections are marked in place; the LATEST marker governs. Read it before actin
 - **D-98** — The probe could not see the failure it was written to find.
 - **D-99** — The gate searched for a backslash that was never in the file.
 - **D-100** — A stall metric that counts the queue is a stall metric that lies.
+- **D-101** — build_config.sh assertion 9 checks the DEPLOYMENT budget (16384), not the client max_tokens. LiteLLM 1.100.0 does not clamp reasoning_budget to the client's max_tokens at request time.
+- **D-102** — /v1/models returns 500 unauthenticated: user_api_key_auth.py:1628 raises plain Exception("No api key passed in.") which the catch-all handler maps to 500. Authenticated returns 200. Fix requires venv/ change (prohibited) or making /v1/models public via general_settings.public_routes (security trade-off).
 
 ---
 
@@ -4326,3 +4328,44 @@ call sizes, and it is NOT proven to cause the reported abort.
 STILL NOT LOCATED: "the response stopped arriving". Transport is clean at every
 size tested; no OOM, no restart, no reclaim, no queue timeout. ACQUIRE stays at
 258 because no p95 exists to re-derive it from.
+---
+## D-101 -- build_config.sh assertion 9 checks the DEPLOYMENT budget (16384), not the client max_tokens.
+Measured 2026-11-29. The assertion at build_config.sh:229 compares reasoning_budget against deployment max_tokens:
+  if isinstance(bud, int) and isinstance(mt, int) and bud > mt - 1024:
+      errs.append(f"{m['model_name']}: reasoning budget {bud} leaves only {mt-bud} tokens of answer headroom")
+With deployment max_tokens=16384 and reasoning_budget=8192, this passes (8192 <= 15360). But client requests use small max_tokens (256/1024/2048) for auxiliary calls. The carrier is chat_template_kwargs.enable_thinking=true on 74/74 deployments; reasoning_budget is declared on only 37/74. Haiku produces think=3363 despite no reasoning_budget declared.
+
+LITELLM 1.100.0 BEHAVIOUR: the Router's TIER_PARAMS_NEVER_DROPPED (router.py:10837-10847) protects max_tokens and max_completion_tokens from being dropped, but reasoning_budget is NOT in this set. The deployment's reasoning_budget=8192 is passed to the provider regardless of the client's max_tokens. No request-time clamping occurs — the provider consumes the full reasoning budget and the answer is STARVED or BUDGET_CUT.
+
+CONSEQUENCE: build_config.sh assertion 9 is necessary but not sufficient. It ensures the DEPLOYMENT config has headroom, but does not protect small client requests. The fix would require either:
+1. Lower deployment reasoning_budget to match smallest expected client max_tokens (impractical, breaks large requests)
+2. Request-time clamp in LiteLLM (upstream change)
+3. Document the limitation: auxiliary calls MUST use max_tokens >= reasoning_budget + 1024
+
+VERIFIED by stream_probe.sh dose-response: 256→STARVED(think=1223), 1024→BUDGET_CUT(4/4), 2048→BUDGET_CUT(3/4 on haiku), 8192→COMPLETE(6/6).
+
+---
+## D-102 -- /v1/models returns 500 unauthenticated; authenticated returns 200.
+Measured 2026-11-29. Root cause in installed LiteLLM 1.100.0 (venv/):
+  litellm/proxy/auth/user_api_key_auth.py:1627-1628:
+      elif api_key is None:  # only require api key if master key is set
+          raise Exception("No api key passed in.")
+
+This raises a plain Exception, NOT HTTPException. FastAPI's catch-all handler (proxy_server.py:1736-1750, otel_unhandled_exception_handler) catches Exception (not HTTPException/ProxyException/RequestValidationError) and returns 500:
+      if isinstance(exc, (ProxyException, HTTPException, RequestValidationError)):
+          raise exc
+      ...
+      return JSONResponse(status_code=500, content={"error": {"message": "Internal server error", ...}})
+
+Authenticated requests succeed because master key validation passes at line 1804-1846.
+
+FIX OPTIONS (all require modifying venv/, prohibited by owner directive):
+1. Change line 1628 to: raise HTTPException(status_code=403, detail="No API key provided")
+2. Make /v1/models a public route via general_settings.public_routes in config.yaml:
+   general_settings:
+     public_routes: ["/v1/models", "/models"]
+   This bypasses auth entirely for /v1/models (returns 200 unauthenticated), but exposes model list.
+
+SECURITY TRADE-OFF: The model list leaks deployment topology. Prefer documenting the 500 behaviour as a known limitation. If model enumeration is required unauthenticated, add to public_routes with awareness of the leak.
+
+RELATED: D-79 (denylist vs allowlist on /openapi.json) — /v1/models is an info endpoint, not a chat completion endpoint.
