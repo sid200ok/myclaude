@@ -37,6 +37,8 @@ logs/
 # IDE
 .idea/
 .vscode/
+.idea
+.vscode
 *.swp
 *.swo
 *~
@@ -125,6 +127,18 @@ github-mcp-server/bin/
 guard.log*
 payload.json
 *.log.*
+
+# Sandbox device files (character devices owned by nobody:nogroup — cannot be
+# removed in the sandbox; ignore so git add -A never stages them)
+.bash_profile
+.bashrc
+.gitconfig
+.gitmodules
+.mcp.json
+.profile
+.ripgreprc
+.zprofile
+.zshrc
 
 # Paperclip: gitignored nested checkout, pinned by paperclip.lock.json.
 # Never vendored into this private repo (D-14). Un-ignored it becomes a GITLINK
