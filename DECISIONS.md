@@ -106,6 +106,7 @@ Corrections are marked in place; the LATEST marker governs. Read it before actin
 - **D-91** — An ownership walk-back cannot tell a body from a correction note.
 - **D-92** — The correction inverted the finding, and the gate called a no-op a ship.
 - **D-93** — The memory ceiling ships in the ONE writer. Both entry points converge.
+- **D-94** — A ceiling that ships is not yet a ceiling that cannot be switched off.
 
 ---
 
@@ -3965,3 +3966,44 @@ and uninstall.sh's destructive path (throwaway environment, never this box);
 /v1/models 500 on the auth-failure path (bounded, owner decision: document or
 measured pin bump); README truth-pass and tag.
 Reverting costs: a fresh install shipping MemoryMax=infinity again.
+---
+## D-94 -- A ceiling that ships is not yet a ceiling that cannot be switched off.
+Measured 2026-11-28. D-93 shipped the memory ceiling in the ONE writer and the
+gate read FAIL=0: live myclaude.conf carries MemoryHigh=5256M, MemoryMax=6571M,
+MemorySwapMax=0, OOMPolicy=continue, OOMScoreAdjust=-200; the formula reproduced
+the reference box exactly (11216760 kB -> 10953 MiB -> 6571/5256); the running
+cgroup was unchanged; a clone of HEAD produced 798 files, 41 exec bits and
+[SELFTEST] PASS. Commit a4d25a5 also proved the subject/body separation fix held.
+FOUR FINDINGS, all in the instrument or the contract, none in the shipping cap.
+(1) A VOID PROBE. The pre-patch check piped sudo -n grep into sed with an
+|| printf fallback. Sudo was cold, grep emitted nothing, sed exited 0, so the
+fallback never fired and sed printed no lines. Neither branch ran. Silence was
+read as a measurement. Capture, test the rc, then print.
+(2) A HIDDEN WITNESS. tail -8 cut the disk-mem row. The pass is a valid INFERENCE
+-- the comparison requires both memory values, so rc=0 proves they matched --
+but an inference must be labelled, not presented as an observation.
+(3) THE SUMMARY UNDER-REPORTED ITS OWN CHECK. It named cap/acquire/hold while
+the code also compared two memory values. D-15 inside the artifact written to
+enforce D-15. It now names mem as well.
+(4) THE OVERRIDE COULD SILENTLY DISABLE THE CEILING. MEASURED: MYCLAUDE_MEM_CAP=0M
+was accepted and became the want-value; MemoryHigh > MemoryMax was also accepted.
+A digits-only test proves shape, not sanity. Now zero is rejected, High must not
+exceed Max, and the unit is MiB ONLY -- systemd also accepts K/G, and this
+contract deliberately does not, because bootstrap exports ${MEM_CAP}M.
+MIGRATION, stated so it is not misread as a regression: an install whose
+myclaude.conf predates D-93 has no Memory lines, so --verify-only reports
+DISAGREE until --apply runs. That is the check doing its job. README says so.
+README TRUTH-PASS, the most user-facing item left. It still claimed a fresh
+clone was NOT OBSERVED and narrated a withdrawn container claim, while a clone
+of HEAD has passed --selftest repeatedly. Corrected: the clone is PROVEN with
+numbers; a real install on a pristine systemd host remains NOT OBSERVED. The
+memory ceiling and the model-alias compatibility map are now listed as features.
+STILL OPEN, unchanged and honestly scoped: the systemd/nginx stages of a real
+install and uninstall.sh's destructive path (throwaway environment, never this
+box); /v1/models 500 on the auth-failure path (bounded, authenticated is 200,
+owner decision); and 99-memory.conf ownership -- bootstrap writes it, uninstall
+calls it MPS's and never touches it. On a FRESH install there is no orphan,
+because the cap now ships in myclaude.conf which uninstall removes. On THIS box
+the legacy file survives uninstall. Bounded, owner decision.
+Reverting costs: an override typo that defines the ceiling as zero, and a README
+that denies the very proof the launch rests on.
