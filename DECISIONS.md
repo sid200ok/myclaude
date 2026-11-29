@@ -110,6 +110,9 @@ Corrections are marked in place; the LATEST marker governs. Read it before actin
 - **D-95** — A feature that clones into the tree must close the gitlink hole first.
 - **D-96** — A directory-only ignore pattern cannot match a directory that does not exist.
 - **D-97** — A glob without a trailing wildcard cannot match a URL that ends in .git.
+- **D-98** — The probe could not see the failure it was written to find.
+- **D-99** — The gate searched for a backslash that was never in the file.
+- **D-100** — A stall metric that counts the queue is a stall metric that lies.
 
 ---
 
@@ -4171,3 +4174,155 @@ STILL OPEN: the 256 MiB memory floor guards only the computed path, so
 MYCLAUDE_MEM_CAP=1M is accepted. 342M now sits inside the repo and install.sh
 chowns -R over it; backup.sh scope is NOT OBSERVED. Recorded, not ranked -- disk
 is excluded by owner directive.
+---
+## D-98 -- The probe could not see the failure it was written to find.
+CORRECTED BY D-99. Two claims are scoped wrong. (1) "nginx upstream-prematurely-
+closed 0, upstream-timed-out 0, writev-failed 0" was read from /var/log/nginx/
+error.log, MEASURED at 0 BYTES after a 00:50 rotation. Zero matches is evidence
+for the post-rotation window only -- which includes the probe runs -- and NOT
+for the owner's original incident, whose window may be in error.log.1. The
+refutation is narrower than stated. (2) "tests/guard_forensics.py produces the
+real distribution" -- it was run, and tail -25 returned WARNINGS ONLY, no p95.
+The ACQUIRE re-derivation is still NOT earned.
+
+Measured 2026-11-29. Owner reported: "API Error: The response stopped arriving.
+The response above may be incomplete." Suspicion: the recent nginx changes.
+FOUR HYPOPOTHESES REFUTED BY MEASUREMENT, and that is real progress:
+memory.events oom 0 oom_kill 0 with peak 794 MiB of 6571; ExecMainStatus 0 and
+NRestarts 0; nginx upstream-prematurely-closed 0, upstream-timed-out 0,
+writev-failed 0; guard SWEeper reclaims 0 and queue timeouts 0. proxy_read_timeout
+and send_timeout are 3600s with buffering off, so nginx is not cutting at 60s.
+THE INSTRUMENT COULD NOT SEE THE SYMPTOM. "Stopped arriving" is a STALL -- a
+silence between events -- and the probe measured only TTFB and total. A stream
+can start in 0.3s, finish COMPLETE, and still contain a 90-second gap that makes
+the client abort. guard.log carries a real call at 455.2s. Max inter-event gap is
+now measured, with the byte offset where it occurred, and STALLED is its own
+verdict above a configurable limit (MYCLAUDE_GAP_LIMIT, default 30s).
+COMPLETE MASKED BUDGET TRUNCATION. verdict() required only message_stop and
+text>0, so stop_reason=max_tokens scored COMPLETE. Re-classifying the owner's OWN
+six trials: backend t3, edge t2 and edge t3 were max_tokens with think 5283-5601
+against text 4317-4376. THREE OF SIX were cut, and STREAM_PROBE=PASS was wrong.
+BUDGET_CUT is now a distinct verdict, and nginx is located by TRANSPORT only --
+BUDGET_CUT must never be read as nginx truncating a stream.
+HEADROOM IS CHECKED AGAINST THE WRONG NUMBER. build_config assertion 9 compares
+reasoning_budget with the DEPLOYMENT max_tokens (16384, passes). The CLIENT chose
+2048. Scenes declare reasoning_budget 8192, so reasoning can exceed the entire
+request budget. The config's own comment already names this: Claude Code's
+auxiliary calls use SMALL max_tokens. Measured, not theorised.
+THE ACQUIRE MARGIN IS NOW NEGATIVE, derived not observed. 258s was sized as
+3 rounds x p95 76.3s = 229s + 13 percent. Measured latencies 84.1/89.1/93.2/100.1
+give 3 rounds = 252-300s, so at p95 >= 89s a legal 30-request burst exceeds the
+budget and the guard emits its OWN 503 -- the exact self-inflicted outage D-02
+exists to prevent. queue timeouts is 0, so this is a RISK, not a failure. Five
+lines are not a p95; tests/guard_forensics.py produces the real distribution and
+the re-derivation is earned from it, not guessed here.
+A VOID COUNT, proven in a sandbox: grep -c prints 0 AND exits 1, so
+`grep -c ... || echo UNKNOWN` printed BOTH. The output "0 then UNKNOWN" means
+readable-with-zero-matches, but the construct cannot distinguish that from a cold
+sudo. The rc is now captured separately. error.log COVERAGE is also not observed:
+/var/log/nginx measured 436K, so zero errors may mean the log does not span the
+incident rather than that nothing happened.
+ON QUEUEING, answered precisely rather than agreeably. The queue ALREADY exists:
+concurrency_guard, 14 in-flight per alias, 258s acquire. Two places still reject
+instead of queueing -- nginx limit_req burst=10 nodelay (nodelay explicitly
+disables delay; excess is 429) and the guard's own acquire timeout. "Always queue,
+never error" is not achievable: an unbounded queue grows memory and the client
+aborts anyway. What is achievable is sizing the bound so legal bursts never reach
+it. And limiting-requests measured 0, so nginx queueing is a robustness
+improvement, NOT a proven fix for this error, and is not sold as one.
+---
+## D-99 -- The gate searched for a backslash that was never in the file.
+CORRECTED BY D-100. This entry says the check "is now behavioural: force a STALL
+with MYCLAUDE_GAP_LIMIT=0 and require the verdict to appear". That check RAN and
+FAILED (0, want 1) -- and it found a real defect rather than a quoting error:
+verdict() tested text==0 before the gap, so STARVED shadowed STALLED while the
+STALL detail line printed anyway. The behavioural gate was right to block; the
+instrument was wrong. D-100 fixes the precedence and a second defect neither
+D-98 nor D-99 saw: gapmax included the time-to-first-byte.
+
+Measured 2026-11-29. The probe patch landed cleanly -- eight anchors to one
+each, embedded python compiled -- and the gate then blocked it on FOUR checks.
+All four were mine, and both mechanisms are proven in a sandbox.
+THREE WERE SHELL QUOTING. I wrote grep -cF 'return \"BUDGET_CUT\"'. Inside
+SINGLE quotes a backslash is LITERAL, so grep searched for the backslashes
+too. A/B on the exact line: as-written 0, plain double quotes 1. Same defect
+in the STALLED and TOK checks. Single quotes already protect double quotes;
+the escape was not needed and not wanted.
+ONE WAS D-86 REPEATED. grep -cF gapmax returned 8; I demanded 9. gapmax occurs
+NINE times across EIGHT lines -- gapmax=gapmax carries two. grep -c counts
+LINES. The check is now behavioural: force a STALL with MYCLAUDE_GAP_LIMIT=0
+and require the verdict to appear, instead of counting a variable name.
+THE PROBE CONTRADICTED ITSELF, and the owner's own runs prove it. When every
+verdict is BUDGET_CUT, bok and eok are both True, so the else branch printed
+"NOT REPRODUCED at this size" while STREAM_PROBE=FAIL. Runs B (4/4 cut) and C
+(3/4 cut) both did this. A TRANSPORT locator must not answer a CONTENT
+question. The verdict block now states transport and content separately.
+THE CONTROL WAS NOT A CONTROL, and it refutes my mechanism. I labelled haiku
+"a model that does NOT declare reasoning_budget" -- true, it is absent from
+the six groups that declare one. It STILL produced think=3363 and BUDGET_CUT,
+because chat_template_kwargs.enable_thinking=true is on ALL 74 deployments.
+The carrier is enable_thinking, not reasoning_budget. Clamping reasoning_budget
+alone would not fix the aux path.
+WHAT IS ACTUALLY MEASURED ABOUT THE OWNER'S ERROR. At 8192 tokens: 6/6 COMPLETE
+at both layers, worst inter-event silence 7.1s against a 25s limit, totals up
+to 113.5s. No OOM (oom_kill 0, peak 794 MiB of 6571), no restart, no guard
+reclaim, no queue timeout. THE STALL IS NOT REPRODUCED and the cause of "the
+response stopped arriving" is STILL NOT LOCATED. What IS measured is a separate
+real defect: at 1024 tokens 4/4 trials were BUDGET_CUT with think 3254 against
+text 1556; on haiku at 2048, 3/4. Reasoning consumes the answer on small
+budgets, which is exactly Claude Code's auxiliary-call shape. That produces
+incomplete answers; it is NOT proven to produce the reported abort, and is not
+sold as the cause.
+OBSERVABILITY GAPS THE TOOL NAMED ITSELF: C11 no streaming telemetry, so the
+guard cannot prove a streamed request delivered more than one chunk; C12 no
+thinking telemetry, and with drop_params true a rejected carrier degrades
+SILENTLY to HTTP 200. D-07: the 64 "failure" lines are _drift() tripwires with
+ZERO exceptions -- not request failures.
+Reverting costs: a probe that reports FAIL and "not reproduced" in the same
+breath, and a gate that blocks correct work over its own quoting.
+---
+## D-100 -- A stall metric that counts the queue is a stall metric that lies.
+Measured 2026-11-29. The behavioural gate blocked on FAIL=1, and this time the
+finding was in the PRODUCT INSTRUMENT, not in my shell quoting.
+
+PRECEDENCE. The forced run (MYCLAUDE_GAP_LIMIT=0, 256 tokens) returned STARVED
+while printing "STALL: 0.9s of silence ending at byte 21 (limit 0s)". verdict()
+tested text==0 BEFORE gapmax>GAPLIMIT, so a CONTENT class shadowed a TRANSPORT
+class -- the exact inversion D-99 wrote a rule against. Reproduced in a sandbox
+on the owner's own numbers; after the swap, limit 0 gives STALLED and limit 30
+still gives STARVED, so content classification is preserved. Transport now
+outranks content: HTTP_FAIL, TRUNCATED, STALLED, then STARVED, BUDGET_CUT.
+
+THE METRIC COUNTED THE QUEUE. _last was initialised to t0, so the FIRST read's
+gap IS the time-to-first-byte. Proof: the 0.9s gap ended at BYTE 21, the first
+read, and ttfb was 0.86s. Simulated consequence: a request with ttfb 200s and a
+smooth stream thereafter scores gapmax 200 -> STALLED under the old logic and
+COMPLETE under the new one. The guard QUEUES BY DESIGN -- acquire 258s, and a
+legal 30-request burst needs ~229s of queueing -- so the old metric would have
+produced a FALSE RED on healthy queued traffic. That is the D-84 class exactly,
+inside the tool written to avoid it. _last now starts at None.
+SCOPE, precisely: the 7.1s gap from the 8192-token run had ttfb 0.38s, so it is
+genuinely mid-stream and that finding STANDS. Only the forced run's 0.9s was
+TTFB. A correction must not blanket-invalidate measurements it does not touch.
+
+OUR OWN CLEANUP DESTROYED THE INCIDENT EVIDENCE. error.log is 0 bytes since the
+00:50 rotation; error.log.1 is 3861 bytes spanning 00:35:47 to 00:36:13 -- TWENTY
+SIX SECONDS. Older rotations were deleted by the cleanup this project guided
+(find /var/log -name '*.gz' -delete and '*.[0-9]' -delete), and guard.log was
+truncated in the same session, which is why guard_forensics reports 0 buckets in
+the live generation and prints no p95. So "nginx exonerated" is scoped to the
+probe window and CANNOT be extended to the owner's original error. The 3861
+bytes of [error] lines were counted for four signatures and never READ; Step 1
+reads them. Retro-diagnosis is impossible; capture must go forward.
+
+THE AUX-BUDGET DEFECT NOW HAS A DOSE-RESPONSE, all measured: 256 tokens ->
+STARVED, text=0, think 1223; 1024 -> BUDGET_CUT 4/4, think 3254 vs text 1556;
+2048 on haiku -> BUDGET_CUT 3/4, think 3363; 8192 -> COMPLETE 6/6. Monotonic.
+The carrier is chat_template_kwargs.enable_thinking on 74 of 74 deployments,
+while reasoning_budget is declared on only 37. Clamping reasoning_budget alone
+would not touch haiku. This is a real product defect at Claude Code's auxiliary
+call sizes, and it is NOT proven to cause the reported abort.
+
+STILL NOT LOCATED: "the response stopped arriving". Transport is clean at every
+size tested; no OOM, no restart, no reclaim, no queue timeout. ACQUIRE stays at
+258 because no p95 exists to re-derive it from.
