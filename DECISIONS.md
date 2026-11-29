@@ -109,6 +109,7 @@ Corrections are marked in place; the LATEST marker governs. Read it before actin
 - **D-94** — A ceiling that ships is not yet a ceiling that cannot be switched off.
 - **D-95** — A feature that clones into the tree must close the gitlink hole first.
 - **D-96** — A directory-only ignore pattern cannot match a directory that does not exist.
+- **D-97** — A glob without a trailing wildcard cannot match a URL that ends in .git.
 
 ---
 
@@ -4122,3 +4123,51 @@ without --no-index. The rc alone could not distinguish those two states.
 STILL OPEN: the 256 MiB memory floor guards only the computed path, so
 MYCLAUDE_MEM_CAP=1M is still accepted (measured again: want 1M/1M). paperclip
 upstream is 584355 KB, recorded so fetch duration is expected.
+---
+## D-97 -- A glob without a trailing wildcard cannot match a URL that ends in .git.
+Measured 2026-11-29. The gitlink hole is CLOSED AT SCALE: paperclip fetched at the
+derived pin 629281b1e8a4, 342M and 16865 files, and the index carried ZERO gitlinks,
+zero staged paperclip/ paths and zero staged vendor/ paths. The remote clone
+reported 800 files, 42 exec bits, 0 gitlinks, 0 paperclip, 0 vendor, selftest PASS.
+That was the whole risk of this feature and it held.
+THE LIFECYCLE WAS BROKEN. Step 5 printed, twice:
+  REFUSE: paperclip has a different origin
+  (git@github.com:paperclipai/paperclip.git); expected paperclipai/paperclip
+gh repo clone writes an SSH remote WITH a .git suffix. The guard compared it
+against $V_HTTPS (the https form) and two globs, *github.com/$V_REPO and
+*github.com:$V_REPO. Neither glob has a TRAILING WILDCARD, so each must match to
+end-of-string, and .git defeated both. So the second fetch refused, and update,
+pin and remove refused too -- everything after the first fetch, on the default
+path, because gh is authenticated here. Fixed by canonicalising BOTH sides to
+owner/repo: strip .git, strip all six host prefixes, lowercase. A foreign origin
+still refuses; that negative control is run explicitly.
+WHY THE SANDBOX DID NOT CATCH IT: the sandbox remote was a LOCAL PATH which
+matched $V_HTTPS exactly. The gh-SSH-with-.git form was never exercised. Same
+class as D-95/D-96 -- the refusal path tested, the acceptance path assumed.
+THE GATE CHECKED A SNAPSHOT, NOT THE LIFECYCLE. It ran `vendor.sh status`, which
+reads HEAD and never calls guard_dest. A broken re-fetch passed FAIL=0. The gate
+now runs a SECOND FETCH and requires rc=0.
+A TRANSPORT FAILURE WAS RECORDED AS A VERDICT. Step 1 made 31 unauthenticated
+API calls and Step 2 made 27 more: 58 against the 60/hour ceiling. The last seven
+returned 403 and were written as REJECT and OMITTED from the registry -- ccusage,
+elephant-goldfish, claude-octopus, caveman, chisle, rtk, oh-my-claudecode, all of
+which Step 1 had ADMITTED minutes earlier. caveman then printed "unknown item"
+when the owner asked for it. gh is AUTHENTICATED on this box at 5000/hour; the
+60/hour instrument was used anyway. UNKNOWN is not REJECT, and a rate limit is
+not a property of the repository.
+LICENCE NONE IS NOT UNLICENSED. anthropics/skills -- Anthropic's own official
+repo -- returned license:null, meaning GitHub's classifier did not match a
+LICENSE file. oraios/serena returned NOASSERTION, meaning a licence EXISTS but is
+not a recognised SPDX template. Both were dropped, and the reason string lumped
+four predicates so nobody could tell which fired. Now: REJECT only for
+private/archived/no-branch, REVIEW for an unclassified licence, and the specific
+predicate is printed. Fetch is not redistribution -- every checkout is gitignored
+and never committed (D-14) -- so a REVIEW item is fetched with license_review=true
+recorded and surfaced, not silently discarded.
+CONTENT LOSS: the README span-replace cut from the new heading to the next ###,
+removing the "Implemented but NOT exercised ... virtualenv fallback" truth-label.
+Restored.
+STILL OPEN: the 256 MiB memory floor guards only the computed path, so
+MYCLAUDE_MEM_CAP=1M is accepted. 342M now sits inside the repo and install.sh
+chowns -R over it; backup.sh scope is NOT OBSERVED. Recorded, not ranked -- disk
+is excluded by owner directive.

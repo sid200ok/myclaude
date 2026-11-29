@@ -272,6 +272,10 @@ activates a skill, plugin or MCP server, runs fetched code, or installs a
 package. Activation is a separate explicit decision: MCP tool schemas enter
 **every** session's context, and skill hooks execute shell commands.
 
+Implemented but NOT exercised on the reference host: the `virtualenv`
+fallback in `install.sh`. Debian uses `python3 -m venv`, so that branch is
+unreachable here; it exists for the four non-Debian families.
+
 ### Backup and recovery
 ```bash
 ./utils/backup.sh                              # configuration only

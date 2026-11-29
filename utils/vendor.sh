@@ -175,14 +175,38 @@ v_remote() { "$GIT" -C "$V_DEST" remote get-url origin 2>/dev/null || true; }
 v_head()   { "$GIT" -C "$V_DEST" rev-parse HEAD 2>/dev/null | grep -E '^[0-9a-f]{40}$' | tail -1; }
 v_dirty()  { "$GIT" -C "$V_DEST" status --porcelain 2>/dev/null | grep -c . || true; }
 
+# Any GitHub remote form -> owner/repo. Strips .git, a trailing slash, and all
+# six host prefixes, then lowercases (GitHub owner/repo is case-insensitive).
+# Non-GitHub remotes (e.g. a local test path) pass through unchanged.
+v_canon() {
+  local u="$1"
+  u="${u%.git}"; u="${u%/}"
+  case "$u" in
+    git@github.com:*)       u="${u#git@github.com:}" ;;
+    ssh://git@github.com/*) u="${u#ssh://git@github.com/}" ;;
+    https://github.com/*)   u="${u#https://github.com/}" ;;
+    http://github.com/*)    u="${u#http://github.com/}" ;;
+    git://github.com/*)     u="${u#git://github.com/}" ;;
+    github.com/*)           u="${u#github.com/}" ;;
+  esac
+  printf '%s' "$u" | tr 'A-Z' 'a-z'
+}
+
 guard_dest() {
   [ -L "$V_DEST" ] && die "REFUSE: $V_DEST is a symlink"
   if [ -e "$V_DEST" ]; then
     [ -d "$V_DEST/.git" ] || die "REFUSE: $V_DEST exists and is not a git checkout"
-    case "$(v_remote)" in
-      "$V_HTTPS"|*"github.com/$V_REPO"|*"github.com:$V_REPO") : ;;
-      *) die "REFUSE: $V_DEST has a different origin ($(v_remote)); expected $V_REPO" ;;
-    esac
+    # D-97: gh repo clone writes an SSH remote WITH a .git suffix --
+    # MEASURED: git@github.com:paperclipai/paperclip.git. The old patterns
+    # (*github.com/$V_REPO and *github.com:$V_REPO) carry NO trailing wildcard,
+    # so they must match to end-of-string and .git defeated both. Every fetch
+    # after the first REFUSED, and update/pin/remove refused too. Canonicalise
+    # BOTH sides to owner/repo instead of globbing the URL.
+    _got="$(v_canon "$(v_remote)")"
+    _want="$(v_canon "$V_REPO")"
+    if [ "$_got" != "$_want" ] && [ "$(v_remote)" != "$V_HTTPS" ]; then
+      die "REFUSE: $V_DEST origin is $_got; expected $_want"
+    fi
   fi
   return 0
 }
