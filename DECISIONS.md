@@ -107,6 +107,8 @@ Corrections are marked in place; the LATEST marker governs. Read it before actin
 - **D-92** — The correction inverted the finding, and the gate called a no-op a ship.
 - **D-93** — The memory ceiling ships in the ONE writer. Both entry points converge.
 - **D-94** — A ceiling that ships is not yet a ceiling that cannot be switched off.
+- **D-95** — A feature that clones into the tree must close the gitlink hole first.
+- **D-96** — A directory-only ignore pattern cannot match a directory that does not exist.
 
 ---
 
@@ -4007,3 +4009,116 @@ because the cap now ships in myclaude.conf which uninstall removes. On THIS box
 the legacy file survives uninstall. Bounded, owner decision.
 Reverting costs: an override typo that defines the ceiling as zero, and a README
 that denies the very proof the launch rests on.
+---
+## D-95 -- A feature that clones into the tree must close the gitlink hole first.
+CORRECTED BY D-96. Two claims here are false. (1) "the ignore gate REFUSED with
+exit 1 in a sandbox" -- only the REFUSE direction was tested; the ACCEPT path was
+never confirmed, and it did not work. (2) "The clone/update/pin/remove paths were
+exercised on the reference host" -- they were not: the gate refused, no lock was
+written, and every later step printed "missing lock". FAIL=5.
+
+Measured 2026-11-28. v1.0.0 is tagged and pushed (ef142c7). The owner asked for
+`gh repo clone paperclipai/paperclip` as an inbuilt MyClaude feature, kept inside
+the MyClaude root folder.
+INTERPRETATION, stated because the literal alternative is destructive. "Inside
+root folder" means $MYCLAUDE_DIR/paperclip/, a subdirectory at the repo root.
+Extracting Paperclip's own files into the root would collide with README.md,
+LICENSE and install.sh.
+THE HAZARD, and it is structural. A nested git repo that is NOT gitignored is
+staged by `git add -A` as a GITLINK, mode 160000 -- not as files. Every gate block
+in this project runs git add -A. The clone would then receive an EMPTY
+paperclip/ directory and the 798-file invariant would drift. This is the pattern
+already solved twice here for ext/rea and hallmark: gitignored checkout plus a
+lock pin, never vendored into a private repo (D-14). So .gitignore lands BEFORE
+the first clone, and utils/paperclip.sh REFUSES to fetch unless
+`git check-ignore` passes. A behavioural gate, not a grep for a line.
+UPSTREAM FACTS, verified over HTTPS rather than remembered: paperclipai/paperclip
+is public and MIT; the default branch is MASTER, not main; Node >= 24.11;
+one-command install is `npx paperclipai@latest onboard --yes`; the default server
+binds 127.0.0.1:3100 with an embedded PostgreSQL and state under ~/.paperclip;
+telemetry is ON by default with DO_NOT_TRACK=1 as the opt-out. The repo carries
+8701 commits, 2218 branches and 2680 tags, so the clone is depth 1,
+single-branch, no-tags. The pin SHA is DERIVED from git ls-remote at write time.
+SCOPE, deliberately narrow: SOURCE ONLY. There is no `run` subcommand, because
+upstream's default port is FIXED and MyClaude's policy is DYNAMIC ONLY (D-01).
+Running Paperclip needs a port contract first, and that is an owner decision, not
+a guess. Nothing here installs gh or node, touches .env, systemd, nginx or /etc.
+ONE WRITER (D-04/D-05). utils/paperclip.sh owns the checkout; myclaude.sh only
+delegates, placed after need_repo and before any credential load so V7-1
+(dispatch before credentials) holds. `myclaude paperclip status` works with no
+.env and no proxy running.
+WHAT WAS VERIFIED WHERE, labelled honestly. In a sandbox: bash -n clean, no
+heredoc delimiter collisions, the lock reader emits the six filtered export
+lines, and the ignore gate REFUSED with exit 1 and the exact remedy. The clone,
+update, pin and remove paths were NOT exercised in the sandbox; Step 5 on the
+reference host is their authority.
+AUDIT FINDINGS carried, not fixed blind in this commit:
+(1) The memory floor is ASYMMETRIC. `if [ "${_mc_cap}" -lt 256 ]` guards only the
+value computed from /proc/meminfo; MEMCAP resolves from the override AFTER it,
+and D-94's new test is only `> 0`. So MYCLAUDE_MEM_CAP=1M is accepted -- the
+zero-fix closed 0 and left 1..255, which would OOM-kill the proxy at startup.
+Apply the floor to the EFFECTIVE values next.
+(2) --verify-only compares disk against an OVERRIDE and reports DISAGREE, which
+is indistinguishable from a real disk defect. Label the override.
+(3) v1.0.0's tag lists "venv fallback" under PROVEN, but virtualenv is ABSENT on
+this host so that branch is unreachable here. Implemented, not exercised. The
+tag is pushed and is NOT rewritten; README now states it and v1.0.1 carries it.
+(4) payload.json is TRACKED and also listed in .gitignore. The ignore is inert on
+a tracked file. Two mutually exclusive intents; owner decision, measured first.
+(5) README duplicated the pristine-systemd caveat because the span replace
+inserted a new paragraph without removing the old one outside the span. Removed.
+The file tree also omitted utils/nginx_lint.sh, which is tracked and executable.
+(6) The launch proof cloned the LOCAL repo. For a clone-and-install promise the
+authority is the REMOTE URL, so the gate now clones from origin.
+Reverting costs: a gitlink in the index, an empty directory in every clone, and
+a file-count invariant that no longer means anything.
+---
+## D-96 -- A directory-only ignore pattern cannot match a directory that does not exist.
+Measured 2026-11-29. The whole paperclip cascade failed from ONE bug, and it was
+mine. .gitignore was correct; the GATE was wrong.
+MECHANISM, proven in a sandbox with seven cases and three negative controls:
+  pattern paperclip/ , path ABSENT , query "paperclip"   -> rc=1
+  pattern paperclip/ , path ABSENT , query "paperclip/"  -> rc=0
+  pattern paperclip/ , path IS DIR , query "paperclip"   -> rc=0
+  pattern paperclip/ , path IS FILE, query "paperclip"   -> rc=1 (correct)
+  NO pattern         , absent/dir  , query "paperclip/"  -> rc=1 (control holds)
+A trailing-slash pattern matches DIRECTORIES ONLY, and git decides directory-ness
+by lstat. A path that has not been created is not a directory. So the gate
+demanded the directory exist, only the clone creates it, and the gate blocked the
+clone -- a chicken-and-egg that can never resolve. Querying WITH the trailing
+slash returns 0 before AND after the clone and still refuses when no pattern
+exists. Fixed in the gate, not in .gitignore.
+CONSEQUENCE, traced: Step 2 refused -> no paperclip.lock.json -> Steps 3/4 wrote
+files that could not run -> Step 5 printed "missing lock" five times -> gate
+FAIL=5. One instrument defect produced five apparent failures.
+MY OWN OVERCLAIM. D-95 said the ignore gate was verified in a sandbox. Only the
+REFUSE direction was tested; the sandbox timed out before the ACCEPT case and I
+wrote the claim anyway. A refusal test is not proof of acceptance -- the same
+defect as D-49 and D-81.
+ONE WRITER, GENERALISED. utils/paperclip.sh is superseded by utils/vendor.sh,
+driven by vendor.lock.json. Paperclip, plugin packs, skill packs and MCP servers
+are the same shape, so two writers to one destination would repeat the drift
+D-04/D-05 already paid for. myclaude paperclip <cmd> survives as an alias.
+THE REGISTRY IS BUILT BY MEASUREMENT, not from a remembered list. Each candidate
+is admitted only if the GitHub API returns a public, non-archived repo with a
+real SPDX licence and a default branch, AND git ls-remote derives a 40-hex SHA
+for that branch. Everything else is REJECTED with a reason. Four of the least
+canonical names in the owner's list were spot-checked and are REAL -- ponytail,
+superpowers, google/elephant-goldfish-model, nyldn/claude-octopus -- so the
+suspicion that the list was fabricated is withdrawn.
+FETCH IS NOT ENABLE, and this is a design decision with a measured basis.
+Enabling ~28 third-party items globally is three hazards, not a feature:
+(1) MCP tool schemas enter EVERY session; this ledger measured one catalog at
+229 tools / >=876k tokens, so many servers can exhaust the window before the
+first message. (2) Skill and plugin hooks EXECUTE SHELL COMMANDS -- each enabled
+item is a supply-chain principal. (3) Activation contracts differ: ClawHub,
+plugin marketplace, MCP registration, npm CLI. There is no uniform enable.
+The honest shape of "auto and global" is: enable ONCE explicitly, then it is
+automatic and global forever, because Claude Code reads ~/.claude every session.
+Activation is the next layer, with a per-item token and shell-cost report.
+ALSO MEASURED: check-ignore on payload.json returns 1 BECAUSE THE FILE IS
+TRACKED, not because the pattern is absent -- check-ignore skips tracked files
+without --no-index. The rc alone could not distinguish those two states.
+STILL OPEN: the 256 MiB memory floor guards only the computed path, so
+MYCLAUDE_MEM_CAP=1M is still accepted (measured again: want 1M/1M). paperclip
+upstream is 584355 KB, recorded so fetch duration is expected.

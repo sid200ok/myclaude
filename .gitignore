@@ -125,3 +125,9 @@ github-mcp-server/bin/
 guard.log*
 payload.json
 *.log.*
+
+# Paperclip: gitignored nested checkout, pinned by paperclip.lock.json.
+# Never vendored into this private repo (D-14). Un-ignored it becomes a GITLINK
+# on git add -A and a clone would receive an empty directory.
+paperclip/
+vendor/

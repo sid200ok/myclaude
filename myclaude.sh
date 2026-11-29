@@ -67,6 +67,10 @@ COMMANDS
                                 clear the published state files
   myclaude enable               start the proxy automatically at boot
   myclaude disable              do not start it at boot
+  myclaude vendor {list|status|fetch|update|pin|remove|doctor}
+                                pinned third-party checkouts inside this repo
+  myclaude paperclip {fetch|status|update|pin|remove}
+                                manage the Paperclip source at ./paperclip
   myclaude help                 this text
 
 LOGS
@@ -398,6 +402,16 @@ NGINX_EOF
         echo "Tip: open a NEW shell, then type 'claude'."
         ;;
 
+    vendor)
+        shift || true
+        exec bash "${MYCLAUDE_DIR}/utils/vendor.sh" "$@"
+        ;;
+    
+    paperclip)
+        shift || true
+        exec bash "${MYCLAUDE_DIR}/utils/vendor.sh" "${1:-status}" paperclip "${@:2}"
+        ;;
+    
     restart|--restart)
         echo "Restarting MyClaude Proxy System..."
         exec bash "$0" start
