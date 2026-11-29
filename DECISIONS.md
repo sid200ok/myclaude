@@ -4335,7 +4335,7 @@ Measured 2026-11-29. The assertion at build_config.sh:229 compares reasoning_bud
       errs.append(f"{m['model_name']}: reasoning budget {bud} leaves only {mt-bud} tokens of answer headroom")
 With deployment max_tokens=16384 and reasoning_budget=8192, this passes (8192 <= 15360). But client requests use small max_tokens (256/1024/2048) for auxiliary calls. The carrier is chat_template_kwargs.enable_thinking=true on 74/74 deployments; reasoning_budget is declared on only 37/74. Haiku produces think=3363 despite no reasoning_budget declared.
 
-LITELLM 1.100.0 BEHAVIOUR: the Router's TIER_PARAMS_NEVER_DROPPED (router.py:10837-10847) protects max_tokens and max_completion_tokens from being dropped, but reasoning_budget is NOT in this set. The deployment's reasoning_budget=8192 is passed to the provider regardless of the client's max_tokens. No request-time clamping occurs — the provider consumes the full reasoning budget and the answer is STARVED or BUDGET_CUT.
+LITELLM 1.100.0 BEHAVIOUR: the Router's TIER_PARAMS_NEVER_DROPPED (router.py:10837-10847) protects max_tokens and max_completion_tokens from being DROPPED during tier-param filtering, but this governs DROPPING, not CLAMPING — the router does not clamp reasoning_budget to the client's max_tokens at request time. The deployment's reasoning_budget=8192 is passed to the provider regardless of the client's max_tokens. No request-time clamping occurs — the provider consumes the full reasoning budget and the answer is STARVED or BUDGET_CUT. (The TIER_PARAMS_NEVER_DROPPED reference here was an inference about why the param survives, not the clamping mechanism itself.)
 
 CONSEQUENCE: build_config.sh assertion 9 is necessary but not sufficient. It ensures the DEPLOYMENT config has headroom, but does not protect small client requests. The fix would require either:
 1. Lower deployment reasoning_budget to match smallest expected client max_tokens (impractical, breaks large requests)
@@ -4346,16 +4346,14 @@ VERIFIED by stream_probe.sh dose-response: 256→STARVED(think=1223), 1024→BUD
 
 ---
 ## D-102 -- /v1/models returns 500 unauthenticated; authenticated returns 200.
-Measured 2026-11-29. Root cause in installed LiteLLM 1.100.0 (venv/):
-  litellm/proxy/auth/user_api_key_auth.py:1627-1628:
-      elif api_key is None:  # only require api key if master key is set
-          raise Exception("No api key passed in.")
+Measured 2026-11-29. Root cause in installed LiteLLM 1.100.0 (venv/). TWO causes on the path in sequence:
 
-This raises a plain Exception, NOT HTTPException. FastAPI's catch-all handler (proxy_server.py:1736-1750, otel_unhandled_exception_handler) catches Exception (not HTTPException/ProxyException/RequestValidationError) and returns 500:
-      if isinstance(exc, (ProxyException, HTTPException, RequestValidationError)):
-          raise exc
-      ...
-      return JSONResponse(status_code=500, content={"error": {"message": "Internal server error", ...}})
+CAUSE 1: litellm/proxy/auth/user_api_key_auth.py:1627-1628:
+    elif api_key is None:  # only require api key if master key is set
+        raise Exception("No api key passed in.")
+This raises a plain Exception, NOT HTTPException. FastAPI's catch-all handler (proxy_server.py:1736-1750, otel_unhandled_exception_handler) catches Exception (not HTTPException/ProxyException/RequestValidationError) and returns 500.
+
+CAUSE 2: The exception then propagates through auth_exception_handler.py:186 which calls PrismaDBExceptionHandler.is_database_service_unavailable_error(e) -> db/exception_handler.py:244 -> :82 `import prisma` -> ModuleNotFoundError (prisma not installed in venv/). This is a second failure on the same path, but the plain Exception at Cause 1 already produces 500.
 
 Authenticated requests succeed because master key validation passes at line 1804-1846.
 
