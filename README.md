@@ -256,6 +256,22 @@ myclaude restart
 sudo ./install.sh --https --domain api.example.com
 ```
 
+### Third-party source: `myclaude vendor`
+
+```bash
+myclaude vendor list               # every registered item: kind, enabled, pin
+myclaude vendor fetch <name>       # shallow, single-branch, pinned checkout
+myclaude vendor fetch --all        # all registered items (large download)
+myclaude vendor doctor             # activation cost + hazards, read-only
+myclaude paperclip status          # alias for: vendor status paperclip
+```
+
+**Fetch is not enable.** Every checkout lives inside this repo, gitignored and
+pinned by commit; none is committed into MyClaude's history. Nothing here
+activates a skill, plugin or MCP server, runs fetched code, or installs a
+package. Activation is a separate explicit decision: MCP tool schemas enter
+**every** session's context, and skill hooks execute shell commands.
+
 ### Backup and recovery
 ```bash
 ./utils/backup.sh                              # configuration only
@@ -331,6 +347,7 @@ burst: at cap 14 a 30-request burst needs ~3 rounds, so 120 s is undersized.
 | REA | `ext/rea` (gitignored, pinned by `extras.lock.json`). Used as a CLI via the `reverse_engineer` skill, not as an MCP server; its catalog measures 229 tools / 3.4 MB / >=876k tokens |
 | Hallmark | Design skill, pinned by `extras.lock.json`, installed to `~/.claude/skills/hallmark` |
 | `skills/project_orchestrator` | Multi-role project delegation with per-task acceptance tests |
+| Paperclip | `paperclip/` -- gitignored nested checkout of `paperclipai/paperclip` (MIT), pinned by `vendor.lock.json` and managed by `utils/vendor.sh`. **Source only:** MyClaude does not start it. Upstream needs Node >= 24.11 and defaults to a fixed port 3100 with embedded PostgreSQL and state in `~/.paperclip`, which conflicts with the dynamic-port policy (D-01). Telemetry is on upstream by default; opt out with `DO_NOT_TRACK=1` |
 
 ```bash
 # Non-destructive installer rehearsal (no root, temp dirs only)
@@ -391,10 +408,6 @@ in the systemd drop-in, checked by the disk witness. Re-apply it with
 `utils/dropin_apply.sh --apply` after upgrading; an older drop-in without the
 ceiling is reported as DISAGREE until then, by design.
 
-NOT OBSERVED: the systemd and nginx stages of a full fresh install. A plain
-container has no systemd, so those stages need a systemd-enabled container
-or a spare VM. They are untested, not known-broken.
-
 Never run `install.sh` on a machine with a working MyClaude install. Use
 `--selftest`, or a throwaway container.
 
@@ -437,6 +450,8 @@ myclaude/
 ├── github-mcp-server/    # vendored (MIT). Source committed; bin/ is not
 ├── github-mcp.lock.json  # release tag + binary sha256 pin
 ├── extras.lock.json      # Hallmark + REA pins (gitignored nested repos)
+├── vendor.lock.json      # registry: every third-party pin (derived, never typed)
+├── paperclip/            # GITIGNORED checkout. Never committed; fetch materialises it
 ├── tests/
 │   ├── env.sh                    # dual-mode .env loader/validator
 │   ├── probe_vision_routing.py   # unguessable-number vision gate
@@ -444,6 +459,8 @@ myclaude/
 │   └── guard_forensics.py        # guard.log generation analysis
 └── utils/
     ├── dropin_apply.sh    # atomic systemd drop-in, four witnesses
+    ├── vendor.sh          # ONE writer for ALL third-party checkouts; refuses if not ignored
+    ├── nginx_lint.sh      # renders both nginx writers and lints with nginx -t
     ├── edge_state.sh      # edge/backend truth from disk, kernel, probes, state
     ├── fetch_extras.sh    # materialise vendored extras, sha256-verified
     ├── github_mcp_run.sh  # MCP launcher; token stays in a 0600 file
