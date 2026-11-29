@@ -203,9 +203,9 @@ print("== VERDICT ==")
 for name, got in res.items():
     print("   %-8s %s" % (name, " ".join(got)))
 if "backend" in res and "edge" in res:
-    # Locate NGINX by TRANSPORT only. BUDGET_CUT is a content verdict and
-    # must not be read as nginx truncating the stream.
-    TOK = ("COMPLETE", "BUDGET_CUT")
+    # Locate NGINX by TRANSPORT only. BUDGET_CUT and STARVED are content verdicts
+    # and must not be read as nginx truncating the stream.
+    TOK = ("COMPLETE", "BUDGET_CUT", "STARVED")
     bok = all(v in TOK for v in res["backend"])
     eok = all(v in TOK for v in res["edge"])
     if bok and not eok:
@@ -228,7 +228,9 @@ if any(v == "BUDGET_CUT" for g in res.values() for v in g):
     print("   The answer was cut by the TOKEN BUDGET, not by the transport.")
     print("   Scenes declare reasoning_budget=8192; a client asking max_tokens=2048")
     print("   gets no headroom check -- assertion 9 tests the DEPLOYMENT budget.")
-if any(v == "STALLED" for g in res.values() for v in g):
+# Only emit the causal line when the stall is genuine (GAPLIMIT > 0, not
+# a forced test with GAPLIMIT=0) and gapmax actually exceeded it.
+if GAPLIMIT > 0 and any(v == "STALLED" for g in res.values() for v in g):
     print("   STALLED present: this is the mechanism behind the owner's error")
     print("   'The response stopped arriving' -- a silence, not a truncation.")
 print("STREAM_PROBE=%s" % ("PASS" if bad == 0 else "FAIL"))
