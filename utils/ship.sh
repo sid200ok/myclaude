@@ -101,7 +101,11 @@ printf '== verify (behavioural gate, always) ==\n'
 # assertion and runs BEFORE staging, so without this the two gates disagree:
 # ship accepted --add, verify then failed on the same two paths. One policy,
 # declared once by the caller and enforced by the gate.
-VARGS=(--quiet)
+# D-108: a COMMIT needs neither root nor an installed launcher. Without this,
+# a cold sudo cache (rc=3) or a fresh clone blocked every commit and the agent
+# handed the owner "sudo -v" to paste -- the exact hand-off ship exists to end.
+# Every tree-level and behavioural check still runs and still blocks on FAIL.
+VARGS=(--quiet --for-commit)
 if [ "${#ADDS[@]}" -gt 0 ]; then
   for p in "${ADDS[@]}"; do VARGS+=(--allow-untracked "$p"); done
 fi

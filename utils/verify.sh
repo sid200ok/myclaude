@@ -41,16 +41,30 @@ set -uo pipefail
 REPO="${MYCLAUDE_DIR:-${MYCLAUDE_INSTALL_DIR:-$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)}}"
 ENV_ONLY=0
 QUIET=0
+# D-108: three DIFFERENT questions were being asked as one.
+#   is the TRACKED TREE sound?   -- parse, selftest, ledger, .env, edge probes
+#   is the RUNTIME sound?        -- dropin/edge_state, which need ROOT
+#   is the HOST installed?       -- /usr/local/bin/myclaude exists
+# ship demands rc=0, so a cold sudo cache (the DEFAULT for an agent) or a fresh
+# clone with no launcher blocked every commit -- and the agent handed the owner
+# "sudo -v" to paste. D-107 relabelled FAIL as UNKNOWN, which is honest, but the
+# hand-off persisted because ship still required 0. A COMMIT needs neither root
+# nor an installed launcher. --for-commit lets the caller declare that, the same
+# pattern as --allow-untracked. Full `myclaude verify` is unchanged for operators.
+FOR_COMMIT=0
 # D-105: the caller declares intent; verify enforces it. ship.sh knows which
 # untracked paths it is about to stage -- verify did not, so its own
 # untracked==0 assertion failed the two files ship had already been told to
 # add. MEASURED: ok=24 fail=1, and enumerating the 25 reachable checks leaves
 # exactly one candidate. Two gates had one piece of knowledge between them.
+# (Count was 25 then; D-107 added the launcher gate and D-108 the install.sh
+#  parity gate. Counts are MEASURED at run time, never quoted from a comment.)
 ALLOW=()
 while [ $# -gt 0 ]; do
   case "$1" in
     --env-only) ENV_ONLY=1; shift ;;
     --quiet)    QUIET=1; shift ;;
+    --for-commit) FOR_COMMIT=1; shift ;;
     --allow-untracked)
       # D-106: shift 2 with only ONE positional left returns 1 and DOES NOT
       # SHIFT (measured: rc=1 remaining=1). The while loop then re-reads the
@@ -65,7 +79,7 @@ while [ $# -gt 0 ]; do
 done
 cd "$REPO" || { printf 'verify: cannot cd %s\n' "$REPO" >&2; exit 2; }
 
-OK=0; FAIL=0; UNK=0
+OK=0; FAIL=0; UNK=0; SKIP=0
 say() { [ "$QUIET" -eq 1 ] || printf '%s\n' "$*"; }
 ok()  { OK=$((OK+1));   say "   OK      $*"; }
 # D-105: --quiet means "do not narrate success", NOT "hide the diagnosis".
@@ -74,6 +88,9 @@ ok()  { OK=$((OK+1));   say "   OK      $*"; }
 # whole turn finding it. Failures and unknowns always print.
 bad() { FAIL=$((FAIL+1)); printf '   FAIL    %s\n' "$*"; }
 unk() { UNK=$((UNK+1)); printf '   UNKNOWN %s\n' "$*"; }
+# A SKIP is a check DECLARED out of scope by the caller. It always prints, so
+# nothing is silently dropped, and it is counted separately from OK and UNKNOWN.
+skip() { SKIP=$((SKIP+1)); printf '   SKIP    %s\n' "$*"; }
 eq()  { if [ "$2" = "$3" ]; then ok "$1 = $2"; else bad "$1 = $2 (want $3)"; fi; }
 
 GIT="$(type -P git 2>/dev/null || true)"
@@ -204,7 +221,11 @@ run() {
   "$@" >/dev/null 2>&1 || rc=$?
   case "$rc" in
     0) ok "$label" ;;
-    3) unk "$label rc=3 (UNKNOWN: sudo cache cold -- run: sudo -v)" ;;
+    3) if [ "$FOR_COMMIT" -eq 1 ]; then
+         skip "$label needs root; not required to commit"
+       else
+         unk "$label rc=3 (UNKNOWN: sudo cache cold -- run: sudo -v)"
+       fi ;;
     *) bad "$label rc=$rc" ;;
   esac
 }
@@ -230,7 +251,11 @@ bash -n myclaude.sh 2>/dev/null && ok "myclaude parses" || bad "myclaude parses"
 # resolved /tmp/dalt. Every install.sh --dir install was affected.
 L=/usr/local/bin/myclaude
 if [ ! -e "$L" ]; then
-  unk "launcher absent (fresh clone, not installed)"
+  if [ "$FOR_COMMIT" -eq 1 ]; then
+    skip "launcher absent; a fresh clone can still commit"
+  else
+    unk "launcher absent (fresh clone, not installed)"
+  fi
 elif grep -qF 'exec bash "$d/myclaude.sh"' "$L" 2>/dev/null; then
   if grep -qF 'export MYCLAUDE_DIR="$d"' "$L" 2>/dev/null; then
     ok "launcher delegator + exports MYCLAUDE_DIR"
@@ -239,6 +264,16 @@ elif grep -qF 'exec bash "$d/myclaude.sh"' "$L" 2>/dev/null; then
   fi
 else
   bad "launcher is a COPY, not a delegator"
+fi
+# D-108: install.sh is the OTHER writer of /usr/local/bin/myclaude. Checking only
+# the live file let a revert in install.sh pass -- the same asymmetry that let
+# the two nginx writers drift (D-04/D-05). Gate BOTH.
+if [ -f install.sh ]; then
+  if grep -qF 'export MYCLAUDE_DIR="$d"' install.sh 2>/dev/null; then
+    ok "install.sh launcher exports MYCLAUDE_DIR"
+  else
+    bad "install.sh launcher does NOT export MYCLAUDE_DIR"
+  fi
 fi
 
 say "== 6. LEDGER =="
@@ -262,7 +297,7 @@ if [ -f .env ]; then
   eq "env owner"       "$(stat -c %U:%G .env)" "$(stat -c %U:%G .)"
 else unk ".env absent"; fi
 
-printf 'VERIFY ok=%s fail=%s unknown=%s\n' "$OK" "$FAIL" "$UNK"
+printf 'VERIFY ok=%s fail=%s unknown=%s skip=%s\n' "$OK" "$FAIL" "$UNK" "$SKIP"
 if [ "$FAIL" -gt 0 ]; then printf 'VERIFY=FAIL\n'; exit 1; fi
 if [ "$UNK"  -gt 0 ]; then printf 'VERIFY=UNKNOWN\n'; exit 3; fi
 printf 'VERIFY=PASS\n'; exit 0

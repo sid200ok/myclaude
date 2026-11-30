@@ -120,6 +120,7 @@ Corrections are marked in place; the LATEST marker governs.
 - **D-105** — Two gates, one piece of knowledge. And quiet must not hide the cause.
 - **D-106** — shift 2 does not shift when one argument is left, so the loop never ends.
 - **D-107** — A cold sudo timestamp is not a product verdict. And a delegator must tell the child where it is.
+- **D-108** — One gate was asking three questions, and demanding all three.
 
 ---
 
@@ -4574,6 +4575,11 @@ a real install and uninstall.sh's destructive path, both needing a throwaway
 systemd host, never this box.
 ---
 ## D-107 -- A cold sudo timestamp is not a product verdict. And a delegator must tell the child where it is.
+QUALIFIED BY D-108. This entry says the rc=3 mapping removes "the exact hand-off
+this tool was built to remove". It does not. ship still requires rc=0, so a cold
+sudo cache still produces a refusal and the owner is still asked for sudo -v.
+The relabel is correct and worth keeping; the hand-off needed a separate fix.
+
 Measured 2026-11-29 on the host. D-106 shipped: d458ec6, five files, VERIFY
 ok=25 fail=0, unpushed 0. The option hang is closed -- ship --add and verify
 --allow-untracked both measured rc=124 before the guards and rc=2 after, on
@@ -4615,6 +4621,54 @@ NOT OBSERVED, named: install.sh's new launcher path is never exercised by
 --selftest, which does not call install_launcher. Only bash -n ran on it; the
 delegator on PATH was installed by hand. The bytes install.sh would write are
 untested until a real install runs in a throwaway environment.
+
+STILL OPEN, unchanged: the aux-budget clamp at REQUEST time (assertion 9 checks
+the DEPLOYMENT budget; enable_thinking is on 74/74 and reasoning consumes the
+answer at 256-2048 tokens); /v1/models 500 instead of 401 on the auth-failure
+path; and the systemd/nginx stages of a real install plus uninstall.sh's
+destructive path, both needing a throwaway systemd host, never this box.
+---
+## D-108 -- One gate was asking three questions, and demanding all three.
+Measured 2026-11-29 on the host. D-107 shipped: 29c781e, three files, VERIFY
+ok=26 fail=0 unknown=0, unpushed 0. The relabel is correct -- dropin and
+edge_state both return 3 on a cold cache, exactly the two checks that reconcile
+ok=23 fail=2 out of 25.
+
+BUT THE HAND-OFF PERSISTED. ship requires rc=0. Before D-107 a cold cache gave
+FAIL; after it, UNKNOWN. Both are non-zero, so ship refused either way and the
+agent still handed the owner "sudo -v" to paste. The comment claiming the
+hand-off was removed was false; D-107 qualified in place above.
+
+THE CAUSE: verify conflated THREE questions. Is the TRACKED TREE sound (parse,
+selftest, nginx render lint, ledger integrity, .env counts, and the behavioural
+edge probes plus opus-5-5 200 -- none of which need root)? Is the RUNTIME sound
+(dropin and edge_state, which read /etc and the journal and DO need root)? Is
+the HOST installed (/usr/local/bin/myclaude exists)? A commit needs the first
+only. --for-commit lets the caller declare that, the same pattern as
+--allow-untracked, and the two root checks become SKIP -- printed, counted
+separately, never silently dropped. Full `myclaude verify` is unchanged.
+
+A FRESH CLONE COULD NEVER COMMIT. Derived from the printed control flow: the
+launcher gate reports UNKNOWN when /usr/local/bin/myclaude is absent, UNKNOWN
+forces exit 3, and ship requires 0. So a contributor who clones without
+installing is blocked by a HOST-INSTALLATION check inside a REPO gate. Under
+--for-commit an absent launcher is a SKIP; a launcher that is PRESENT and wrong
+is still a FAIL, because that is a real defect.
+
+THE LAUNCHER GATE CHECKED ONE WRITER OF TWO. It grepped the live file only.
+install.sh writes the same path and was unchecked, so a revert there would pass
+-- the identical asymmetry that let the two nginx writers drift (D-04/D-05).
+Both writers are now gated.
+
+D-107's NOT OBSERVED, CLOSED CHEAPLY. It said install.sh's launcher path is never
+exercised because --selftest does not call install_launcher. True -- but the
+heredoc can be extracted by derived bounds, rendered with a scratch --dir, and
+executed against two fake repos. That proves the bytes install.sh WOULD write
+without a real install, which is the question that mattered.
+
+STALE COUNT INSIDE THE FILE. The D-105 comment quoted "25 reachable checks"
+while the launcher gate had made it 26. Counts are measured at run time; the
+comment now says so rather than carrying a number that drifts.
 
 STILL OPEN, unchanged: the aux-budget clamp at REQUEST time (assertion 9 checks
 the DEPLOYMENT budget; enable_thinking is on 74/74 and reasoning consumes the
