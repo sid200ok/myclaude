@@ -67,6 +67,8 @@ COMMANDS
                                 clear the published state files
   myclaude enable               start the proxy automatically at boot
   myclaude disable              do not start it at boot
+  myclaude verify [--env-only]   run EVERY gate; exit 0 pass / 1 fail / 3 unknown
+  myclaude ship -m "subject"     verify, stage, commit, push -- one command
   myclaude vendor {list|status|fetch|update|pin|remove|doctor}
                                 pinned third-party checkouts inside this repo
   myclaude paperclip {fetch|status|update|pin|remove}
@@ -402,6 +404,16 @@ NGINX_EOF
         echo "Tip: open a NEW shell, then type 'claude'."
         ;;
 
+    verify)
+        shift || true
+        exec bash "${MYCLAUDE_DIR}/utils/verify.sh" "$@"
+        ;;
+    
+    ship)
+        shift || true
+        exec bash "${MYCLAUDE_DIR}/utils/ship.sh" "$@"
+        ;;
+    
     vendor)
         shift || true
         exec bash "${MYCLAUDE_DIR}/utils/vendor.sh" "$@"

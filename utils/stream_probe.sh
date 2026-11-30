@@ -202,7 +202,10 @@ for name, base in targets:
 print("== VERDICT ==")
 for name, got in res.items():
     print("   %-8s %s" % (name, " ".join(got)))
-if "backend" in res and "edge" in res:
+if GAPLIMIT < 5:
+    print("   FORCED THRESHOLD (GAP_LIMIT=%gs): STALLED verdicts are CONSTRUCTED" % GAPLIMIT)
+    print("   by the artificial limit. No product finding is claimed.")
+elif "backend" in res and "edge" in res:
     # Locate NGINX by TRANSPORT only. BUDGET_CUT and STARVED are content verdicts
     # and must not be read as nginx truncating the stream.
     TOK = ("COMPLETE", "BUDGET_CUT", "STARVED")
@@ -226,8 +229,9 @@ if any(v == "STARVED" for g in res.values() for v in g):
 if any(v == "BUDGET_CUT" for g in res.values() for v in g):
     print("   BUDGET_CUT present: message_stop ARRIVED but stop_reason=max_tokens.")
     print("   The answer was cut by the TOKEN BUDGET, not by the transport.")
-    print("   Scenes declare reasoning_budget=8192; a client asking max_tokens=2048")
-    print("   gets no headroom check -- assertion 9 tests the DEPLOYMENT budget.")
+    print("   This run asked max_tokens=%d." % maxtok)
+    print("   Scenes declare reasoning_budget=8192; this client asked %d." % maxtok)
+    print("   Assertion 9 tests the DEPLOYMENT budget, not the request.")
 # Only emit the causal line when the stall is genuine (GAPLIMIT > 0, not
 # a forced test with GAPLIMIT=0) and gapmax actually exceeded it.
 if GAPLIMIT > 0 and any(v == "STALLED" for g in res.values() for v in g):
