@@ -51,7 +51,14 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --env-only) ENV_ONLY=1; shift ;;
     --quiet)    QUIET=1; shift ;;
-    --allow-untracked) ALLOW+=("${2:-}"); shift 2 ;;
+    --allow-untracked)
+      # D-106: shift 2 with only ONE positional left returns 1 and DOES NOT
+      # SHIFT (measured: rc=1 remaining=1). The while loop then re-reads the
+      # same flag forever -- a missing value HUNG the tool. In an agent session
+      # that is a Bash call with no output and no end. Require the value.
+      [ "$#" -ge 2 ] || { printf 'verify: --allow-untracked needs a PATH\n' >&2; exit 2; }
+      case "$2" in --*) printf 'verify: --allow-untracked needs a PATH, got %s\n' "$2" >&2; exit 2 ;; esac
+      ALLOW+=("$2"); shift 2 ;;
     -h|--help)  sed -n '2,34p' "$0"; exit 0 ;;
     *) printf 'verify: unknown arg: %s\n' "$1" >&2; exit 2 ;;
   esac

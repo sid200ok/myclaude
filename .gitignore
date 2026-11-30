@@ -123,7 +123,6 @@ github-mcp-server/bin/
 .env.bak
 .env.old
 guard.log*
-payload.json
 *.log.*
 
 

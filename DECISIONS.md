@@ -118,6 +118,7 @@ Corrections are marked in place; the LATEST marker governs.
 - **D-103** — The agent was not blocked by the product. It was blocked by the sandbox.
 - **D-104** — The ship tool refused the files it was told to ship.
 - **D-105** — Two gates, one piece of knowledge. And quiet must not hide the cause.
+- **D-106** — shift 2 does not shift when one argument is left, so the loop never ends.
 
 ---
 
@@ -4516,3 +4517,51 @@ failIfUnavailable=true, a missing bubblewrap or socat makes Claude Code EXIT
 at startup rather than fall back.
 
 Also cleaned: one leaked /tmp/mcverify.* from the pre-D-104 version.
+---
+## D-106 -- shift 2 does not shift when one argument is left, so the loop never ends.
+Measured 2026-11-29 on the host. D-105 shipped: commit 161e416, six files,
+VERIFY ok=25 fail=0, unpushed 0. The two-gate deadlock is closed and its
+negative control holds -- declaring one of two untracked paths still FAILS on
+the other, so the check cannot pass vacuously.
+
+THE HANG. Both new tools parse options with `VALUE="${2:-}"; shift 2`. Measured
+in a scratch shell: shift 2 with only ONE positional left returns rc=1 and
+leaves $# at 1. The `while [ $# -gt 0 ]` loop therefore re-reads the same flag
+forever. Reproduced: `ship.sh --add` with no value -> TIMEOUT. Four sites:
+verify --allow-untracked, ship -m, --body-file, --add. In an agent session this
+is a Bash call that produces no output and never returns -- the worst failure
+mode for autonomous work, because there is nothing to read and nothing to fix.
+Each now requires $# -ge 2 and exits 2 with a named remedy.
+
+A FLAG WAS EATEN AS A VALUE. `verify.sh --allow-untracked --quiet` measured
+QUIET=0 ALLOW=--quiet: the flag was consumed as a path, --quiet never applied,
+and a bogus entry entered the declared set. Values beginning with -- are now
+rejected.
+
+--DRY-RUN DESTROYED STATE IT DID NOT CREATE. It ended with `git reset`, which
+resets the WHOLE index to HEAD. Measured on a scratch repo: a.txt staged by the
+operator before the run, EMPTY after. A dry run that mutates the index is not a
+dry run. It now captures the staged set first and unstages ONLY what this run
+added -- proven: the pre-staged file stays staged, a newly added file returns to
+untracked, and the file is preserved on disk.
+
+LAUNCHER DRIFT, closed at the source. install_launcher COPIED myclaude.sh to
+/usr/local/bin. The installed copy was 24348 B from Nov 27 while the repo carried
+vendor) and paperclip), so `myclaude vendor` did not exist on PATH. The live box
+was fixed by hand with a delegator; install.sh would have overwritten it with a
+byte copy on the next install. It now writes the delegator, so a FRESH install
+cannot drift either.
+
+PAYLOAD.JSON, contradiction removed. It is TRACKED and also listed in
+.gitignore, so the pattern is inert (check-ignore rc=1 because tracked;
+--no-index rc=0 because the pattern exists). README documents it as a shipped
+sample and it contains a public image URL, no credential. The inert line is
+removed so the tree matches the documentation.
+
+STILL OPEN, handed to the next session rather than guessed here: the aux-budget
+clamp at REQUEST time (build_config assertion 9 checks the DEPLOYMENT budget;
+enable_thinking is on 74/74 deployments and reasoning consumes the answer at
+256-2048 tokens); /v1/models returning 500 instead of 401 on the auth-failure
+path; and the two never-observed acceptance paths -- the systemd/nginx stages of
+a real install and uninstall.sh's destructive path, both needing a throwaway
+systemd host, never this box.

@@ -35,9 +35,19 @@ cd "$REPO" || exit 2
 SUBJ=""; BODYF=""; DRY=0; ADDS=()
 while [ $# -gt 0 ]; do
   case "$1" in
-    -m)          SUBJ="${2:-}"; shift 2 ;;
-    --body-file) BODYF="${2:-}"; shift 2 ;;
-    --add)       ADDS+=("${2:-}"); shift 2 ;;
+    -m)
+      # D-106: shift 2 with one positional left does NOT shift, so a missing
+      # value spun this loop forever. Measured: `ship.sh --add` -> TIMEOUT.
+      [ "$#" -ge 2 ] || { printf 'ship: -m needs a SUBJECT\n' >&2; exit 2; }
+      SUBJ="$2"; shift 2 ;;
+    --body-file)
+      [ "$#" -ge 2 ] || { printf 'ship: --body-file needs a PATH\n' >&2; exit 2; }
+      case "$2" in --*) printf 'ship: --body-file needs a PATH, got %s\n' "$2" >&2; exit 2 ;; esac
+      BODYF="$2"; shift 2 ;;
+    --add)
+      [ "$#" -ge 2 ] || { printf 'ship: --add needs a PATH\n' >&2; exit 2; }
+      case "$2" in --*) printf 'ship: --add needs a PATH, got %s\n' "$2" >&2; exit 2 ;; esac
+      ADDS+=("$2"); shift 2 ;;
     --dry-run)   DRY=1; shift ;;
     --no-verify) printf 'ship: REFUSE --no-verify was removed. It skipped the\n' >&2
                  printf '      behavioural gate this tool exists to enforce. If verify\n' >&2
@@ -99,7 +109,11 @@ bash utils/verify.sh "${VARGS[@]}"; VRC=$?
 [ "$VRC" -eq 0 ] || die "verify rc=$VRC (0 required; 3 means UNKNOWN, not clean -- run: sudo -v)"
 printf '   OK verify\n' 
 
-printf '== stage ==\n'
+# D-106: --dry-run ended with `git reset`, which resets the WHOLE index to
+# HEAD. MEASURED on a scratch repo: a.txt staged by the operator before the
+# run, EMPTY after. A dry run must not destroy state it did not create.
+_PRE="$("$GIT" diff --cached --name-only)"
+printf '== stage ==\n' 
 "$GIT" add -u || die "git add -u failed"
 # ${#ADDS[@]} is safe for an empty array under `set -u`; ${ADDS[@]} is not on
 # bash < 4.4. Guard by count, never by expansion.
@@ -120,7 +134,14 @@ printf '   OK %s path(s) staged, forbidden set empty\n' "$N"
 
 if [ "$DRY" -eq 1 ]; then
   printf 'ship: DRY RUN -- nothing committed, nothing pushed.\n'
-  "$GIT" reset >/dev/null 2>&1 || true
+  # Unstage ONLY what THIS run added. Proven: the operator's pre-staged file
+  # stays staged, a newly added file returns to untracked, and the file itself
+  # is preserved on disk.
+  while IFS= read -r _p; do
+    [ -n "$_p" ] || continue
+    printf '%s\n' "$_PRE" | grep -qxF -- "$_p" && continue
+    "$GIT" reset -q HEAD -- "$_p" >/dev/null 2>&1 || true
+  done < <("$GIT" diff --cached --name-only)
   exit 0
 fi
 

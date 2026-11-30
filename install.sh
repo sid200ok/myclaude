@@ -668,7 +668,21 @@ setup_https() {
 
 install_launcher() {
     log_info "Installing myclaude launcher..."
-    cp "$INSTALL_DIR/myclaude.sh" /usr/local/bin/myclaude
+    # D-106: a COPY drifts. The installed launcher was 24348 B from Nov 27
+    # while the repo carried vendor) and paperclip) -- so `myclaude vendor`
+    # did not exist on PATH. A delegator resolves the repo at RUN TIME and
+    # cannot drift. The live box was fixed by hand; this makes a FRESH install
+    # do the same. Quoted heredoc + placeholder, mirroring the unit template.
+    cat > /usr/local/bin/myclaude <<'MCLAUNCH'
+#!/bin/bash
+# Thin delegator. The repo is the single source of truth (D-04/D-05).
+for d in "${MYCLAUDE_DIR:-}" "${MYCLAUDE_INSTALL_DIR:-}" "__INSTALL_DIR__" "$HOME/myclaude"; do
+  [ -n "$d" ] && [ -f "$d/myclaude.sh" ] && exec bash "$d/myclaude.sh" "$@"
+done
+printf 'myclaude: cannot locate myclaude.sh\n' >&2
+exit 1
+MCLAUNCH
+    sed -i "s|__INSTALL_DIR__|${INSTALL_DIR}|g" /usr/local/bin/myclaude
     chmod +x /usr/local/bin/myclaude
     log_success "Launcher installed at /usr/local/bin/myclaude"
 
