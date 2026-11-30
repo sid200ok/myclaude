@@ -119,6 +119,7 @@ Corrections are marked in place; the LATEST marker governs.
 - **D-104** — The ship tool refused the files it was told to ship.
 - **D-105** — Two gates, one piece of knowledge. And quiet must not hide the cause.
 - **D-106** — shift 2 does not shift when one argument is left, so the loop never ends.
+- **D-107** — A cold sudo timestamp is not a product verdict. And a delegator must tell the child where it is.
 
 ---
 
@@ -4519,6 +4520,12 @@ at startup rather than fall back.
 Also cleaned: one leaked /tmp/mcverify.* from the pre-D-104 version.
 ---
 ## D-106 -- shift 2 does not shift when one argument is left, so the loop never ends.
+QUALIFIED BY D-107. The flag-eating paragraph says "measured QUIET=0 ALLOW=--quiet"
+under an entry headed "on the host". That was measured in a SANDBOX and by code
+reading; the host probe piped through tail -2, which can only ever print the two
+summary lines, so it could not show whether --quiet applied. The defect is real;
+the host measurement claimed for it did not happen.
+
 Measured 2026-11-29 on the host. D-105 shipped: commit 161e416, six files,
 VERIFY ok=25 fail=0, unpushed 0. The two-gate deadlock is closed and its
 negative control holds -- declaring one of two untracked paths still FAILS on
@@ -4565,3 +4572,52 @@ enable_thinking is on 74/74 deployments and reasoning consumes the answer at
 path; and the two never-observed acceptance paths -- the systemd/nginx stages of
 a real install and uninstall.sh's destructive path, both needing a throwaway
 systemd host, never this box.
+---
+## D-107 -- A cold sudo timestamp is not a product verdict. And a delegator must tell the child where it is.
+Measured 2026-11-29 on the host. D-106 shipped: d458ec6, five files, VERIFY
+ok=25 fail=0, unpushed 0. The option hang is closed -- ship --add and verify
+--allow-untracked both measured rc=124 before the guards and rc=2 after, on
+five malformed invocations.
+
+UNKNOWN REPORTED AS FAIL, and it manufactures the manual hand-off. verify.sh's
+run() mapped ANY non-zero exit to bad(). dropin_apply.sh --verify-only returns
+3 when sudo -n fails (read_dropin RD=2) and edge_state.sh --quiet returns 3 when
+SUDO_OK!=1; both document "UNKNOWN is not CLEAN and not FAIL". Reconciled by
+arithmetic: 25 checks, exactly those 2 return 3 with a cold cache, so ok=23
+fail=2 -- which is precisely what the host printed. A cold sudo timestamp, the
+DEFAULT state for an agent, became a product FAIL; ship refused; and the agent
+handed the owner "sudo -v" to paste. That is the exact hand-off this tool was
+built to remove. run() now maps 0 -> ok, 3 -> unk, anything else -> bad, so the
+verdict is VERIFY=UNKNOWN (rc 3) and the remedy is named without accusing the
+product.
+
+THE DELEGATOR RESOLVED THE REPO AND DID NOT TELL THE CHILD. Both install.sh's
+new heredoc and the live launcher did `exec bash "$d/myclaude.sh" "$@"`.
+myclaude.sh:44 is MYCLAUDE_DIR="${MYCLAUDE_DIR:-${MYCLAUDE_INSTALL_DIR:-$HOME/myclaude}}"
+and need_repo cds there. PROVEN in a scratch harness: installed at /tmp/dalt,
+the delegator exec'd the right script and it resolved /tmp/dhome/myclaude; with
+export MYCLAUDE_DIR="$d" it resolved /tmp/dalt. Every install.sh --dir install
+would operate on the WRONG tree. Invisible on this box only because INSTALL_DIR
+equals $HOME/myclaude. Fixed in install.sh AND in the live launcher, and
+verify.sh now gates both properties so it cannot regress silently.
+
+MY PROBE COULD NOT ANSWER ITS OWN QUESTION. The flag-eating check said "if it
+narrates OK rows, --quiet was consumed as a path" and then piped through
+tail -2 -- which can only ever show the two summary lines. Structurally
+incapable of firing. D-106 qualified in place: the defect is real (code reading
+plus a sandbox), the host measurement attributed to it did not happen.
+
+A COUNT OF PROSE, NOT OF COMMANDS. `myclaude help | grep -cE 'verify|ship|vendor|paperclip'`
+returned 6, but "verify health" and "verify the drop-in" are prose. Six matching
+lines is not four subcommands. The check now anchors on '^  myclaude <name>'.
+
+NOT OBSERVED, named: install.sh's new launcher path is never exercised by
+--selftest, which does not call install_launcher. Only bash -n ran on it; the
+delegator on PATH was installed by hand. The bytes install.sh would write are
+untested until a real install runs in a throwaway environment.
+
+STILL OPEN, unchanged: the aux-budget clamp at REQUEST time (assertion 9 checks
+the DEPLOYMENT budget; enable_thinking is on 74/74 and reasoning consumes the
+answer at 256-2048 tokens); /v1/models 500 instead of 401 on the auth-failure
+path; and the systemd/nginx stages of a real install plus uninstall.sh's
+destructive path, both needing a throwaway systemd host, never this box.

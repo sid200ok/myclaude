@@ -677,7 +677,13 @@ install_launcher() {
 #!/bin/bash
 # Thin delegator. The repo is the single source of truth (D-04/D-05).
 for d in "${MYCLAUDE_DIR:-}" "${MYCLAUDE_INSTALL_DIR:-}" "__INSTALL_DIR__" "$HOME/myclaude"; do
-  [ -n "$d" ] && [ -f "$d/myclaude.sh" ] && exec bash "$d/myclaude.sh" "$@"
+  if [ -n "$d" ] && [ -f "$d/myclaude.sh" ]; then
+    # D-107: resolving the repo is not enough -- myclaude.sh:44 defaults to
+    # $HOME/myclaude, so without this export a --dir install execs the right
+    # script and it then cds to the WRONG tree. Proven in a scratch harness.
+    export MYCLAUDE_DIR="$d"
+    exec bash "$d/myclaude.sh" "$@"
+  fi
 done
 printf 'myclaude: cannot locate myclaude.sh\n' >&2
 exit 1

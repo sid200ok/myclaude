@@ -193,7 +193,20 @@ say "== 5. TOOLS =="
 run() {
   local label="$1"; shift
   if [ ! -e "$1" ] && ! type -P "$1" >/dev/null 2>&1; then unk "$label (tool absent)"; return; fi
-  if "$@" >/dev/null 2>&1; then ok "$label"; else bad "$label rc=$?"; fi
+  # D-107: rc=3 is UNKNOWN, not FAIL. dropin_apply.sh returns 3 when
+  # sudo -n fails (read_dropin RD=2) and edge_state.sh returns 3 when
+  # SUDO_OK!=1; both document "UNKNOWN is not CLEAN and not FAIL".
+  # MEASURED: with a cold cache verify printed ok=23 fail=2 -- exactly the
+  # 25 checks minus those 2 -- so a cold sudo timestamp became a PRODUCT
+  # VERDICT, ship refused, and the agent handed the owner "sudo -v" to paste.
+  # That is the manual hand-off this tool exists to remove.
+  local rc=0
+  "$@" >/dev/null 2>&1 || rc=$?
+  case "$rc" in
+    0) ok "$label" ;;
+    3) unk "$label rc=3 (UNKNOWN: sudo cache cold -- run: sudo -v)" ;;
+    *) bad "$label rc=$rc" ;;
+  esac
 }
 [ -x utils/dropin_apply.sh ] && run "dropin --verify-only" utils/dropin_apply.sh --verify-only || unk "dropin_apply.sh absent"
 [ -x utils/edge_state.sh ]   && run "edge_state --quiet"   utils/edge_state.sh --quiet     || unk "edge_state.sh absent"
@@ -209,6 +222,24 @@ else
 fi
 bash -n install.sh  2>/dev/null && ok "install parses"  || bad "install parses"
 bash -n myclaude.sh 2>/dev/null && ok "myclaude parses" || bad "myclaude parses"
+# D-107: the launcher must be a DELEGATOR that EXPORTS MYCLAUDE_DIR.
+# A byte copy drifts the moment the repo gains a subcommand. A delegator
+# that does not export it execs the right script, but myclaude.sh:44 defaults
+# to $HOME/myclaude and need_repo cds there. PROVEN in a scratch harness:
+# installed at /tmp/dalt, it resolved /tmp/dhome/myclaude; with the export it
+# resolved /tmp/dalt. Every install.sh --dir install was affected.
+L=/usr/local/bin/myclaude
+if [ ! -e "$L" ]; then
+  unk "launcher absent (fresh clone, not installed)"
+elif grep -qF 'exec bash "$d/myclaude.sh"' "$L" 2>/dev/null; then
+  if grep -qF 'export MYCLAUDE_DIR="$d"' "$L" 2>/dev/null; then
+    ok "launcher delegator + exports MYCLAUDE_DIR"
+  else
+    bad "launcher does NOT export MYCLAUDE_DIR (--dir installs resolve the wrong repo)"
+  fi
+else
+  bad "launcher is a COPY, not a delegator"
+fi
 
 say "== 6. LEDGER =="
 if [ -f DECISIONS.md ]; then
