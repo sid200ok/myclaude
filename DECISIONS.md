@@ -11,8 +11,8 @@ named date. NOT OBSERVED means the thing was not read — it is not absent.
 
 ## INDEX
 
-Regenerated from EVERY heading (both -- and em-dash forms), sorted numerically.
-Corrections are marked in place; the LATEST marker governs. Read it before acting.
+Regenerated from EVERY heading, both dash forms, sorted numerically.
+Corrections are marked in place; the LATEST marker governs.
 
 - **D-01** — Ports are DYNAMIC ONLY. Pins are forbidden.
 - **D-02** — ACQUIRE_TIMEOUT = 258, not 120. Do not restore 120.
@@ -113,8 +113,11 @@ Corrections are marked in place; the LATEST marker governs. Read it before actin
 - **D-98** — The probe could not see the failure it was written to find.
 - **D-99** — The gate searched for a backslash that was never in the file.
 - **D-100** — A stall metric that counts the queue is a stall metric that lies.
-- **D-101** — build_config.sh assertion 9 checks the DEPLOYMENT budget (16384), not the client max_tokens. LiteLLM 1.100.0 does not clamp reasoning_budget to the client's max_tokens at request time.
-- **D-102** — /v1/models returns 500 unauthenticated: user_api_key_auth.py:1628 raises plain Exception("No api key passed in.") which the catch-all handler maps to 500. Authenticated returns 200. Fix requires venv/ change (prohibited) or making /v1/models public via general_settings.public_routes (security trade-off).
+- **D-101** — build_config.sh assertion 9 checks the DEPLOYMENT budget (16384), not the client max_tokens.
+- **D-102** — /v1/models returns 500 unauthenticated; authenticated returns 200.
+- **D-103** — The agent was not blocked by the product. It was blocked by the sandbox.
+- **D-104** — The ship tool refused the files it was told to ship.
+- **D-105** — Two gates, one piece of knowledge. And quiet must not hide the cause.
 
 ---
 
@@ -4330,6 +4333,9 @@ size tested; no OOM, no restart, no reclaim, no queue timeout. ACQUIRE stays at
 258 because no p95 exists to re-derive it from.
 ---
 ## D-101 -- build_config.sh assertion 9 checks the DEPLOYMENT budget (16384), not the client max_tokens.
+CORRECTED BY D-103. Edited in place without a marker and without a new
+entry, so the audit trail was lost. D-103 restores it and scopes the claims.
+
 Measured 2026-11-29. The assertion at build_config.sh:229 compares reasoning_budget against deployment max_tokens:
   if isinstance(bud, int) and isinstance(mt, int) and bud > mt - 1024:
       errs.append(f"{m['model_name']}: reasoning budget {bud} leaves only {mt-bud} tokens of answer headroom")
@@ -4346,6 +4352,9 @@ VERIFIED by stream_probe.sh dose-response: 256→STARVED(think=1223), 1024→BUD
 
 ---
 ## D-102 -- /v1/models returns 500 unauthenticated; authenticated returns 200.
+CORRECTED BY D-103. Edited in place without a marker and without a new
+entry, so the audit trail was lost. D-103 restores it and scopes the claims.
+
 Measured 2026-11-29. Root cause in installed LiteLLM 1.100.0 (venv/). TWO causes on the path in sequence:
 
 CAUSE 1: litellm/proxy/auth/user_api_key_auth.py:1627-1628:
@@ -4367,3 +4376,143 @@ FIX OPTIONS (all require modifying venv/, prohibited by owner directive):
 SECURITY TRADE-OFF: The model list leaks deployment topology. Prefer documenting the 500 behaviour as a known limitation. If model enumeration is required unauthenticated, add to public_routes with awareness of the leak.
 
 RELATED: D-79 (denylist vs allowlist on /openapi.json) — /v1/models is an info endpoint, not a chat completion endpoint.
+---
+## D-103 -- The agent was not blocked by the product. It was blocked by the sandbox.
+Measured 2026-11-29 on the host. The owner asked why Claude Code keeps handing
+back six commands to paste. The cause is documented, not inferred: on Linux/WSL2
+a sandboxed command runs in a SEPARATE NETWORK NAMESPACE with no connection to
+the host network, so 127.0.0.1:<edge> is unreachable; plain ssh ignores the
+sandbox proxy, so git push over SSH cannot connect even to an allowed host; and
+writes are confined to the working directory plus a per-user temp dir, so a
+script hardcoding TMPDIR=/tmp fails. Every one of the six handed-back commands
+hits one of those three walls. None is a MyClaude defect.
+FIX, three pieces. utils/verify.sh runs every gate behind ONE call and exits
+0/1/3, with UNKNOWN separated from FAIL. utils/ship.sh encodes every commit
+lesson once: identity, canonical remote, verify-first, tracked-only staging,
+forbidden-path refusal, subject/blank/body, push only inside the commit success
+branch, honest NO-OP. Both are exposed as myclaude verify / myclaude ship, and
+sandbox.excludedCommands lets those two run unsandboxed. Matching constraint
+recorded: a cd, a redirect or a $( ) keeps the whole call sandboxed, so the call
+must be bare.
+THE ELEVEN ARTIFACTS WERE NOT ARTIFACTS. .bashrc .bash_profile .gitconfig
+.gitmodules .mcp.json .profile .ripgreprc .zprofile .zshrc .idea .vscode appeared
+as crw-rw-rw- nobody:nogroup 1,3 -- major/minor 1,3 IS /dev/null -- and rm returned
+EBUSY, which is what unlinking a bind mount returns. The documented protected
+paths match that list exactly. They exist ONLY inside the sandbox view. Commit
+fd5d269 shipped eleven ignore rules to every cloner for files that do not exist,
+and ignoring .gitmodules and .mcp.json would silently hide REAL repo files later.
+Moved to .git/info/exclude, which is local and never shipped; .gitignore reverted.
+PROBE, two defects. The locator fix is PROVEN: the 1024 run printed TRANSPORT
+CLEAN at both layers with CONTENT 6 cut. But the forced GAP_LIMIT=0 run still
+printed "BOTH failed -> upstream/LiteLLM/guard" for gaps of 0.1-1.9s that the
+artificial limit constructed -- a product verdict from a synthetic condition,
+the D-84 class. Below a 5s floor the tool now labels FORCED and claims nothing.
+And the BUDGET_CUT prose hardcoded max_tokens=2048 while the run asked 1024; it
+is now derived from the actual value.
+D-102 SCOPED. Its new text asserts the plain Exception alone produces 500. The
+captured traceback's TERMINAL exception is ModuleNotFoundError from import prisma
+INSIDE _handle_authentication_error -- the handler that exists to convert an auth
+failure into a proper status crashes before it can. Which cause determines the
+500 is NOT OBSERVED, and it changes the fix. Both causes are on the path; the
+ordering claim is inference and is labelled as such.
+LAUNCHER DRIFT, structural fix. The installed copy was a byte copy, so it went
+stale the moment the repo gained vendor) and paperclip). Replaced with a thin
+delegator that resolves the repo at run time. A copy can drift; a delegation
+cannot. install.sh still copies -- that is the next convergence.
+Reverting costs: the owner becomes the scheduler again, and eleven phantom
+ignore rules ship to every clone.
+---
+## D-104 -- The ship tool refused the files it was told to ship.
+QUALIFIED BY D-105. The --add reorder worked -- ship printed "OK untracked
+accounted for (2 named with --add)". But this entry implies the deadlock was
+closed, and it was not: verify.sh carries its OWN untracked==0 assertion and
+ship runs verify BEFORE staging, so the same two paths failed one layer down.
+
+Measured 2026-11-29 on the host. Three prior findings CONFIRMED: all eleven
+"artifacts" are ABSENT ON HOST (phantom ignores, correctly reverted);
+the installed launcher was 24348 B root:root Nov 27 with vendor) absent while
+the repo carried it (drift, now a delegator); and sandbox.excludedCommands was
+ZERO, which is the actual reason the agent kept handing back six commands.
+
+THE DEADLOCK. ship.sh was invoked with --add utils/verify.sh --add
+utils/ship.sh and printed "REFUSE 2 untracked path(s); name them with --add".
+The untracked gate ran BEFORE the --add loop, so the tool demanded the exact
+thing it had already been given. Nothing shipped: 4 tracked-modified plus 2
+untracked, unpushed 0.
+
+THE GATE MUST BE REORDERED, NOT DELETED. Proven in a scratch repo: `git add -u`
+alone stages ONLY myclaude.sh -- not the two tools it now execs. Deleting the
+gate would have shipped a launcher pointing at files absent from every clone.
+The refusal prevented a broken clone; the mechanism was wrong, the instinct was
+right. The gate now subtracts the --add set before deciding.
+
+TWO HOLES CLOSED. --no-verify let one flag skip the behavioural gate the tool
+exists to enforce; removed, with the real remedy named (sudo -v). verify.sh
+created a /tmp probe directory per run and removed none -- a hygiene defect
+inside the hygiene tool; it now rmdirs it. verify.sh also called a
+sandbox-blocked --selftest FAIL when /tmp is read-only: that is a MISSING
+CAPABILITY, so it is UNKNOWN, not a product verdict. .env OWNER was unchecked
+and is now asserted alongside the mode.
+
+THE FOOTGUN MOVED, NOT VANISHED. .git/info/exclude inherited .gitmodules and
+.mcp.json from the reverted .gitignore. Both are legitimate repo filenames;
+excluding them locally repeats fd5d269's defect one scope inward. ship.sh
+stages tracked plus explicit --add, so it never needed them. Dropped.
+
+SCOPED, my own overclaim: excludedCommands runs a command UNSANDBOXED; it does
+not auto-approve it. In auto mode the classifier still reviews non-read-only
+excluded commands and existing deny/ask rules take precedence. So "the owner
+never pastes again" is earned for CAPABILITY, not yet for PROMPTS.
+allowUnsandboxedCommands and failIfUnavailable were not measured. And the trade
+is real: 22 patterns now run with full host access, including
+utils/dropin_apply.sh (sudo-writes /etc) and git push.
+
+STILL OPEN: install.sh's install_launcher still COPIES, so a fresh install
+re-creates the launcher drift the delegator just fixed here.
+---
+## D-105 -- Two gates, one piece of knowledge. And quiet must not hide the cause.
+Measured 2026-11-29 on the host. D-104's reorder WORKED: ship printed "OK
+untracked accounted for (2 named with --add)". Then verify returned ok=24
+fail=1 and ship refused. Nothing shipped.
+
+THE FAIL WAS IDENTIFIED BY ARITHMETIC, NOT GUESSED. Enumerating every check
+verify.sh can reach on this host gives 25. Identity, remote, branch, ports,
+edge 404x3 plus /health 200, opus-5-5 200, loopback, all six tool checks, the
+three ledger checks and the five secret checks all pass -- 24. The only
+remaining candidate is section 1's untracked==0 with UNTR=2. That reconciles
+EXACTLY with the printed ok=24 fail=1.
+
+THE DEFECT: ship.sh learned about --add; verify.sh did not. verify carries its
+own untracked assertion and ship calls it BEFORE staging, so the two gates
+disagreed about the same two files. The fix is not to delete the second gate
+-- it is to let the CALLER declare intent and have the gate enforce it:
+--allow-untracked PATH, repeatable, forwarded from ship's ADDS. Negative
+control proven in a scratch harness: declaring one of two paths still FAILS
+on the other, so the check cannot pass vacuously.
+
+QUIET HID THE DIAGNOSIS, and that cost a full turn. say() gated ALL output
+including bad() and unk(), so --quiet suppressed the FAIL line and the
+operator received a count with no cause. Quiet means "do not narrate
+success", never "hide the failure". Failures and unknowns now print
+unconditionally.
+
+A VOID PROBE OF MINE. grep -cF "$pat" where the pattern begins with -- made
+grep parse it as an OPTION; it printed usage and the row measured nothing.
+Correct form is grep -cF -- "$pat". The Python s.count() in the patcher found
+the anchor anyway, so no damage -- but that probe row was not evidence.
+
+TYPED EXPECTATION REMOVED. eq "env owner" compared to the literal ML:ML. On
+any other install user that fails a CORRECT system. The invariant is ".env
+belongs to the install user, not root", so the expected owner is now derived
+from the repo directory, which install.sh chowns to SERVICE_USER.
+
+SANDBOX FLAGS MEASURED, and the autonomy fix is sound. enabled=true,
+allowUnsandboxedCommands=FALSE (strict: the unsandboxed RETRY is disabled, but
+commands matching excludedCommands still run unsandboxed), failIfUnavailable=
+TRUE, permissions.deny/ask/defaultMode all unset, excludedCommands=22. Set in
+USER settings, so it is not admin-required and the entries hold. Nothing
+opposes the four allow rules. Operational edge worth knowing: with
+failIfUnavailable=true, a missing bubblewrap or socat makes Claude Code EXIT
+at startup rather than fall back.
+
+Also cleaned: one leaked /tmp/mcverify.* from the pre-D-104 version.
