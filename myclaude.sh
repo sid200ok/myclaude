@@ -211,15 +211,21 @@ case "${1:-start}" in
         fi
 
         echo "Starting MyClaude Proxy System..."
-        echo "Cleaning up old port and PID files..."
-        rm -f .litellm_port .nginx_port .litellm_pid .nginx_pid
-
         echo "Rebuilding config.yaml..."
         if [ -x ./build_config.sh ]; then
             ./build_config.sh || { echo "build_config.sh failed - aborting."; exit 1; }
         else
             echo "build_config.sh not found/executable. Cannot proceed."; exit 1
         fi
+        # D-114: the cleanup used to run BEFORE the build. MEASURED in a scratch
+        # tree with a failing build_config.sh: BOTH port files were gone while
+        # the live stack was still running, so claude() lost its coordinates.
+        # That is exactly what happened during the D-112 package outage. A
+        # failed build must not destroy state it did not create. The files are
+        # still republished only AFTER health (D-09/MM2), so the intent of the
+        # cleanup -- no stale coordinates during the restart window -- is kept.
+        echo "Cleaning up old port and PID files..."
+        rm -f .litellm_port .nginx_port .litellm_pid .nginx_pid
         sha256sum config.yaml | awk '{print $1}' > .config_sha
 
         # D-09: state files are NOT written here. dropin_apply.sh can abort below,

@@ -125,6 +125,7 @@ Corrections are marked in place; the LATEST marker governs.
 - **D-111** — The counterfactual was the fix itself, chosen by mtime.
 - **D-112** — The package was damaged; the integrity check counted bytecode as payload.
 - **D-113** — The interpreter was chosen by PATH luck, and a second litellm lives in ~/.local.
+- **D-114** — --dir created an empty directory, and a failed build erased live coordinates.
 
 ---
 
@@ -4903,6 +4904,11 @@ the auth-failure path; the systemd/nginx stages of a real install and
 uninstall.sh's destructive path on a throwaway systemd host.
 ---
 ## D-113 -- The interpreter was chosen by PATH luck, and a second litellm lives in ~/.local.
+QUALIFIED BY D-114. This entry says "--dir semantics remain NOT OBSERVED". They
+are now MEASURED, and they are broken: the only statement that creates
+INSTALL_DIR is a mkdir -p, with no copy of the source tree anywhere in
+install.sh. NOT OBSERVED is upgraded to OPEN, and fixed in D-114.
+
 Measured on the host. D-112 shipped (28a6018) and the stack is up: edge 404x3,
 /health 200, opus-5-5 200, guard cap=14 acquire=258 hold=2400 base=CustomLogger.
 THE FAILURE. `bash build_config.sh` with the venv NOT activated died with
@@ -5002,3 +5008,53 @@ STILL OPEN, unchanged: start deletes the port files BEFORE build_config runs;
 the aux-budget clamp at REQUEST time; /v1/models 500 on the auth-failure path;
 the systemd/nginx stages of a real install and uninstall.sh's destructive path
 on a throwaway systemd host.
+---
+## D-114 -- --dir created an empty directory, and a failed build erased live coordinates.
+Measured on the host. D-113 shipped (900d83f) and the interpreter loop is CLOSED:
+utils/python.sh is tracked, full verify needs NO declaration (rc=3 cold, honest),
+and a clone of the REMOTE reports 804 files, 45 exec bits, 0 gitlinks, python.sh
+present, D-113 present, verify --for-commit rc=0, ship --dry-run rc=0, selftest
+PASS. The gate that blocked the previous turn was CORRECT: the untracked
+assertion is shared by both modes and sits in no FOR_COMMIT branch, so full
+verify undeclared returned 1 and declared returned 3. My "want 0" was the error.
+
+DEFECT 1, --dir. A wider search of install.sh found exactly ONE statement that
+creates the target: mkdir -p "$INSTALL_DIR". There is no cp, rsync, tar or git
+clone of the source tree anywhere in the file. Every later step references
+$INSTALL_DIR/myclaude.sh, utils/dropin_apply.sh and venv -- none of which exist
+in a freshly created directory. README advertised --dir /opt/myclaude twice.
+Invisible on this box only because INSTALL_DIR equals $HOME/myclaude, where the
+repo was cloned. The ABSENCE of a populate step is measured; the resulting
+failure mode is NOT OBSERVED, because running a real install here is prohibited.
+FIX: install.sh operates IN PLACE. --dir SELECTS a checkout, it does not create
+one. It now refuses when $INSTALL_DIR/myclaude.sh is absent, naming the clone
+remedy, and both README examples clone first. The write was gated on running
+--selftest from the PATCHED TEMP COPY before replacing the file, so a bad guard
+placement could not land; the guard logic was then proven differentially in
+isolation (empty dir -> exit 1 with the remedy, real checkout -> passes).
+
+DEFECT 2, start-path ordering. myclaude start deleted .litellm_port and
+.nginx_port BEFORE build_config.sh ran. During the D-112 package outage that
+destroyed the coordinates of a running stack while nginx kept answering /health
+200. PROVEN in a scratch tree with a failing fake builder and placeholder
+credentials -- it exits before any sudo, so the live stack is never touched.
+The cleanup now runs AFTER a successful build. MEASURED after the fix: start
+rc=1, .litellm_port=11111, .nginx_port=22222. DELIVERED: a failing build leaves both port files intact.
+The files are still republished only after health (D-09/MM2), so the intent of
+the cleanup -- no stale coordinates during the restart window -- is preserved.
+
+NAMED, NOT CHANGED: need_repo now runs mc_python_resolve || exit 1, so every
+subcommand except help requires a usable interpreter. Previously `myclaude logs
+guard` worked with no python at all. python3 is a declared dependency, so this
+is a narrowing rather than a defect, and it is recorded rather than hidden.
+
+ONE COMMIT, NOT TWO, and the reason is the tool: ship.sh stages EVERY tracked
+modification with git add -u. Splitting these fixes would require stashing.
+They land together and are named separately here.
+
+STILL OPEN, unchanged: the aux-budget clamp at REQUEST time (256 -> zero answer
+text, 1024 -> 6/6 cut, 8192 -> 6/6 complete; enable_thinking on 74/74; assertion
+9 checks the DEPLOYMENT budget) -- it needs a unit restart to take effect, so
+it is an owner-approved operation, not a background edit; /v1/models 500 on the
+auth-failure path; and the systemd/nginx stages of a real install plus
+uninstall.sh's destructive path, both needing a throwaway systemd host.
