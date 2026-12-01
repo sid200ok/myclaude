@@ -130,6 +130,7 @@ Corrections are marked in place; the LATEST marker governs.
 - **D-116** — Ultra-550B cannot see, and a fallback keyed on the wrong name never fires.
 - **D-117** — The pushed tree could not build, and no gate ran the build.
 - **D-118** — A gate that counts prose blocks a correct change; the polluter was the other writer.
+- **D-119** — Applied to the runtime, and measured after the apply.
 
 ---
 
@@ -5261,5 +5262,17 @@ and has not run. The requirement is met ON DISK and IN THE REMOTE, not yet in th
 running proxy. A build stamp cannot witness a running process.
 STILL OPEN: the aux-budget clamp at REQUEST time (reasoning_budget 13/74 and 0/48
 chat deployments, so assertion 9 covers NO picker path); /v1/models 500 on the
+auth-failure path; the systemd/nginx stages of a real install and uninstall.sh's
+destructive path, both needing a throwaway systemd host, never this box.
+---
+## D-119 -- Applied to the runtime, and measured after the apply.
+Owner-approved restart. A stamp written by build_config cannot witness a running
+process, so the apply is recorded separately from the commit that shipped it.
+MEASURED TEXT codes: claude-fable-5-2=200, claude-haiku-5-5=200, claude-opus-5=200, claude-opus-5-5=200, claude-sonnet-5-5=200
+MEASURED IMAGE verdicts: claude-fable-5-2=BLIND, claude-haiku-5-5=VISION_OK, claude-opus-5-5=VISION_OK, claude-sonnet-5-5=NO_ANSWER
+TEXT: all four picker names answer 200. IMAGES: NOT delivered by fallback alone. Next patch is request-time routing of image-bearing requests to the vision pool; NOT guessed here.
+PORTS REALLOCATED on the supported path. Open a NEW shell before running claude.
+STILL OPEN: the aux-budget clamp at REQUEST time (0/48 chat deployments carry a
+reasoning_budget, so assertion 9 covers no picker path); /v1/models 500 on the
 auth-failure path; the systemd/nginx stages of a real install and uninstall.sh's
 destructive path, both needing a throwaway systemd host, never this box.
