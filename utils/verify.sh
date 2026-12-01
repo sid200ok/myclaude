@@ -353,6 +353,95 @@ else
   fi
 fi
 
+# D-117: verify had NO config gate. It checked parse, selftest, nginx lint,
+# ledger and .env -- never build_config, never config_base -> config.yaml. So a
+# config_base edit shipped with VERIFY=PASS while the proxy still ran the OLD
+# bytes (the apply step had refused on the restart guard). Two checks now:
+#   1. config_base.yaml must have NO DUPLICATE KEYS. yaml.safe_load accepts them
+#      silently (last wins), so "it parses" is not a uniqueness proof.
+#   2. every model_group_alias row in the base must be LIVE in config.yaml.
+# Neither needs root. A bare clone has no config.yaml: SKIP under --for-commit.
+say "== 8. CONFIG PARITY (config_base.yaml -> config.yaml) =="
+if [ ! -f config_base.yaml ]; then
+  unk "config_base.yaml absent"
+elif [ ! -f config.yaml ]; then
+  if [ "$FOR_COMMIT" -eq 1 ]; then
+    skip "config.yaml not generated in a bare tree"
+  else
+    unk "config.yaml absent -- run: bash build_config.sh"
+  fi
+else
+  CP="$("$PY" - <<'PYC'
+import yaml
+def dups(t):
+    out=[]
+    def w(x):
+        if isinstance(x,yaml.MappingNode):
+            s=set()
+            for k,v in x.value:
+                if k.value in s: out.append(k.value)
+                s.add(k.value); w(v)
+        elif isinstance(x,yaml.SequenceNode):
+            for i in x.value: w(i)
+    w(yaml.compose(t)); return out
+b=open("config_base.yaml",encoding="utf-8").read()
+c=open("config.yaml",encoding="utf-8").read()
+d=dups(b)
+if d:
+    print("DUP "+",".join(sorted(set(d)))); raise SystemExit(0)
+ab=(yaml.safe_load(b).get("router_settings") or {}).get("model_group_alias") or {}
+ac=(yaml.safe_load(c).get("router_settings") or {}).get("model_group_alias") or {}
+miss=[k for k,v in ab.items() if ac.get(k)!=v]
+print("STALE "+",".join(miss) if miss else "PARITY")
+PYC
+)"
+  case "$CP" in
+    PARITY)  ok "config_base alias map is live in config.yaml" ;;
+    DUP*)    bad "config_base.yaml DUPLICATE keys: ${CP#DUP }" ;;
+    STALE*)  bad "config.yaml STALE vs config_base.yaml: ${CP#STALE } -- run: bash build_config.sh" ;;
+    *)       unk "config parity not observed ($CP)" ;;
+  esac
+fi
+# D-117: parity proves config.yaml matches the base; it does NOT prove the TREE
+# CAN BUILD. MEASURED: commit 8504176 shipped 7 alias-keyed fallback rows and
+# assertion 7 rejected every one -- "fallback source claude-opus-5-5 is not
+# defined in any scene" -- so install.sh aborted at build_config on a fresh
+# clone. verify never ran the assertions, and install.sh --selftest does not
+# call build_config (measured 0). This gate assembles config.yaml in a TEMP dir
+# from config_base + scenes and runs the REAL assertion payload against it.
+# No root, no config.yaml, no running stack -- so it works in a bare clone.
+say "== 9. BUILD GATE (assemble + run the real assertions) =="
+if [ ! -f build_config.sh ] || [ ! -f config_base.yaml ]; then
+  unk "build_config.sh or config_base.yaml absent"
+elif ! ls models/scene_*.yaml >/dev/null 2>&1; then
+  unk "no models/scene_*.yaml to assemble"
+elif ! "$PY" -c 'import yaml' >/dev/null 2>&1; then
+  unk "PyYAML absent for $PY -- build assertions not runnable"
+else
+  _ba=$(grep -n "<<'PY'" build_config.sh | head -1 | cut -d: -f1)
+  _bb=$(awk -v s="${_ba:-0}" 'NR>s && /^PY$/{print NR; exit}' build_config.sh)
+  if [ -z "${_ba:-}" ] || [ -z "${_bb:-}" ]; then
+    bad "cannot derive the assertion heredoc bounds in build_config.sh"
+  else
+    _bd="$(mktemp -d /tmp/mcbuild.XXXXXX 2>/dev/null || true)"
+    if [ -z "$_bd" ] || [ ! -d "$_bd" ]; then
+      unk "no writable temp dir -- build gate not measurable"
+    else
+      sed -n "$((_ba+1)),$((_bb-1))p" build_config.sh > "$_bd/assert.py"
+      cp concurrency_guard.py "$_bd/" 2>/dev/null || true
+      { cat config_base.yaml
+        for _f in models/scene_*.yaml; do printf '\n'; cat "$_f"; done; } > "$_bd/config.yaml"
+      _brc=0
+      _bo="$( cd "$_bd" && "$PY" assert.py 0 2>&1 )" || _brc=$?
+      rm -rf -- "$_bd"
+      if [ "$_brc" -eq 0 ]; then
+        ok "tree assembles and passes every build assertion"
+      else
+        bad "BUILD ASSERTIONS FAIL rc=$_brc: $(printf '%s' "$_bo" | grep -m3 '•' | tr '\n' ' ')"
+      fi
+    fi
+  fi
+fi
 printf 'VERIFY ok=%s fail=%s unknown=%s skip=%s\n' "$OK" "$FAIL" "$UNK" "$SKIP"
 if [ "$FAIL" -gt 0 ]; then printf 'VERIFY=FAIL\n'; exit 1; fi
 if [ "$UNK"  -gt 0 ]; then printf 'VERIFY=UNKNOWN\n'; exit 3; fi

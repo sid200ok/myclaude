@@ -133,11 +133,16 @@ def chat_scene(alias, offset, title):
         # leaving it unmarked is correct.
         out.append(entry(alias, ULTRA, k, 1.0, 16384, TIMEOUT,
                          vis=False, retries=CHAT_RETRIES))
-        # G-1 + G-2: the Super deployment carries the derived flag and a budget
-        # BELOW its own max_tokens (16384), so reasoning cannot eat the answer.
-        out.append(entry(alias, SUPER, k, 1.0, 16384, TIMEOUT,
-                         vis=SUPER_VL, retries=CHAT_RETRIES,
-                         extra=", reasoning_budget: 8192" if SUPER_VL else ""))
+        # D-117: Ultra in BOTH slots. The owner requires nemotron-3-ultra-550b-a55b
+        # behind EVERY Claude Code picker name. A 6 Ultra + 6 super-vl pool made
+        # that a coin flip under simple-shuffle. Inventory UNCHANGED: 12 entries
+        # per scene, 2 per key, max_parallel_requests 7 => 14/key. Verified against
+        # assertions 1/3/8/9: counts hold, Ultra is in the LIVE allow-list, thinking
+        # stays declared, and the headroom check is skipped (no reasoning_budget).
+        # COST: Ultra is TEXT-ONLY upstream, so images depend entirely on the
+        # alias-keyed fallback reaching the vision pool.
+        out.append(entry(alias, ULTRA, k, 1.0, 16384, TIMEOUT,
+                         vis=False, retries=CHAT_RETRIES))
     return "".join(out)
 
 

@@ -128,6 +128,7 @@ Corrections are marked in place; the LATEST marker governs.
 - **D-114** — --dir created an empty directory, and a failed build erased live coordinates.
 - **D-115** — The image path had never been gated, and five pastes never ran.
 - **D-116** — Ultra-550B cannot see, and a fallback keyed on the wrong name never fires.
+- **D-117** — The pushed tree could not build, and no gate ran the build.
 
 ---
 
@@ -5103,6 +5104,16 @@ auth-failure path; the systemd/nginx stages of a real install and uninstall.sh's
 destructive path, both needing a throwaway systemd host, never this box.
 ---
 ## D-116 -- Ultra-550B cannot see, and a fallback keyed on the wrong name never fires.
+QUALIFIED BY D-117. Three defects. (1) The alias patch APPENDED rows whose value
+differed instead of replacing them, leaving FOUR DUPLICATE YAML KEYS (11 rows
+for 7 names); the "YAML parses" gate could not see them because safe_load takes
+the last silently. (2) The apply step REFUSED on the restart guard, so
+build_config.sh never ran -- yet the change shipped with VERIFY=PASS because
+verify.sh had NO config gate. (3) The claim that the probe's 220-char truncation
+"cut the sentence that located the fault" is false: the printed err line contains
+BOTH the multimodal sentence and "No fallback model group"; what was cut was the
+fallback inventory. AND the shipped tree COULD NOT BUILD at all -- see D-117.
+
 Measured on the host. The owner asked for all five Claude Code picker selections
 (Default, Opus, Fable, Sonnet, Haiku) to route to MyClaude with identical
 capability and nemotron-3-ultra-550b-a55b as the model behind every one.
@@ -5137,3 +5148,64 @@ NOT CHANGED, owner decision: making the unified pool 100 percent Ultra requires 
 scene change that alters the 74-deployment / 16-alias inventory assertions, and
 it removes the only vision-capable member of that pool. It is deliberately NOT
 done here. Ultra stays the primary; vision arrives by fallback.
+---
+## D-117 -- The pushed tree could not build, and no gate ran the build.
+Measured on the host. The owner asked for all five Claude Code picker selections
+to route to MyClaude with identical capability and nemotron-3-ultra-550b-a55b
+behind every one.
+THE LAUNCH BLOCKER. D-116 added fallback rows keyed on the ALIAS names, which is
+correct: the 400 body says "No fallback model group found for original
+model_group=claude-opus-5-5", so LiteLLM looks the chain up by the name the CLIENT
+sent. But build_config assertion 7 required every fallback SOURCE to be a scene
+group, so it rejected all seven. MEASURED from a git archive of HEAD: its own assertion payload returns rc=1 with 7 'fallback source ... is not defined in any scene' errors. A fresh clone therefore ABORTED at build_config inside install.sh. install.sh --selftest does NOT call
+build_config (measured 0 calls), which is why [SELFTEST] PASS never caught it.
+FIX: a source may be a scene group OR a declared model_group_alias key; TARGETS
+must still be real scene groups. Proven both ways -- the real tree passes, and a
+bogus source still fails with rc=1.
+THE STRUCTURAL FIX. verify.sh gains a BUILD GATE: it assembles config.yaml in a
+temp dir from config_base + scenes and runs the REAL assertion payload. Parity
+alone was not enough -- it proves freshness, not buildability, and in a bare
+clone config.yaml is absent so parity SKIPs. The build gate needs no root, no
+config.yaml and no running stack, so it works in a clone. Temp dir removed.
+DUPLICATE KEYS. safe_load does not error on duplicate mapping keys, it takes the
+last, so "YAML parses" proved nothing about uniqueness -- and build_config uses
+cp, so those bytes would reach config.yaml verbatim. Correct by accident of
+last-wins; a strict loader would boot-loop the unit. The block is REWRITTEN to 7
+unique rows and the gate walks the YAML node graph for duplicates.
+THE OWNER'S REQUIREMENT, met by construction. claude-opus-5 was 6 Ultra + 6
+super-vl, so simple-shuffle made "Ultra behind every picker" a coin flip. Scenes
+1-4 now emit Ultra in BOTH slots. MEASURED inventory: 51 ultra + 4 supervl
++ 13 nano-omni + 6 lightning = 74 deployments, 16 aliases -- the total
+is UNCHANGED, so assertions 1/3/8 still hold. All picker names map to that one
+group, so equality is structural rather than promised.
+THREE COSTS, stated not buried.
+(1) Ultra is TEXT-ONLY upstream (HTTP 400 "multimodal processing is not enabled.
+Use --enable-multimodal flag" -- NVIDIA's deployment flag, not a MyClaude
+setting). Images now depend ENTIRELY on the alias-keyed fallback reaching the
+vision pool. NOT OBSERVED on the new pool: the restart is owner-approved and had
+not run when this entry was written.
+(2) claude-haiku-5-5 now routes to Ultra-550B, whose measured latencies are
+84-455s and whose answer text is ZERO at max_tokens 256. Claude Code's cheap
+auxiliary calls become slow and expensive. That is the owner's explicit trade.
+(3) COVERAGE REGRESSION: reasoning_budget is now declared on 13/74
+deployments (was 37/74) and on ZERO of the 48 chat deployments. Assertion 9's
+headroom check is skipped when no budget is declared, so the build-time guard
+for the aux-budget defect now covers NONE of the names Claude Code sends. The
+measured dose-response (256 -> zero text, 1024 -> 6/6 cut, 8192 -> 6/6 complete)
+is unguarded at build time for exactly the picker paths.
+DISK vs RUNTIME. build_config.sh ends by stamping .config_sha, and it ran; the
+restart was REFUSED. So the stamp matches the NEW config while the proxy serves
+the OLD one. A stamp written by the BUILD cannot witness the RUNTIME. Applying
+it is an owner operation, recorded separately.
+TWO PROCESS DEFECTS OF MINE. A step consumed another step's artefact without
+checking it exists: the ledger block read five.out, which the refused apply never
+produced; sed failed, set -e aborted, and no entry was written. The apply, the
+measurement and the record now belong in ONE block. And two pastes lost the
+closing paren, so bash showed the continuation prompt and nothing ran -- one
+block per paste, and no MARKER line means nothing executed.
+ONE COMMIT, THREE FIXES, and the reason is the tool: ship.sh stages every tracked
+modification with git add -u, and the build blocker must not wait for a stash
+split. They are named separately here.
+STILL OPEN: the aux-budget clamp at REQUEST time; /v1/models 500 on the
+auth-failure path; the systemd/nginx stages of a real install and uninstall.sh's
+destructive path, both needing a throwaway systemd host, never this box.
