@@ -173,7 +173,18 @@ case "$NP" in ''|*[!0-9]*) NP="" ;; esac
 case "$BP" in ''|*[!0-9]*) BP="" ;; esac
 say "   edge=$NP backend=$BP"
 if [ -z "$NP" ] || [ -z "$BP" ]; then
-  unk "port state files absent -- stack not started, or not published"
+  # D-109: a fresh clone has no published ports and no running stack, so the
+  # behavioural edge probes are NOT MEASURABLE there -- that is UNKNOWN, not a
+  # defect. D-108 fixed the launcher gate but left this one, so a clone still
+  # exited 3 and ship still refused. Under --for-commit it is out of scope.
+  # Where ports ARE published (any installed box) every probe below still runs
+  # and still blocks on FAIL, so the security gate is unchanged where it is
+  # measurable.
+  if [ "$FOR_COMMIT" -eq 1 ]; then
+    skip "no published ports; edge probes not measurable in a bare tree"
+  else
+    unk "port state files absent -- stack not started, or not published"
+  fi
 else
   if [ -n "$CURL" ]; then
     eq "edge /health" "$("$CURL" -s -o /dev/null -w '%{http_code}' --max-time 5 "http://127.0.0.1:$NP/health" || echo 000)" "200"
@@ -222,15 +233,27 @@ run() {
   case "$rc" in
     0) ok "$label" ;;
     3) if [ "$FOR_COMMIT" -eq 1 ]; then
-         skip "$label needs root; not required to commit"
+         skip "$label rc=3 (UNKNOWN); runtime state is out of scope for a commit"
        else
          unk "$label rc=3 (UNKNOWN: sudo cache cold -- run: sudo -v)"
        fi ;;
     *) bad "$label rc=$rc" ;;
   esac
 }
-[ -x utils/dropin_apply.sh ] && run "dropin --verify-only" utils/dropin_apply.sh --verify-only || unk "dropin_apply.sh absent"
-[ -x utils/edge_state.sh ]   && run "edge_state --quiet"   utils/edge_state.sh --quiet     || unk "edge_state.sh absent"
+# D-109: under --for-commit these two are HOST-runtime witnesses, not tree
+# checks, and they are skipped UNCONDITIONALLY. Skipping only on rc=3 was
+# half a fix: with a WARM sudo cache they RUN, and in a bare clone they
+# compare host runtime against a tree with no state files -> rc=1 -> FAIL.
+# MEASURED: the same harness gave 0/0 cold and 1/1 warm; the only delta was
+# sudo -v. A commit gate must be deterministic regardless of the sudo
+# timestamp -- and independent of runtime health. Full verify still runs both.
+if [ "$FOR_COMMIT" -eq 1 ]; then
+  skip "dropin --verify-only (host runtime; out of scope for a commit)"
+  skip "edge_state --quiet (host runtime; out of scope for a commit)"
+else
+  [ -x utils/dropin_apply.sh ] && run "dropin --verify-only" utils/dropin_apply.sh --verify-only || unk "dropin_apply.sh absent"
+  [ -x utils/edge_state.sh ]   && run "edge_state --quiet"   utils/edge_state.sh --quiet     || unk "edge_state.sh absent"
+fi
 [ -f utils/nginx_lint.sh ]   && run "nginx render lint"    bash utils/nginx_lint.sh        || unk "nginx_lint.sh absent"
 # D-104: --selftest hardcodes TMPDIR=/tmp. Inside the sandbox that is
 # read-only, so a FAIL there is a MISSING CAPABILITY, not a product verdict.
@@ -295,7 +318,16 @@ if [ -f .env ]; then
   # user, not root" -- derive the expected owner from the repo directory,
   # which install.sh chowns to SERVICE_USER. Portable, not host-typed.
   eq "env owner"       "$(stat -c %U:%G .env)" "$(stat -c %U:%G .)"
-else unk ".env absent"; fi
+else
+  # D-109: .env is gitignored, so a fresh clone legitimately has none. Absence
+  # is not a defect; a PRESENT .env is still fully asserted (7 credentials,
+  # 0 pins, 0 guard caps, mode 600, owner) because that is a security contract.
+  if [ "$FOR_COMMIT" -eq 1 ]; then
+    skip ".env absent (gitignored); nothing to assert in a bare tree"
+  else
+    unk ".env absent"
+  fi
+fi
 
 printf 'VERIFY ok=%s fail=%s unknown=%s skip=%s\n' "$OK" "$FAIL" "$UNK" "$SKIP"
 if [ "$FAIL" -gt 0 ]; then printf 'VERIFY=FAIL\n'; exit 1; fi

@@ -121,6 +121,7 @@ Corrections are marked in place; the LATEST marker governs.
 - **D-106** — shift 2 does not shift when one argument is left, so the loop never ends.
 - **D-107** — A cold sudo timestamp is not a product verdict. And a delegator must tell the child where it is.
 - **D-108** — One gate was asking three questions, and demanding all three.
+- **D-109** — A probe that short-circuits proves nothing, and a control that accepts every outcome is not a control.
 
 ---
 
@@ -4629,6 +4630,11 @@ path; and the systemd/nginx stages of a real install plus uninstall.sh's
 destructive path, both needing a throwaway systemd host, never this box.
 ---
 ## D-108 -- One gate was asking three questions, and demanding all three.
+QUALIFIED BY D-108. "A fresh clone could never commit" was diagnosed correctly
+but only HALF fixed. Two UNKNOWNs remained that --for-commit did not convert:
+absent published ports and absent .env, both gitignored and both legitimate in a
+bare tree. The launcher gate was fixed; these were not. See D-109.
+
 Measured 2026-11-29 on the host. D-107 shipped: 29c781e, three files, VERIFY
 ok=26 fail=0 unknown=0, unpushed 0. The relabel is correct -- dropin and
 edge_state both return 3 on a cold cache, exactly the two checks that reconcile
@@ -4669,6 +4675,63 @@ without a real install, which is the question that mattered.
 STALE COUNT INSIDE THE FILE. The D-105 comment quoted "25 reachable checks"
 while the launcher gate had made it 26. Counts are measured at run time; the
 comment now says so rather than carrying a number that drifts.
+
+STILL OPEN, unchanged: the aux-budget clamp at REQUEST time (assertion 9 checks
+the DEPLOYMENT budget; enable_thinking is on 74/74 and reasoning consumes the
+answer at 256-2048 tokens); /v1/models 500 instead of 401 on the auth-failure
+path; and the systemd/nginx stages of a real install plus uninstall.sh's
+destructive path, both needing a throwaway systemd host, never this box.
+---
+## D-109 -- A probe that short-circuits proves nothing, and a control that accepts every outcome is not a control.
+Measured 2026-11-29 on the host. D-108 shipped: 320fb15, three files, unpushed 0.
+On THIS box the hand-off is gone and proven with a dirty tree: cold sudo gave
+verify --for-commit ok=25 fail=0 unknown=0 skip=2, rc=0, and ship --dry-run
+staged and exited 0 with no sudo -v request.
+
+SIX INSTRUMENT DEFECTS, all mine, across three turns.
+(1) VOID PROBE. The section that claimed to test whether the hand-off persists
+ran ship --dry-run on a CLEAN tree. ship checks DIRTY and UNP before calling
+verify and exits at its NO-OP branch, so verify was NEVER REACHED. Measured rc=0
+against a predicted rc=1, and the REFUSE/VERIFY grep printed nothing -- the
+signature of the early exit. The block then printed "rc=1 means the owner is
+STILL asked for sudo -v" unconditionally, beside a measurement that contradicted
+it. Expectation printed as verdict: the D-15 class.
+(2) IMPOSSIBLE TARGET. grep -c 'install.sh' utils/verify.sh measured 6 and was
+labelled "want 1 after step 2". It counts the selftest invocation, the parse
+check and every comment mention; the patch adds more. Same class as NG_RELOAD_E
+4-lines-vs-6-occurrences.
+(3) VACUOUS CONTROL. --allow-untracked /nonexistent-xyz is a VALID argument form;
+declaring a path that is not untracked is simply ignored, so rc=0 is correct
+behaviour. The check accepted "0 or 2", i.e. every non-hang outcome. A control
+that cannot fail is not a control. Replaced with a real one: an undeclared
+untracked file must make ship REFUSE.
+
+THE CLAIM THAT WAS ONLY HALF DELIVERED. D-108 said a fresh clone could never
+commit and fixed the launcher gate. Two UNKNOWNs remained: absent published
+ports and absent .env. Both are gitignored, both are legitimate in a bare tree,
+and neither was converted by --for-commit -- so a clone still exited 3 and ship
+still refused. Now scoped: under --for-commit both are SKIP, printed and counted
+separately. Where ports ARE published every behavioural probe still runs, and a
+PRESENT .env is still fully asserted, so the security gate is unchanged wherever
+it is measurable. MEASURED with ONE harness run TWICE after the fix, WARM sudo then COLD: verify --for-commit rc=0/0, ship --dry-run rc=0/0; control probe blocks rc=1/1 naming untracked=1/1. DETERMINISTIC AND DELIVERED: identical warm and cold -- a bare tree commits, an undeclared untracked file still blocks.
+(4) INCONSISTENT HARNESS. git clone carries COMMITTED state only -- proven in a scratch repo: repo verify.sh=PATCHED, clone verify.sh=OLD. The first probe copied the patched writer in; the gate's probe did not, so it measured the previous commit and reported it as the fix. The finding above was rewritten from a single shared harness that both call.
+(5) THE CONTROL WAS VACUOUS AGAIN, and the mechanism is proven: .tmp is gitignored, so an ignored probe never appears in git ls-files --others --exclude-standard, UNTR stays 0 and the gate cannot fire. check-ignore measured rc=0 for UNTRACKED-PROBE.tmp and NEG.tmp, rc=1 for NEGPROBE.txt. The control now EARNS its precondition -- it selects a name that provably appears in the untracked list, then requires both a non-zero exit AND a refusal that names the untracked gate. Two earlier 'passes' had refused on verify rc=3 instead, which the refusal text showed.
+(6) The warm/cold delta did NOT reproduce in the diagnosis (warm verify rc=0,
+cold rc=0). The gate's 1/1 came from a different cause; the step-1 output names
+it. Do not read this paragraph as a closed mechanism.
+
+A SKIP NAMED A CAUSE IT DID NOT MEASURE. The rc=3 skip said "needs root", but
+edge_state returns 3 for ANY unreadable source -- nginx down, ss absent -- not
+only a cold cache. It now says rc=3 UNKNOWN, runtime out of scope for a commit.
+
+EARNED, and it closes D-107's NOT OBSERVED: install.sh's launcher heredoc was
+extracted by DERIVED bounds (676..690), rendered with a scratch --dir, and
+executed against two fake repos. Tokens left: none. It resolved the ALT tree, so
+the bytes install.sh would write are proven correct without running an install.
+
+NAMED, NOT CHANGED: verify asserts user.name "Siddhant Kumar" and the canonical
+PRIVATE remote, so any OTHER contributor fails those checks. Consistent with
+D-14 (private, single owner). Changing it is an owner decision, not a defect fix.
 
 STILL OPEN, unchanged: the aux-budget clamp at REQUEST time (assertion 9 checks
 the DEPLOYMENT budget; enable_thinking is on 74/74 and reasoning consumes the
