@@ -2,7 +2,7 @@
 """Deterministic generator for scenes 1-5. Stdlib only.
   source tests/env.sh && python3 models/gen_scenes.py && ./build_config.sh
 
-Chain: Ultra-550B -> 3.5-Super -> Ultra-550B.
+Chain: Ultra-550B ONLY in scenes 1-4 (D-117). Scene 5 is nano-omni; scene 6 mixed.
 "3.5-Super" is selectable because /v1/models lies and only a live POST decides:
   DEFAULT (proven live):  nvidia_nim/nvidia/nemotron-3.5-super-vl-120b-a12b
       -> gateway echoes private/nemotron-3.5-super-120b-a12b (SAME model)
@@ -119,10 +119,11 @@ def entry(alias, model, key, temp, max_tokens, timeout,
 
 
 def chat_scene(alias, offset, title):
-    """Scenes 1-4. Ultra (text) -> Super (VL if configured) -> Ultra, 6 keys."""
-    hdr = (f"# {title}\n# Alias: {alias} | 12 entries | 6 keys | Ultra -> 3.5-Super -> Ultra\n"
-           f"# super variant: {SUPER}\n"
-           f"# super vision-capable: {SUPER_VL}\n"
+    """Scenes 1-4. ULTRA ONLY (D-117): 2 deployments per key x 6 keys."""
+    hdr = (f"# {title}\n# Alias: {alias} | 12 entries | 6 keys | Ultra ONLY (D-117)\n"
+           f"# D-117: ULTRA in BOTH slots. MYCLAUDE_SUPER_MODEL no longer\n"
+           f"# affects scenes 1-4, so no SUPER model is named here -- a header\n"
+           f"# that names an absent model reads as a deployment to a grep.\n"
            f"# {PER_KEY} max_parallel_requests/deployment => {PER_KEY*2}/key\n"
            f"# worst hold: {CHAT_RETRIES} retries x {TIMEOUT}s = {CHAT_RETRIES*TIMEOUT}s "
            f"(MAX_HOLD 2400s covers it)\n")
@@ -200,6 +201,12 @@ def selfcheck() -> None:
             hold = retries * timeout
             worst = max(worst, hold)
 
+            # D-118: the header claims Ultra ONLY; assert the ENTRIES agree.
+            # D-117 shipped a header saying "Ultra -> 3.5-Super -> Ultra"
+            # above 12 Ultra entries. A header must not contradict its content.
+            if fname != "scene_5_vision.yaml" and model != ULTRA:
+                errs.append(f"{fname}: chat scene emits {model}, not ULTRA "
+                            f"(D-117 invariant: scenes 1-4 are Ultra-only)")
             # G-1: a vision-capable model MUST carry the flag.
             if visionish and not has_vis:
                 errs.append(f"{fname}: {model} is vision-capable but emits no "

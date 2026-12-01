@@ -129,6 +129,7 @@ Corrections are marked in place; the LATEST marker governs.
 - **D-115** — The image path had never been gated, and five pastes never ran.
 - **D-116** — Ultra-550B cannot see, and a fallback keyed on the wrong name never fires.
 - **D-117** — The pushed tree could not build, and no gate ran the build.
+- **D-118** — A gate that counts prose blocks a correct change; the polluter was the other writer.
 
 ---
 
@@ -5150,6 +5151,11 @@ it removes the only vision-capable member of that pool. It is deliberately NOT
 done here. Ultra stays the primary; vision arrives by fallback.
 ---
 ## D-117 -- The pushed tree could not build, and no gate ran the build.
+QUALIFIED BY D-118. D-117's prose pass was PARTIAL: config_base.yaml and README.md
+were written, models/gen_scenes.py was REFUSED (anchor measured 0), and the block
+printed no MARKER. The rule "no MARKER means nothing ran" is wrong -- it means the
+block did not COMPLETE, and earlier per-file writes had already landed.
+
 Measured on the host. The owner asked for all five Claude Code picker selections
 to route to MyClaude with identical capability and nemotron-3-ultra-550b-a55b
 behind every one.
@@ -5207,5 +5213,53 @@ ONE COMMIT, THREE FIXES, and the reason is the tool: ship.sh stages every tracke
 modification with git add -u, and the build blocker must not wait for a stash
 split. They are named separately here.
 STILL OPEN: the aux-budget clamp at REQUEST time; /v1/models 500 on the
+auth-failure path; the systemd/nginx stages of a real install and uninstall.sh's
+destructive path, both needing a throwaway systemd host, never this box.
+---
+## D-118 -- A gate that counts prose blocks a correct change; the polluter was the other writer.
+Measured on the host. D-117 shipped 3ebdd0a and the LAUNCH BLOCKER IS CLOSED: a
+clone of the pushed remote builds rc=0, selftest PASS, 805 files, 46 exec bits,
+0 gitlinks. The BUILD GATE is wired and can fail -- real tree 0, bogus source 1.
+THE GATE COUNTED A COMMENT. chk "scene_1 has no super-vl" ran
+grep -c 'super-vl-120b' on the scene and got 1, want 0, blocking the commit. That
+hit was LINE 3 -- the header I had just written, "SUPER kept for reference: ...".
+Deployment lines carrying that model: 0. Third instance of the same class after
+grep -c install.sh -> 6 want 1, and gapmax 8 lines vs 9 occurrences. The check is
+now STRUCTURAL: parse the scene YAML and count deployments by model. MEASURED
+chat deployments: 48 ultra, 0 super-vl.
+THE HEADER NAMED AN ABSENT MODEL. Printing a SUPER variant and its vision flag
+above 12 Ultra entries is what manufactured the false positive, and it misleads a
+reader. chat_scene's docstring still said "Ultra -> Super -> Ultra". Both are
+corrected, no absent model is named, and selfcheck now ASSERTS the invariant:
+every scenes 1-4 deployment must be ULTRA. A header may no longer contradict the
+entries it describes.
+THE POLLUTER WAS build_config, NOT verify. Tested both. verify --for-commit added
+0 module-loaded lines -- its temp copy of concurrency_guard isolates _HERE,
+so that path was NEVER a defect and no patch was made there. build_config.sh added
+1 line(s), because it imports the guard IN THE REPO with no environment, so
+GUARD_LOG resolves to ~/myclaude/guard.log and records the BARE-IMPORT defaults
+120/1200 rather than the unit's 258/2400. guard.log held 12 such phantom worlds
+against 2 real ones, and guard_forensics counts each as a distinct world -- which
+is exactly why no clean p95 exists for the ACQUIRE re-derivation. The build-time
+import is not a proxy generation: its FILE handler now goes to /dev/null while
+stderr keeps every line, so the >=2-handler assertion still holds. Re-measured
+delta after the fix: 0.
+THE RESTART GUARD COULD NOT SEE THE APPROVAL. The block runs in a subshell, and
+MYCLAUDE_APPROVE_RESTART=1 typed as a bare assignment is a SHELL variable, not an
+exported one, so the subshell read the default 0 and refused -- twice. The remedy
+is export, and it is now stated as its own paste rather than implied.
+ALSO CORRECTED HERE. D-117's prose pass was PARTIAL: config_base.yaml and
+README.md were written, gen_scenes.py was REFUSED on an anchor Step 1 had already
+measured as 0, and the block printed no MARKER -- yet two files had changed. So
+"no MARKER means nothing ran" is FALSE; it means the block did not COMPLETE.
+Re-measure state before re-running an aborted block. And D-117's header edit was
+s.replace(...,1) with NO count check, so it silently no-oped and shipped a
+generator whose headers contradicted its own entries.
+RUNTIME IS STILL OLD. .config_sha matches the new config because build_config
+stamps it, but live claude-fable-5-2 returns 400: the restart is owner-approved
+and has not run. The requirement is met ON DISK and IN THE REMOTE, not yet in the
+running proxy. A build stamp cannot witness a running process.
+STILL OPEN: the aux-budget clamp at REQUEST time (reasoning_budget 13/74 and 0/48
+chat deployments, so assertion 9 covers NO picker path); /v1/models 500 on the
 auth-failure path; the systemd/nginx stages of a real install and uninstall.sh's
 destructive path, both needing a throwaway systemd host, never this box.
