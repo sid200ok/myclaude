@@ -268,6 +268,18 @@ check_existing_installation() {
 
 create_directories() {
     log_info "Creating directories..."
+    # D-114: --dir does NOT populate the tree. MEASURED: the only statement
+    # that creates INSTALL_DIR is the mkdir below -- there is no cp, rsync or
+    # git clone of the source tree anywhere in this file. So --dir /opt/... 
+    # created an EMPTY directory and every later step referenced files that
+    # were never there. install.sh operates IN PLACE on a cloned checkout;
+    # --dir SELECTS it. Refuse early with the remedy instead of half-installing.
+    if [ ! -f "$INSTALL_DIR/myclaude.sh" ]; then
+        log_error "--dir must point at an existing MyClaude checkout: $INSTALL_DIR"
+        log_error "  install.sh operates IN PLACE; it does not copy the source tree."
+        log_error "  Remedy: git clone git@github.com:sid200ok/myclaude.git $INSTALL_DIR"
+        exit 1
+    fi
     mkdir -p "$INSTALL_DIR"
     mkdir -p "$INSTALL_DIR/venv"
     mkdir -p "$INSTALL_DIR/logs"

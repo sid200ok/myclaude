@@ -118,13 +118,16 @@ After it finishes:
 sudo ./install.sh --no-deps
 
 # Custom installation directory and service user
-sudo ./install.sh --dir /opt/myclaude --user myclaude
+# A DIFFERENT directory: clone there FIRST. install.sh operates IN PLACE
+# on a checkout; --dir selects it, it does not copy the source tree.
+git clone git@github.com:sid200ok/myclaude.git /opt/myclaude
+sudo /opt/myclaude/install.sh --dir /opt/myclaude --user myclaude
 
 # With HTTPS/TLS (Let's Encrypt)
 sudo ./install.sh --https --domain api.example.com
 
 # Combine options
-sudo ./install.sh --dir /opt/myclaude --user myclaude --https --domain api.example.com
+sudo /opt/myclaude/install.sh --dir /opt/myclaude --user myclaude --https --domain api.example.com
 ```
 
 ### Supported distributions
