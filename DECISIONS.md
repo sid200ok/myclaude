@@ -13,7 +13,6 @@ named date. NOT OBSERVED means the thing was not read — it is not absent.
 
 Regenerated from EVERY heading, both dash forms, sorted numerically.
 Corrections are marked in place; the LATEST marker governs.
-
 - **D-01** — Ports are DYNAMIC ONLY. Pins are forbidden.
 - **D-02** — ACQUIRE_TIMEOUT = 258, not 120. Do not restore 120.
 - **D-03** — MAX_HOLD = 2400, derived from the generator, not chosen.
@@ -122,6 +121,7 @@ Corrections are marked in place; the LATEST marker governs.
 - **D-107** — A cold sudo timestamp is not a product verdict. And a delegator must tell the child where it is.
 - **D-108** — One gate was asking three questions, and demanding all three.
 - **D-109** — A probe that short-circuits proves nothing, and a control that accepts every outcome is not a control.
+- **D-110** — The refutation was measured with a cold cache labelled warm.
 
 ---
 
@@ -4683,6 +4683,13 @@ path; and the systemd/nginx stages of a real install plus uninstall.sh's
 destructive path, both needing a throwaway systemd host, never this box.
 ---
 ## D-109 -- A probe that short-circuits proves nothing, and a control that accepts every outcome is not a control.
+QUALIFIED BY D-110. Paragraph (6)'s fallback said "the step-1 output names it";
+that step 1 printed VERIFY=PASS and named nothing, so the sentence was false.
+The MECHANISM in this entry's code comment is CONFIRMED, not refuted: with the
+cache ASSERTED warm, edge_state returns 1 in a bare clone and the pre-fix gate
+printed "(none)". A later draft of D-110 asserted the opposite; it had measured a
+COLD cache LABELLED warm. See D-110.
+
 Measured 2026-11-29 on the host. D-108 shipped: 320fb15, three files, unpushed 0.
 On THIS box the hand-off is gone and proven with a dirty tree: cold sudo gave
 verify --for-commit ok=25 fail=0 unknown=0 skip=2, rc=0, and ship --dry-run
@@ -4738,3 +4745,49 @@ the DEPLOYMENT budget; enable_thinking is on 74/74 and reasoning consumes the
 answer at 256-2048 tokens); /v1/models 500 instead of 401 on the auth-failure
 path; and the systemd/nginx stages of a real install plus uninstall.sh's
 destructive path, both needing a throwaway systemd host, never this box.
+---
+## D-110 -- The refutation was measured with a cold cache labelled warm.
+Measured 2026-11-29 on the host, cache state ASSERTED with sudo -n true.
+DELIVERED, and it is real: a clone from ORIGIN with NO writer copied in reports
+803 tracked files, 45 exec bits, 0 gitlinks, 0 paperclip, 0 vendor; verify
+--for-commit ok=14 fail=0 unknown=0 skip=4 rc=0; ship --dry-run rc=0;
+install.sh --selftest PASS. A cloner can commit. 5a8a027 is pushed, unpushed 0.
+THE MECHANISM IS CONFIRMED, NOT REFUTED. One scratch clone, ASSERTED warm:
+dropin rc=0, edge_state rc=1. ASSERTED cold, same clone, same code:
+dropin rc=3, edge_state rc=3. The PRE-FIX gate (skip only on rc=3)
+returned warm rc=0, cold rc=0.
+  warm FAIL rows: (none)
+  cold FAIL rows: (none)
+CONFIRMED: edge_state run under a WARM cache and FAIL in a bare tree, and return 3 cold. The unconditional skip is the fix for THAT measured mechanism, not merely a scope rule.
+WHY THE PREVIOUS TURN GOT THE OPPOSITE ANSWER. Its "WARM" run was not warm. The
+block before it ended with sudo -k and nothing re-warmed the cache, so both
+runtime tools returned 3 and the gate skipped them -- exactly the cold behaviour.
+The harness LABELLED the state instead of MEASURING it. Warmth is now asserted
+with sudo -n true before either measurement, and the label is derived from that.
+THE HARNESS CONTAMINATED ITS OWN MEASUREMENT. It copies the pre-fix writer in as
+utils/verify_pre.sh and never declared it, so BOTH runs carried "FAIL untracked
+and NOT declared: utils/verify_pre.sh". rc was 1 in both states for two different
+reasons, and a verdict comparing rc alone could not see that. The file is now
+DECLARED with --allow-untracked, and the verdict compares the FAIL ROWS as well.
+TWO CANDIDATES EXONERATED BY MEASUREMENT: nginx_lint 0/0 and
+install --selftest 0/0, with selftest run three extra times (0
+0 0). Neither is root-gated in the way assumed, and neither is flaky
+here. That closes the two candidates the previous turn left open.
+A FALSE CORRECTION WAS WRITTEN AND NOT SHIPPED. The first draft of this entry and
+of the code comment printed derived numbers (0/3, 1/3) beside HARDCODED prose
+asserting "both return 3 in BOTH states" and "verify --for-commit PASS" while the
+measurement said rc=1. Static prose beside derived data is the D-15 class. Both
+were rewritten from the measurement before shipping.
+THE GATE ABORTED SILENTLY. That step ran under set -euo pipefail and used
+`bash utils/verify.sh >/dev/null 2>&1; FV=$?`. Full verify returned 3 (cold), a
+bare command under set -e, so the shell exited before the edge checks, before the
+FAIL summary and before ship. Output stopped after "for-commit (COLD box) 0", and
+the remote clone confirmed the correction was absent. Nothing was committed. Exit
+codes are now captured with `|| FV=$?` and the gate runs under set -u only.
+KEPT: the unconditional skip, now justified by a CONFIRMED mechanism rather than
+only by a scope rule. Full verify still runs both tools.
+STILL OPEN, unchanged: the aux-budget clamp at REQUEST time (assertion 9 checks
+the DEPLOYMENT budget; enable_thinking on 74/74; 256 -> zero answer text,
+1024 -> 6/6 cut, 8192 -> 6/6 complete); /v1/models 500 instead of 401 on the
+auth-failure path; and the systemd/nginx stages of a real install plus
+uninstall.sh's destructive path, both needing a throwaway systemd host.
