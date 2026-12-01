@@ -122,6 +122,7 @@ Corrections are marked in place; the LATEST marker governs.
 - **D-108** — One gate was asking three questions, and demanding all three.
 - **D-109** — A probe that short-circuits proves nothing, and a control that accepts every outcome is not a control.
 - **D-110** — The refutation was measured with a cold cache labelled warm.
+- **D-111** — The counterfactual was the fix itself, chosen by mtime.
 
 ---
 
@@ -4689,6 +4690,10 @@ The MECHANISM in this entry's code comment is CONFIRMED, not refuted: with the
 cache ASSERTED warm, edge_state returns 1 in a bare clone and the pre-fix gate
 printed "(none)". A later draft of D-110 asserted the opposite; it had measured a
 COLD cache LABELLED warm. See D-110.
+QUALIFIED BY D-111. The sentence above says the pre-fix gate printed "(none)".
+(none) is a display placeholder for an EMPTY row set, not gate output. No gate
+printed it. The file used as "pre-fix" was the newest backup, which already
+contained the fix. See D-111.
 
 Measured 2026-11-29 on the host. D-108 shipped: 320fb15, three files, unpushed 0.
 On THIS box the hand-off is gone and proven with a dirty tree: cold sudo gave
@@ -4747,6 +4752,13 @@ path; and the systemd/nginx stages of a real install plus uninstall.sh's
 destructive path, both needing a throwaway systemd host, never this box.
 ---
 ## D-110 -- The refutation was measured with a cold cache labelled warm.
+CORRECTED BY D-111. "THE MECHANISM IS CONFIRMED" is not supported by this entry's
+own numbers: it records pre-fix gate rc=0 warm and rc=0 cold with NO FAIL rows. A
+gate that returns 0 did not fail. The file used as the pre-fix writer was chosen
+by ls -t (newest backup) and already contained the unconditional skip, so the
+experiment could not fail. The tool-level delta (edge_state warm 1, cold 3) is
+real; the gate-level reproduction was NOT OBSERVED. See D-111.
+
 Measured 2026-11-29 on the host, cache state ASSERTED with sudo -n true.
 DELIVERED, and it is real: a clone from ORIGIN with NO writer copied in reports
 803 tracked files, 45 exec bits, 0 gitlinks, 0 paperclip, 0 vendor; verify
@@ -4786,6 +4798,59 @@ the remote clone confirmed the correction was absent. Nothing was committed. Exi
 codes are now captured with `|| FV=$?` and the gate runs under set -u only.
 KEPT: the unconditional skip, now justified by a CONFIRMED mechanism rather than
 only by a scope rule. Full verify still runs both tools.
+STILL OPEN, unchanged: the aux-budget clamp at REQUEST time (assertion 9 checks
+the DEPLOYMENT budget; enable_thinking on 74/74; 256 -> zero answer text,
+1024 -> 6/6 cut, 8192 -> 6/6 complete); /v1/models 500 instead of 401 on the
+auth-failure path; and the systemd/nginx stages of a real install plus
+uninstall.sh's destructive path, both needing a throwaway systemd host.
+---
+## D-111 -- The counterfactual was the fix itself, chosen by mtime.
+Measured on the host, cache ASSERTED with sudo -n true. 86484cc is pushed and the
+DELIVERY is real: a clone from ORIGIN with no writer copied in reports 803 tracked
+files, 45 exec bits, 0 gitlinks, 0 paperclip, 0 vendor; verify --for-commit rc=0;
+ship --dry-run rc=0; install.sh --selftest PASS. Edge 404x3, /health 200, opus-5-5
+200, .env 7/0/0 at 600 ML:ML, index 109=109, unpushed 0.
+THE EXPERIMENT COULD NOT FAIL. The pre-fix writer was selected with
+ls -t backups/verify.* | head -1 -- the NEWEST backup, written AFTER the
+unconditional skip landed. So the "pre-fix" file WAS the fix. Arithmetic proves
+it without inference: a bare clone on this box with the unconditional skip yields
+exactly 14 OK + 4 SKIP (5 git, nginx_lint, selftest, 2 parses, launcher,
+install-parity, 3 ledger = 14; ports, dropin, edge_state, .env = 4 skips). Measured
+precisely that, warm AND cold, rc=0, no FAIL rows. A genuine pre-fix file under
+warm sudo would give dropin rc=0 -> OK and edge_state rc=1 -> FAIL: ok=15 fail=1
+skip=2. It did not. Selecting an artefact by mtime instead of by identity is the
+defect; the fix is to DERIVE the counterfactual by reverting one asserted block in
+the current file and proving an exact round-trip.
+THE VERDICT IGNORED ITS OWN EVIDENCE. It was computed only from the standalone
+tool rc pairs. The pre-fix gate rc and FAIL rows were PRINTED but never entered
+the decision, so the block emitted "CONFIRMED ... FAIL in a bare tree" beside
+"pre-fix gate rc warm=0 cold=0; warm FAIL rows:" empty. Claim and refutation,
+side by side, and the writer consumed only the claim. Fourth instance of the
+D-15 class in this arc. CONFIRMED now requires ALL THREE: a tool delta, gate
+rc=1, and a FAIL row naming the tool.
+A PLACEHOLDER WAS QUOTED AS OUTPUT. rows() returns "(none)" for an empty row set;
+D-109's marker interpolated it into 'the pre-fix gate printed "%s"', producing
+'the pre-fix gate printed "(none)"'. No gate printed that. Absence must be
+phrased as absence. Qualified in place above.
+THE GATE COULD NOT CATCH A CONTRADICTION. It grepped for marker strings --
+"comment rebuilt", "false prose gone" -- which a file containing the right marker
+and the wrong claim passes. It now parses the numbers stated in the comment and
+asserts they equal the measurement, and asserts CONFIRMED appears if and only if
+the earned condition holds. A gate that cannot fail on a false claim is not a
+gate.
+DERIVED FINDING, from the corrected experiment: CONFIRMED: edge_state. The pre-fix gate returned rc=1 under an ASSERTED warm cache and the FAIL row names it; cold it returns 3 and is skipped. The unconditional skip is the fix for THAT measured mechanism.
+  asserted warm/cold tool rc: dropin 0/3, edge_state 1/3,
+  nginx_lint 0/0, selftest 0/0.
+  pre-fix gate rc: warm 1, cold 0.
+  warm FAIL rows: edge_state --quiet rc=1
+  cold FAIL rows: (no FAIL rows)
+KEPT, unchanged: the unconditional skip. A commit gate must not depend on the
+sudo timestamp or on runtime health. That is correct as a SCOPE rule whether or
+not it explains the original 1/1, and it is what makes ship work cold and from a
+bare clone -- both measured. Full verify still runs both tools.
+SCOPED LIMITATION, named: /usr/local/bin/myclaude exists on this host, so every
+clone harness here scores the launcher check as OK. The launcher-ABSENT branch is
+only exercised on a machine without the launcher; it is NOT OBSERVED here.
 STILL OPEN, unchanged: the aux-budget clamp at REQUEST time (assertion 9 checks
 the DEPLOYMENT budget; enable_thinking on 74/74; 256 -> zero answer text,
 1024 -> 6/6 cut, 8192 -> 6/6 complete); /v1/models 500 instead of 401 on the
