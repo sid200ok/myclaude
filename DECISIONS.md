@@ -126,6 +126,7 @@ Corrections are marked in place; the LATEST marker governs.
 - **D-112** — The package was damaged; the integrity check counted bytecode as payload.
 - **D-113** — The interpreter was chosen by PATH luck, and a second litellm lives in ~/.local.
 - **D-114** — --dir created an empty directory, and a failed build erased live coordinates.
+- **D-115** — The image path had never been gated, and five pastes never ran.
 
 ---
 
@@ -5058,3 +5059,39 @@ text, 1024 -> 6/6 cut, 8192 -> 6/6 complete; enable_thinking on 74/74; assertion
 it is an owner-approved operation, not a background edit; /v1/models 500 on the
 auth-failure path; and the systemd/nginx stages of a real install plus
 uninstall.sh's destructive path, both needing a throwaway systemd host.
+---
+## D-115 -- The image path had never been gated, and five pastes never ran.
+Measured on the host. HEAD 900d83f, unpushed 0.
+PASTE CORRUPTION, not a product fault. Five blocks were truncated mid-heredoc or
+fused mid-token (one spliced a curl URL into a printf). A heredoc that never sees
+its delimiter consumes the NEXT paste as data, so these steps did not execute.
+Rule: one block per paste, and every block must print its MARKER line. No marker
+means nothing ran -- re-paste, do not continue.
+DEFECT, --dir. create_directories() holds the ONLY statement that creates
+INSTALL_DIR (mkdir -p, line 271); the sole cp -a lines in install.sh are .env and
+rc BACKUPS. So --dir /opt/... created an EMPTY directory while main() went on to
+install_python_deps, build_config and install_systemd_service against files that
+were never copied. install.sh operates IN PLACE; --dir now SELECTS a checkout and
+refuses with the clone remedy when myclaude.sh is absent. Both README examples
+clone first. The write was gated on --selftest of the PATCHED TEMP COPY.
+DEFECT, start ordering, FIXED AND PROVEN. Cleanup ran at 214-215, before the build
+at 217-222. A scratch tree with a failing fake builder measured BOTH port files
+GONE while the live stack was still running -- exactly the D-112 outage. Cleanup
+now runs AFTER a successful build. Re-measured: start rc=1,
+.litellm_port=11111, .nginx_port=22222. DELIVERED: a failed build keeps live coordinates.
+THE IMAGE PATH HAD NEVER BEEN GATED. Every gate posts max_tokens:8 with "hi", text
+only. So the owner's report -- pasted images used to work and now do not -- was
+unmeasured, and no cause is asserted here without evidence. Two mechanisms make
+it invisible: drop_params:true on 74/74 turns a stripped image into a confident
+HTTP 200, and the alias map sends Claude Code's names to TEXT pools while vision
+is only a FALLBACK, which fires on ERROR, not on the presence of an image.
+NEW INSTRUMENT: utils/probe_image_input.sh renders an unguessable 6-digit number
+into a dependency-free grayscale PNG (zlib+struct, no Pillow) and asks each alias
+to read it, with a NO-IMAGE control so a guess can never score as sight. Verdicts
+separate VISION_OK, BLIND (200 with text, number absent), NO_ANSWER (200, zero
+text), HTTP_FAIL and NOT OBSERVED. Sandbox-verified across all five paths plus
+the invalid-leak case; four runs produced four different numbers, so no fixture.
+DERIVED FINDING: NOT LOCATED. opus=HTTP_FAIL vision=BLIND. Read the HTTP codes and err lines in the probe output; do not read this entry as a closed finding.
+STILL OPEN: the aux-budget clamp at REQUEST time; /v1/models 500 on the
+auth-failure path; the systemd/nginx stages of a real install and uninstall.sh's
+destructive path, both needing a throwaway systemd host, never this box.
