@@ -51,7 +51,15 @@ else
   [ -f "$OUTPUT" ] || { echo "❌ $OUTPUT missing — run ./build_config.sh first"; exit 1; }
 fi
 
-python3 - "$CHECK" <<'PY'
+# D-118: this assertion imports concurrency_guard, whose module-level logger
+# ANNOUNCES a generation into GUARD_LOG. MEASURED: one build_config run added
+# 1 line(s) to the repo guard.log carrying the BARE-IMPORT defaults 120/1200,
+# not the unit's 258/2400 -- and guard_forensics counts each as a distinct
+# world (12 measured), which is why no clean p95 exists. A build-time import
+# is NOT a proxy generation. Send its FILE handler to /dev/null; the stderr
+# handler still emits every line, so no diagnostic is lost and the assertion
+# that requires >=2 handlers still holds.
+MYCLAUDE_GUARD_LOG=/dev/null python3 - "$CHECK" <<'PY'
 import os, sys, yaml
 from collections import Counter
 

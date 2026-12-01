@@ -1,7 +1,8 @@
 # Scene 3: Sonnet
-# Alias: claude-sonnet-5 | 12 entries | 6 keys | Ultra -> 3.5-Super -> Ultra
-# super variant: nvidia_nim/nvidia/nemotron-3.5-super-vl-120b-a12b
-# super vision-capable: True
+# Alias: claude-sonnet-5 | 12 entries | 6 keys | Ultra ONLY (D-117)
+# D-117: ULTRA in BOTH slots. MYCLAUDE_SUPER_MODEL no longer
+# affects scenes 1-4, so no SUPER model is named here -- a header
+# that names an absent model reads as a deployment to a grep.
 # 7 max_parallel_requests/deployment => 14/key
 # worst hold: 3 retries x 600s = 1800s (MAX_HOLD 2400s covers it)
 - model_name: claude-sonnet-5
