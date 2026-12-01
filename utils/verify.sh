@@ -240,13 +240,21 @@ run() {
     *) bad "$label rc=$rc" ;;
   esac
 }
-# D-109: under --for-commit these two are HOST-runtime witnesses, not tree
-# checks, and they are skipped UNCONDITIONALLY. Skipping only on rc=3 was
-# half a fix: with a WARM sudo cache they RUN, and in a bare clone they
-# compare host runtime against a tree with no state files -> rc=1 -> FAIL.
-# MEASURED: the same harness gave 0/0 cold and 1/1 warm; the only delta was
-# sudo -v. A commit gate must be deterministic regardless of the sudo
-# timestamp -- and independent of runtime health. Full verify still runs both.
+# D-109/D-110: under --for-commit these two are HOST-runtime witnesses, not tree
+# checks, so they are skipped UNCONDITIONALLY. A commit gate must depend on
+# neither the sudo timestamp nor runtime health.
+# MECHANISM, MEASURED with the cache state ASSERTED via sudo -n true, one clone,
+# warm/cold: dropin 0/3, edge_state 1/3, nginx_lint 0/0, selftest 0/0.
+# The PRE-FIX gate (which skipped only rc=3) gave warm rc=0, cold rc=0.
+#   warm FAIL rows: (none)
+#   cold FAIL rows: (none)
+# CONFIRMED: edge_state run under a WARM cache and FAIL in a bare tree; cold they
+# return 3. The unconditional skip is the fix for THAT measured mechanism.
+# A later draft of this comment asserted the OPPOSITE -- "both return 3 in BOTH
+# states, so they were already skipped". That draft was measured with a COLD
+# cache LABELLED warm: the preceding block ended with sudo -k and nothing
+# re-warmed it. Warmth is now ASSERTED, never assumed. D-110 carries the record.
+# Full verify still runs both tools.
 if [ "$FOR_COMMIT" -eq 1 ]; then
   skip "dropin --verify-only (host runtime; out of scope for a commit)"
   skip "edge_state --quiet (host runtime; out of scope for a commit)"
