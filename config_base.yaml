@@ -73,6 +73,14 @@ router_settings:
     claude-haiku-5-5: claude-haiku-5
     claude-opus-5-5-1m: claude-opus-5-1m
     claude-sonnet-5-5-1m: claude-sonnet-5-1m
+    # D-116: ONE group for every Claude Code picker name. The picker is
+    # a LABEL; the model behind it is ours. Equal capability by construction.
+    claude-sonnet-5-5: claude-opus-5
+    claude-haiku-5-5: claude-opus-5
+    claude-fable-5-2: claude-opus-5
+    claude-fable-5-2-5: claude-opus-5
+    claude-opus-5-5-1m: claude-opus-5
+    claude-sonnet-5-5-1m: claude-opus-5
   routing_strategy: "simple-shuffle"
   allowed_fails: 2
   cooldown_time: 30
@@ -106,4 +114,14 @@ router_settings:
     - claude-haiku-5: ["claude-3-5-sonnet-20241022-vision", "claude-sonnet-5", "claude-opus-5"]
     - claude-3-5-sonnet-20241022-vision: ["myclaude-worker-vision-supervl", "myclaude-worker-vision-nano-omni"]
 
+    # D-116: fallbacks keyed on the ALIAS names. The client sends
+    # claude-opus-5-5, not claude-opus-5 -- a chain keyed only on the
+    # canonical group cannot be found for the alias.
+    - claude-opus-5-5: ["claude-3-5-sonnet-20241022-vision", "claude-opus-5-1m", "claude-sonnet-5", "claude-sonnet-5-1m", "claude-haiku-5"]
+    - claude-sonnet-5-5: ["claude-3-5-sonnet-20241022-vision", "claude-opus-5-1m", "claude-sonnet-5", "claude-sonnet-5-1m", "claude-haiku-5"]
+    - claude-haiku-5-5: ["claude-3-5-sonnet-20241022-vision", "claude-opus-5-1m", "claude-sonnet-5", "claude-sonnet-5-1m", "claude-haiku-5"]
+    - claude-fable-5-2: ["claude-3-5-sonnet-20241022-vision", "claude-opus-5-1m", "claude-sonnet-5", "claude-sonnet-5-1m", "claude-haiku-5"]
+    - claude-fable-5-2-5: ["claude-3-5-sonnet-20241022-vision", "claude-opus-5-1m", "claude-sonnet-5", "claude-sonnet-5-1m", "claude-haiku-5"]
+    - claude-opus-5-5-1m: ["claude-3-5-sonnet-20241022-vision", "claude-opus-5-1m", "claude-sonnet-5", "claude-sonnet-5-1m", "claude-haiku-5"]
+    - claude-sonnet-5-5-1m: ["claude-3-5-sonnet-20241022-vision", "claude-opus-5-1m", "claude-sonnet-5", "claude-sonnet-5-1m", "claude-haiku-5"]
 model_list:
