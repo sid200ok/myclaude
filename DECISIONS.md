@@ -131,6 +131,7 @@ Corrections are marked in place; the LATEST marker governs.
 - **D-117** — The pushed tree could not build, and no gate ran the build.
 - **D-118** — A gate that counts prose blocks a correct change; the polluter was the other writer.
 - **D-119** — Applied to the runtime, and measured after the apply.
+- **D-120** — I passed a flag the tool does not have, then called zero data "clean".
 
 ---
 
@@ -5266,6 +5267,13 @@ auth-failure path; the systemd/nginx stages of a real install and uninstall.sh's
 destructive path, both needing a throwaway systemd host, never this box.
 ---
 ## D-119 -- Applied to the runtime, and measured after the apply.
+CORRECTED BY D-120. The derived finding says "IMAGES: NOT delivered by fallback
+alone. Next patch is request-time routing of image-bearing requests to the vision
+pool." That is REFUTED by this entry's own numbers: TWO of the four verdicts are
+VISION_OK, which proves the alias-keyed fallback DID reach a vision model.
+Routing works. The variance is downstream of it, in the vision pool's answer.
+The writer branched on all(VISION_OK) and prescribed a patch for the wrong layer.
+
 Owner-approved restart. A stamp written by build_config cannot witness a running
 process, so the apply is recorded separately from the commit that shipped it.
 MEASURED TEXT codes: claude-fable-5-2=200, claude-haiku-5-5=200, claude-opus-5=200, claude-opus-5-5=200, claude-sonnet-5-5=200
@@ -5276,3 +5284,57 @@ STILL OPEN: the aux-budget clamp at REQUEST time (0/48 chat deployments carry a
 reasoning_budget, so assertion 9 covers no picker path); /v1/models 500 on the
 auth-failure path; the systemd/nginx stages of a real install and uninstall.sh's
 destructive path, both needing a throwaway systemd host, never this box.
+---
+## D-120 -- I passed a flag the tool does not have, then called zero data "clean".
+Measured on the host. D-118 shipped 6405faa and D-119 shipped e5c5a6c. The
+owner-approved restart applied the config: edge 48623, guard cap=14 acquire=258
+hold=2400 base=CustomLogger. THE REQUIREMENT IS MET AT RUNTIME: all five picker
+names answer 200 -- claude-opus-5-5, -sonnet-5-5, -haiku-5-5, claude-fable-5-2 and
+claude-opus-5. Structural inventory: 48 of 48 chat deployments are Ultra, 0 super-vl.
+THE ROUTING PRESCRIPTION IS REFUTED, and that stands. Image verdicts were VISION_OK,
+NO_ANSWER, VISION_OK, BLIND, and every row reports
+served=nvidia_nim/nvidia/nemotron-3-nano-omni-30b-a3b-reasoning. All four names map
+to ONE group whose fallback chain begins at the vision pool, and the probe renders
+ONE number reused for every model. TWO VISION_OK is positive proof the alias-keyed
+fallback FIRES. D-119's "next patch is request-time routing" aimed at a layer that
+already works; it is marked CORRECTED above.
+THE DIFFERENTIAL NEVER RAN. --trials is an option of utils/stream_probe.sh, NOT of
+utils/probe_image_input.sh, whose parser ends in `*) unknown arg; exit 2`. All three
+invocations died at argument parsing before any HTTP call. `|| true` discarded the
+rc, so a run that never started looked like a run that found nothing. The three
+output files still hold the error text and were read.
+ZERO DATA WAS REPORTED AS CLEAN. With A_OK=0 and A_T=0 the harness took its else
+branch and printed "baseline was already clean (0/0)", and that sentence was then
+written into this entry. 0/0 is NOT OBSERVED, never CLEAN -- the exact D-84
+distinction this project exists to enforce, inside my own instrument. The probe now
+exits 3 with NOT OBSERVED when zero trials complete, and the harness branches on
+trial count before it branches on outcome.
+--TRIALS IS NOW REAL, with the D-106 guard ($# -ge 2 before shift 2, value may not
+begin with --). The per-target/per-model body is wrapped in a trial loop; the ROW
+FORMAT is deliberately unchanged because the harness reads $1 and $3 positionally.
+Repetition is the measurement here, not a convenience: the failure is
+nondeterministic on a single pool.
+SCOPED, my own overclaim: "the summary collapsed N trials to one" is a LATENT defect,
+not an observed one. results[(label,model)] = v does overwrite, but the measured run
+had ONE trial per model, four distinct keys, and all four verdicts printed. Nothing
+was hidden in that run. The accumulation fix is still required BEFORE trials exist.
+A p95 NOW EXISTS, so ACQUIRE is finally earned. guard_forensics on the live
+generation reports p95 95
+88.5s and 13 alias-buckets with 0 key-buckets. A legal
+burst-30 at cap 14 needs ~3 rounds, which exceeds acquire_timeout=258, so the guard
+would emit its OWN 503 under legal load; the tool recommends >=295. This is the
+first measured basis for changing 258. It requires a drop-in write and a restart,
+so it is an OWNER-APPROVED operation and is not done here. D-21 is confirmed live:
+buckets are per ALIAS, so "cap=14 per key" is structurally false -- safe against the
+16-worker wall, but it converts spare capacity into queueing pressure.
+POLLUTION FIX IS FORWARD-ONLY. build_config's file handler now goes to /dev/null and
+the measured delta is 0, but guard.log still holds 14 phantom 120/1200 generations
+against 2 real ones. Logs are not deleted (owner directive); scope the analysis to
+the live generation.
+DERIVED FINDING from the re-run differential: BUDGET CONFIRMED. Same pool, same image, same prompt: 0/4 VISION_OK at client max_tokens=8192 versus 4/4 at 65536. scene_5 declares reasoning_budget=16384 while the client asked 8192, so reasoning can consume the whole request; assertion 9 compares 16384 with the DEPLOYMENT's 65536 and never checks the client. The earned next patch is a REQUEST-TIME clamp, not routing.
+  end-to-end picker name at 65536: 2/2 VISION_OK.
+TWO NAMES FOR ONE MECHANISM: stream_probe calls text=0 STARVED, probe_image_input
+calls it NO_ANSWER. Same condition, two vocabularies; named, not yet unified.
+STILL OPEN: /v1/models 500 on the auth-failure path; the systemd/nginx stages of a
+real install and uninstall.sh's destructive path, both needing a throwaway systemd
+host, never this box.

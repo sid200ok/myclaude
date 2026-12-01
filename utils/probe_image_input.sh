@@ -41,8 +41,16 @@ TIMEOUT=180
 TARGET="edge"
 MODELS="claude-opus-5-5 claude-3-5-sonnet-20241022-vision"
 SAVE=""
+# D-120: --trials did not exist here -- it belongs to stream_probe.sh. Three
+# differential runs passed it, hit the unknown-arg branch and exited 2 before
+# any HTTP call, and `|| true` discarded the rc. The harness then read 0/0 as
+# "already clean". The image failure is NONDETERMINISTIC (2 OK / 1 NO_ANSWER /
+# 1 BLIND on ONE pool), so repetition is the measurement, not a convenience.
+TRIALS=1
 while [ $# -gt 0 ]; do
   case "$1" in
+    --trials) [ "$#" -ge 2 ] || { printf 'probe: --trials needs N\n' >&2; exit 2; }
+              TRIALS="$2"; shift 2 ;;
     --max-tokens) [ "$#" -ge 2 ] || { printf 'probe: --max-tokens needs N\n' >&2; exit 2; }
                   MAXTOK="$2"; shift 2 ;;
     --timeout)    [ "$#" -ge 2 ] || { printf 'probe: --timeout needs N\n' >&2; exit 2; }
@@ -58,16 +66,17 @@ while [ $# -gt 0 ]; do
     *) printf 'probe: unknown arg: %s\n' "$1" >&2; exit 2 ;;
   esac
 done
-case "$MAXTOK$TIMEOUT" in *[!0-9]*) printf 'probe: numeric args only\n' >&2; exit 2 ;; esac
+case "$TRIALS$MAXTOK$TIMEOUT" in *[!0-9]*) printf 'probe: numeric args only\n' >&2; exit 2 ;; esac
 case "$TARGET" in edge|backend|both) : ;; *) printf 'probe: --target edge|backend|both\n' >&2; exit 2 ;; esac
 PY="$REPO/venv/bin/python"
 [ -x "$PY" ] || PY="$(type -P python3 2>/dev/null || echo /usr/bin/python3)"
-"$PY" - "$REPO" "$MAXTOK" "$TIMEOUT" "$TARGET" "$MODELS" "$SAVE" <<'PI_PY'
+"$PY" - "$REPO" "$MAXTOK" "$TIMEOUT" "$TARGET" "$MODELS" "$SAVE" "$TRIALS" <<'PI_PY'
 import base64, json, os, random, re, struct, sys, time, zlib
 import urllib.request, urllib.error
 
-repo, maxtok, timeout, target, models, save = sys.argv[1:7]
-maxtok, timeout = int(maxtok), int(timeout)
+repo, maxtok, timeout, target, models, save, trials = sys.argv[1:8]
+maxtok, timeout, trials = int(maxtok), int(timeout), int(trials)
+if trials < 1: trials = 1
 
 FONT = {
  "0":["01110","10001","10011","10101","11001","10001","01110"],
@@ -136,7 +145,8 @@ b64 = base64.b64encode(img).decode()
 if save:
     with open(save, "wb") as f: f.write(img)
 PROMPT = "Read the number printed in this image. Reply with the digits only."
-print("== IMAGE INPUT PROBE  max_tokens=%d target=%s ==" % (maxtok, target))
+print("== IMAGE INPUT PROBE  max_tokens=%d target=%s trials=%d =="
+      % (maxtok, target, trials))
 print("   image: %dx%d grayscale PNG, %d bytes (%d b64) -- dependency-free" % (w, h, len(img), len(b64)))
 print("   the number is random per run; a NO-IMAGE control proves it cannot be guessed")
 if save: print("   saved: %s" % save)
@@ -179,33 +189,48 @@ def verdict(r):
     return "BLIND"
 
 bad = 0; invalid = 0; results = {}
-for label, port in need:
-    base = "http://127.0.0.1:%s" % port
-    for model in models.split():
-        r = ask(base, model, True); v = verdict(r)
-        c = ask(base, model, False)
-        cn = re.sub(r"[^0-9]", "", (c["text"] or "") + (c["think"] or ""))
-        leaked = number in cn
-        if leaked: invalid += 1
-        if v != "VISION_OK": bad += 1
-        results[(label, model)] = v
-        print("   %-8s %-34s %-10s http=%s %5.1fs text=%d think=%d stop=%s served=%s"
-              % (label, model, v, r["http"], r["secs"], len(r["text"]), len(r["think"]),
-                 r["stop"], r["model"]))
-        if r["err"]: print("      err: %s" % r["err"])
-        if v == "BLIND": print("      answer: %s" % r["text"][:150].replace("\n", " "))
-        print("      no-image control: http=%s text=%d number-leaked=%s"
-              % (c["http"], len(c["text"]), "YES" if leaked else "no"))
+for _trial in range(trials):
+    for label, port in need:
+        base = "http://127.0.0.1:%s" % port
+        for model in models.split():
+            r = ask(base, model, True); v = verdict(r)
+            c = ask(base, model, False)
+            cn = re.sub(r"[^0-9]", "", (c["text"] or "") + (c["think"] or ""))
+            leaked = number in cn
+            if leaked: invalid += 1
+            if v != "VISION_OK": bad += 1
+            # D-120: the summary must report EVERY trial. This assignment
+            # OVERWROTE per trial, so a 4-trial run summarised ONE verdict --
+            # fatal for a nondeterminism investigation, which is exactly what
+            # the four picker names produced on ONE pool (2 OK, 1 NO_ANSWER,
+            # 1 BLIND). Keep the list; the distribution is the finding.
+            results.setdefault((label, model), []).append(v)
+            print("   %-8s %-34s %-10s http=%s %5.1fs text=%d think=%d stop=%s served=%s"
+                  % (label, model, v, r["http"], r["secs"], len(r["text"]), len(r["think"]),
+                     r["stop"], r["model"]))
+            if r["err"]: print("      err: %s" % r["err"])
+            if v == "BLIND": print("      answer: %s" % r["text"][:150].replace("\n", " "))
+            print("      no-image control: http=%s text=%d number-leaked=%s"
+                  % (c["http"], len(c["text"]), "YES" if leaked else "no"))
+if not results:
+    # D-120: zero trials is NOT OBSERVED, never "clean". The previous harness
+    # printed "baseline was already clean (0/0)" for runs that never started.
+    print("NOT OBSERVED: zero trials completed -- no verdict is claimed.")
+    sys.exit(3)
 print("== VERDICT ==")
-for (label, model), v in results.items():
-    print("   %-8s %-34s %s" % (label, model, v))
+for (label, model), vs in results.items():
+    print("   %-8s %-34s %s" % (label, model, " ".join(vs)))
+    _ok = sum(1 for v in vs if v == "VISION_OK")
+    print("      %d/%d VISION_OK" % (_ok, len(vs)))
 if invalid:
     print("   INVALID: the number appeared WITHOUT an image in %d control(s)." % invalid)
     print("   The run proves nothing. Re-run; do not read the verdicts above.")
     sys.exit(1)
 vision_alias = [m for m in models.split() if "vision" in m]
 code_names = [m for m in models.split() if "vision" not in m]
-ok = lambda m: all(results.get((l, m)) == "VISION_OK" for l, _ in need)
+ok = lambda m: all(results.get((l, m)) and
+                   all(v == "VISION_OK" for v in results[(l, m)])
+                   for l, _ in need)
 if vision_alias and all(ok(m) for m in vision_alias) and not all(ok(m) for m in code_names):
     print("   LOCATED: the VISION alias reads the image; the names Claude Code sends do NOT.")
     print("   That is a ROUTING/alias problem, not a transport or client problem.")
@@ -213,7 +238,8 @@ elif all(ok(m) for m in models.split()):
     print("   ALL models read the image. The proxy path is NOT the fault at this size;")
     print("   re-run with --max-tokens 1024 to test the aux-budget path.")
 elif not any(ok(m) for m in models.split()):
-    print("   NO model read the image, including the vision alias. Upstream/carrier")
+    print("   NO model read the image%s. Upstream/carrier"
+          % (" , including the vision alias" if vision_alias else ""))
     print("   problem, not the alias map. Check the HTTP codes and err lines above.")
 print("IMAGE_PROBE=%s" % ("PASS" if bad == 0 and invalid == 0 else "FAIL"))
 sys.exit(0 if bad == 0 and invalid == 0 else 1)
