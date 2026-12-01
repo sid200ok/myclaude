@@ -1,4 +1,19 @@
 #!/bin/bash
+# D-113: the interpreter is a DECISION, not PATH ordering. MEASURED: this
+# script run without the venv activated resolved a USER-SITE litellm in
+# ~/.local and died on a missing backup JSON while the repo venv was
+# healthy. PYTHONNOUSERSITE=1 makes that shadow unreachable.
+_mc_d="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck disable=SC1091
+# D-114: name the missing dependency instead of "command not found".
+[ -f "$_mc_d/utils/python.sh" ] || {
+  printf 'build_config: resolver missing: %s/utils/python.sh\n' "$_mc_d" >&2
+  exit 1; }
+. "$_mc_d/utils/python.sh"
+mc_python_resolve || exit 1
+# The venv is pinned and trusted; a FALLBACK interpreter is not, so prove
+# it can import litellm before doing any work.
+[ "$MC_PY_SOURCE" = venv ] || mc_python_require litellm || exit 1
 # build_config.sh - Build config.yaml from 6 modular scenes, then VALIDATE hard.
 #   ./build_config.sh          build + validate + stamp .config_sha
 #   ./build_config.sh --check  validate the EXISTING config.yaml ONLY (no rewrite)

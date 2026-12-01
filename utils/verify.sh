@@ -275,6 +275,19 @@ elif [ "$MASKS" -gt 0 ] || [ "$TMPOK" -eq 0 ]; then
 else
   run "install --selftest" bash install.sh --selftest
 fi
+# D-113: the interpreter must be a DECISION. MEASURED: build_config.sh run
+# without activation resolved a USER-SITE litellm in ~/.local and died on a
+# missing backup JSON while the repo venv was healthy. Gate the resolver.
+if [ -f utils/python.sh ]; then
+  _mp="$(env -u VIRTUAL_ENV -u MYCLAUDE_PYTHON bash -c '. utils/python.sh; mc_python_resolve >/dev/null 2>&1 || exit 1; printf "%s" "$MC_PY"' 2>/dev/null || true)"
+  if [ -x "$REPO/venv/bin/python" ]; then
+    eq "interpreter is the repo venv" "$_mp" "$REPO/venv/bin/python"
+  else
+    if [ -n "$_mp" ]; then ok "interpreter fallback = $_mp"; else bad "no usable interpreter"; fi
+  fi
+else
+  bad "utils/python.sh absent"
+fi
 bash -n install.sh  2>/dev/null && ok "install parses"  || bad "install parses"
 bash -n myclaude.sh 2>/dev/null && ok "myclaude parses" || bad "myclaude parses"
 # D-107: the launcher must be a DELEGATOR that EXPORTS MYCLAUDE_DIR.

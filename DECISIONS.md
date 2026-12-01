@@ -124,6 +124,7 @@ Corrections are marked in place; the LATEST marker governs.
 - **D-110** — The refutation was measured with a cold cache labelled warm.
 - **D-111** — The counterfactual was the fix itself, chosen by mtime.
 - **D-112** — The package was damaged; the integrity check counted bytecode as payload.
+- **D-113** — The interpreter was chosen by PATH luck, and a second litellm lives in ~/.local.
 
 ---
 
@@ -4900,3 +4901,104 @@ commit.
 STILL OPEN, unchanged: the aux-budget clamp at REQUEST time; /v1/models 500 on
 the auth-failure path; the systemd/nginx stages of a real install and
 uninstall.sh's destructive path on a throwaway systemd host.
+---
+## D-113 -- The interpreter was chosen by PATH luck, and a second litellm lives in ~/.local.
+Measured on the host. D-112 shipped (28a6018) and the stack is up: edge 404x3,
+/health 200, opus-5-5 200, guard cap=14 acquire=258 hold=2400 base=CustomLogger.
+THE FAILURE. `bash build_config.sh` with the venv NOT activated died with
+FileNotFoundError on /home/ML/.local/lib/python3.14/site-packages/litellm/
+model_prices_and_context_window_backup.json -- a USER-SITE shadow install, NOT
+the repo venv. After `source venv/bin/activate` the same command built 74
+deployments and passed every assertion. The venv was healthy the whole time;
+the interpreter selection was ambient. There is a SECOND litellm in ~/.local
+and it is damaged in the same way. It is NOT repaired here: ~/.local is shared
+with other projects and outside this repo. It is made UNREACHABLE instead.
+MEASURED SEMANTICS, scratch venv: venv python has site.ENABLE_USER_SITE=False
+and ignores ~/.local; system python has True and uses it; PYTHONNOUSERSITE=1
+forces False on system python too. And VIRTUAL_ENV alone does NOT change
+`type -P python3` -- only PATH does.
+THAT LAST FACT IS A SECOND DEFECT. myclaude.sh's need_repo guarded activation
+with `[ -z "$VIRTUAL_ENV" ]`. With another project's venv active the guard
+SKIPPED activation while PATH still pointed at the foreign interpreter, so
+MyClaude would run against the wrong tree's packages. The predicate was wrong,
+not just incomplete.
+FIX, ONE RESOLVER. utils/python.sh is sourced by both entry points. It prefers
+MYCLAUDE_PYTHON (an explicit decision: unusable -> REFUSE, never a silent
+fallback), then $REPO/venv/bin/python, then a PATH python3. It exports
+PYTHONNOUSERSITE=1 and prepends dirname(MC_PY) to PATH, so every existing bare
+`python3` call site resolves to the SAME interpreter with no call-site edits.
+It is SILENT on success because myclaude.sh parses python STDOUT for .env.
+The pinned venv is trusted and not module-probed (litellm's import costs
+seconds); a FALLBACK interpreter is not trusted and must pass
+mc_python_require litellm before any work.
+WHAT "RUN WITHOUT VENV" MEANS, scoped honestly. Runs without ACTIVATING the
+venv: delivered -- any shell, foreign venv active, VIRTUAL_ENV unset. Runs with
+NO venv directory at all: delivered CONDITIONALLY -- the resolver falls back to
+a system python only if it can import litellm, otherwise it REFUSES with the
+exact venv+requirements.lock remedy. Installing pinned deps system-wide on this
+box would risk the running stack and is not done.
+PROVEN, with the correction below. TWO accept cases ran (unset VIRTUAL_ENV,
+explicit override) and both resolved the repo venv; TWO negative controls
+REFUSE with rc=1 -- MYCLAUDE_PYTHON=/bin/false and a missing required module.
+The FOREIGN-VIRTUAL_ENV accept case and its build case DID NOT RUN: env stops
+parsing options at the first VAR=VALUE, so `env VIRTUAL_ENV=x -u Y bash ...`
+treats -u as the COMMAND and returns 127. Options must precede assignments.
+Re-run in the correct form, the foreign-venv case resolves the repo venv and
+build_config.sh succeeds un-activated. config.yaml's sha256 was UNCHANGED, so
+the live unit saw no drift; no restart was performed.
+THE HARNESS CARRIED A SUBSET, AND COPYING IS NOT TRACKING. clone_probe.sh
+copied only verify.sh and ship.sh; utils/python.sh was in neither the commit
+nor the copy. Adding it to the copy list was necessary but NOT sufficient:
+the copy is UNTRACKED IN THE CLONE, so both untracked gates refused there too
+-- measured verify=1 ship=1 naming utils/python.sh. Proven in a scratch repo
+with a faithful copy of both gates. The harness now DECLARES every copied
+file that appears in the clone's untracked list, exactly as ship --add does,
+and that works before AND after the file is committed.
+MY DIAGNOSIS WAS WRONG FIRST. I wrote "python.sh exists here, so the untracked
+gate does not explain this box". Existence is not tracking. The named FAIL --
+untracked and NOT declared: utils/python.sh -- refuted that, while all four
+tools returned 0 and the interpreter gate matched. The gate was CORRECT; the
+measurement omitted --allow-untracked. Measured both ways: declared 0,
+undeclared 1.
+THE CONTROL WAS VACUOUS A FOURTH TIME. Baseline ship was already 1, so the
+probe's 1 proved nothing, and the refusal named BOTH the probe and the
+undeclared dependency. D now requires baseline 0, probe 1, the refusal to name
+the probe, and to name NO declared file. Controls on the control, in a scratch
+repo: broken baseline gives 1 1 1 0; a vacuous ship gate gives 0 0 1 0.
+A GATE ABORTED SILENTLY AGAIN. The step that was to add the missing-resolver
+guards ran under set -euo pipefail and opened with `bash verify ... | grep`.
+verify exited 1, pipefail propagated it, and the shell died before the patch --
+no marker, no write. Proven: `set -euo pipefail; false | cat; echo REACHED`
+never prints REACHED. Exit codes are captured with `|| R=$?` and gates run
+under set -u only. The guards are landed in this commit, so the claim that
+both entry points NAME a missing resolver is now true rather than asserted.
+INSTALL.SH DOES NOT COPY utils/. It references $INSTALL_DIR/utils/* and warns
+if a file is absent, so INSTALL_DIR IS the cloned repo and python.sh arrives
+via git. The worry that a fresh install would lack the resolver is refuted for
+clone-in-place; --dir semantics remain NOT OBSERVED.
+MEASURED with the corrected harness: clone verify=0 ship=0, control blocks=1
+naming the probe=1, this box --for-commit with the declaration=0. ALL GREEN.
+THE GATE DEMANDED THE WRONG THING OF FULL VERIFY. The ship gate required the
+FULL operator verify to exit 0 or 3 while invoking it WITHOUT --allow-untracked.
+The untracked assertion is SHARED by both modes -- it sits in no FOR_COMMIT
+branch -- so with utils/python.sh still untracked, full verify correctly returns
+1. FAIL also outranks UNKNOWN in the verdict block, so a cold sudo cache cannot
+turn that 1 into a 3. MEASURED: full undeclared=1, full declared=3. The product
+is right; the expectation was wrong, and it is the same inconsistency this entry
+already names -- for-commit was measured WITH the declaration and full verify
+WITHOUT it, in the same block. The gate now declares the same path ship declares
+and accepts 0 or 3, and additionally requires the UNdeclared run to still return
+1, so the fix cannot be a weakened gate.
+THE GUARDS ARE PROVEN BEHAVIOURALLY, not by grep. In a scratch tree with need_repo
+extracted from the real file: WITHOUT utils/python.sh both entry points exit 1
+and print "resolver missing"; WITH it, need_repo reaches the next statement and
+the builder passes the guard. A differential, so it cannot pass vacuously.
+ALSO NAMED THIS TURN. Running bare `myclaude` RESTARTS the live proxy and
+reallocates ports; doing it while a Claude Code session is open can kill that
+session mid-turn. It happened twice during recovery (45589/46437 then
+46761/44753). And the unit showed NRestarts=5 from the outage -- systemd retried
+before the package was repaired.
+STILL OPEN, unchanged: start deletes the port files BEFORE build_config runs;
+the aux-budget clamp at REQUEST time; /v1/models 500 on the auth-failure path;
+the systemd/nginx stages of a real install and uninstall.sh's destructive path
+on a throwaway systemd host.

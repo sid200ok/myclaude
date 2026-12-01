@@ -102,10 +102,18 @@ MC_USAGE_EOF
 
 need_repo() {
     cd "$MYCLAUDE_DIR" || { echo "cannot cd $MYCLAUDE_DIR" >&2; exit 1; }
-    if [ -z "${VIRTUAL_ENV:-}" ] && [ -f venv/bin/activate ]; then
-        # shellcheck disable=SC1091
-        source venv/bin/activate
-    fi
+    # D-113: VIRTUAL_ENV does NOT select the interpreter -- only PATH does
+    # (measured). The old `[ -z "$VIRTUAL_ENV" ]` guard therefore SKIPPED
+    # activation whenever another project's venv was active, while PATH
+    # still pointed at that foreign python. Resolve explicitly instead.
+    # shellcheck disable=SC1091
+    # D-114: a missing resolver must be NAMED, not "command not found".
+    [ -f "$MYCLAUDE_DIR/utils/python.sh" ] || {
+      printf 'myclaude: resolver missing: %s/utils/python.sh\n' "$MYCLAUDE_DIR" >&2
+      printf '   this tree is incomplete; re-clone or restore utils/python.sh\n' >&2
+      exit 1; }
+    . "$MYCLAUDE_DIR/utils/python.sh"
+    mc_python_resolve || exit 1
 }
 
 # Called ONLY by start/restart. help/status/logs/enable/disable never need it.
