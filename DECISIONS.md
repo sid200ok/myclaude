@@ -123,6 +123,7 @@ Corrections are marked in place; the LATEST marker governs.
 - **D-109** — A probe that short-circuits proves nothing, and a control that accepts every outcome is not a control.
 - **D-110** — The refutation was measured with a cold cache labelled warm.
 - **D-111** — The counterfactual was the fix itself, chosen by mtime.
+- **D-112** — The package was damaged; the integrity check counted bytecode as payload.
 
 ---
 
@@ -4856,3 +4857,46 @@ the DEPLOYMENT budget; enable_thinking on 74/74; 256 -> zero answer text,
 1024 -> 6/6 cut, 8192 -> 6/6 complete); /v1/models 500 instead of 401 on the
 auth-failure path; and the systemd/nginx stages of a real install plus
 uninstall.sh's destructive path, both needing a throwaway systemd host.
+---
+## D-112 -- The package was damaged; the integrity check counted bytecode as payload.
+Measured on the host. myclaude start aborted at build_config.sh with
+FileNotFoundError on litellm/model_prices_and_context_window_backup.json. The
+start path had ALREADY deleted .nginx_port and .litellm_port (its cleanup runs
+BEFORE the build), the unit was failed with MainPID=0, and nginx kept answering
+/health 200 -- a static return that proves nothing about the backend. Claude Code
+had no coordinates. Cause of the file loss: NOT OBSERVED. The pattern (every
+__pycache__ under litellm plus a few data files) is consistent with a cleanup; no
+command in this session did it. Rule: never delete anything under venv/.
+REPAIR, measured not guessed. RECORD listed 1116 missing entries. 1113 were
+__pycache__/*.pyc -- wheels do NOT ship bytecode, pip generates it at install, so
+the restore correctly REFUSED those ("not in wheel") and my "want 0" was an
+impossible target. The integrity contract is PAYLOAD-ONLY: exclude __pycache__.
+The 3 genuine payload files were restored from the official litellm==1.100.0
+wheel with sha256 verified against RECORD: litellm/model_prices_and_context_window_backup.json, litellm/policy_templates_backup.json, litellm/provider_endpoints_support_backup.json. After the repair, payload
+MISSING=0 and import litellm succeeds.
+TWO PROBE DEFECTS OF MINE. (1) litellm 1.100.0 has no __version__; the module
+__getattr__ raises AttributeError. The import had SUCCEEDED, but under set -e my
+version print aborted the block BEFORE build_config ran, so the builder was never
+re-tested. Version must come from importlib.metadata, and CustomLogger imported
+explicitly. (2) The diagnosis printed "both 200 + files ABSENT = live stack"
+unconditionally beside backend=000 and unit=failed -- expectation as verdict,
+D-15 class. The republish step then REFUSED ("backend port not measured"), which
+is D-09 holding: it would not publish a dead port.
+The guard SHIM line (base=shim, 120/1200) was a CONSEQUENCE of the broken import,
+not a guard defect: CustomLogger was unimportable because litellm itself failed.
+120/1200 are the documented bare-import defaults in the builder context; the unit
+gets 258/2400 from the drop-in. After repair the builder shows base=CustomLogger.
+RECOVERY via the supported path: build_config.sh rebuilt 74 deployments, then
+myclaude start allocated fresh ports, applied the drop-in, restarted the unit,
+and published .litellm_port=46761 and .nginx_port=44753 only after health.
+Edge /openapi.json /ui/ /redoc 404, /health 200, opus-5-5 200. The D-111 gate that
+had read FAIL=5 was HONEST -- the stack really was down -- and passed once the
+stack was restored; D-111 shipped with the counterfactual CONFIRMED (edge_state
+warm rc=1 naming the FAIL row, cold rc=0).
+PRODUCT FINDING, named not fixed here: start deletes the port files BEFORE
+build_config runs, so a failed build destroys the coordinates of a possibly-live
+stack. Reordering the cleanup to after a successful build is the next one-fix
+commit.
+STILL OPEN, unchanged: the aux-budget clamp at REQUEST time; /v1/models 500 on
+the auth-failure path; the systemd/nginx stages of a real install and
+uninstall.sh's destructive path on a throwaway systemd host.
