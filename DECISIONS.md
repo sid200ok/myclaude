@@ -127,6 +127,7 @@ Corrections are marked in place; the LATEST marker governs.
 - **D-113** — The interpreter was chosen by PATH luck, and a second litellm lives in ~/.local.
 - **D-114** — --dir created an empty directory, and a failed build erased live coordinates.
 - **D-115** — The image path had never been gated, and five pastes never ran.
+- **D-116** — Ultra-550B cannot see, and a fallback keyed on the wrong name never fires.
 
 ---
 
@@ -5061,6 +5062,11 @@ auth-failure path; and the systemd/nginx stages of a real install plus
 uninstall.sh's destructive path, both needing a throwaway systemd host.
 ---
 ## D-115 -- The image path had never been gated, and five pastes never ran.
+QUALIFIED BY D-116. Two defects here. (1) The derived finding said "NOT LOCATED"
+while the probe had captured the decisive sentence: the 400 body names multimodal
+processing disabled upstream. The writer consumed the verdict token and discarded
+the message. (2) The body hardcodes "HEAD 900d83f"; the measured HEAD was 9f9ea83.
+
 Measured on the host. HEAD 900d83f, unpushed 0.
 PASTE CORRUPTION, not a product fault. Five blocks were truncated mid-heredoc or
 fused mid-token (one spliced a curl URL into a printf). A heredoc that never sees
@@ -5095,3 +5101,39 @@ DERIVED FINDING: NOT LOCATED. opus=HTTP_FAIL vision=BLIND. Read the HTTP codes a
 STILL OPEN: the aux-budget clamp at REQUEST time; /v1/models 500 on the
 auth-failure path; the systemd/nginx stages of a real install and uninstall.sh's
 destructive path, both needing a throwaway systemd host, never this box.
+---
+## D-116 -- Ultra-550B cannot see, and a fallback keyed on the wrong name never fires.
+Measured on the host. The owner asked for all five Claude Code picker selections
+(Default, Opus, Fable, Sonnet, Haiku) to route to MyClaude with identical
+capability and nemotron-3-ultra-550b-a55b as the model behind every one.
+THE CONTRADICTION, measured not argued. An image request to claude-opus-5-5
+returns HTTP 400: "Received multimodal data but multimodal processing is not
+enabled. Use --enable-multimodal flag to enable multimodal processing." That is
+NVIDIA's DEPLOYMENT flag, not a MyClaude setting. Ultra-550B is text-only on the
+gateway. So a pool that is 100 percent Ultra makes every image fail on all five
+names. Equal capability and working images are only compatible if a fallback
+fires -- and it did not.
+WHY THE FALLBACK DID NOT FIRE. The same 400 body ends "No fallback model group".
+The configured chains are keyed claude-opus-5, claude-sonnet-5, claude-haiku-5 --
+the CANONICAL groups. The client sends claude-opus-5-5, an ALIAS. A chain keyed
+only on the canonical name cannot be found for the alias. Fallback rows are now
+keyed on the names the client actually sends, with the chain DERIVED from the
+existing canonical entry rather than typed.
+THE FIVE WERE NOT EQUAL, AND ONE DID NOT EXIST. opus/sonnet carried 12
+deployments each (6 Ultra + 6 super-vl); haiku carried 2 lightning deployments
+with no vision; FABLE WAS ABSENT from model_group_alias entirely, so that picker
+item could not work at all. All picker names now map to ONE group, which makes
+equality structural rather than a promise.
+VISION_OK ON SONNET WAS A COIN FLIP. 6 of 12 deployments are super-vl, so roughly
+half of image requests succeeded by shuffle luck. That is the non-determinism the
+ledger already names for the vision pool, now observed on a Claude Code alias.
+THE AUX-BUDGET DEFECT REACHES THE VISION PATH TOO. nano-omni declares
+reasoning_budget 16384 while the client asked 8192; measured think 28179 and 33268
+characters against answer text of 0 to 5. Same defect, new path.
+INSTRUMENT: the probe truncated the error body to 220 characters, which cut the
+sentence that located the fault. A diagnostic that truncates the decisive line
+is not a diagnostic.
+NOT CHANGED, owner decision: making the unified pool 100 percent Ultra requires a
+scene change that alters the 74-deployment / 16-alias inventory assertions, and
+it removes the only vision-capable member of that pool. It is deliberately NOT
+done here. Ultra stays the primary; vision arrives by fallback.
