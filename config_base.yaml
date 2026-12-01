@@ -68,13 +68,14 @@ router_settings:
   # repo's established convention and are preventive, not observed.
   # Add a line here when Anthropic ships a new default; do not pin the client.
   model_group_alias:
+    # D-117: ONE group for every Claude Code picker name. The picker is a
+    # LABEL; the model behind it is ours, so equality is structural.
+    # REWRITTEN, not appended: D-116 appended rows whose value differed and
+    # left the originals, producing 4 DUPLICATE keys. yaml.safe_load accepts
+    # duplicates silently (last wins), so its parse gate proved nothing.
+    # claude-fable-5-2 was MEASURED absent (400 invalid model name, 12 journal
+    # hits). claude-fable-5-2-5 is PREVENTIVE, not observed.
     claude-opus-5-5: claude-opus-5
-    claude-sonnet-5-5: claude-sonnet-5
-    claude-haiku-5-5: claude-haiku-5
-    claude-opus-5-5-1m: claude-opus-5-1m
-    claude-sonnet-5-5-1m: claude-sonnet-5-1m
-    # D-116: ONE group for every Claude Code picker name. The picker is
-    # a LABEL; the model behind it is ours. Equal capability by construction.
     claude-sonnet-5-5: claude-opus-5
     claude-haiku-5-5: claude-opus-5
     claude-fable-5-2: claude-opus-5
@@ -93,8 +94,10 @@ router_settings:
   # Every target must exist in some scene or assertion 7 fails the build.
   #
   # VISION ROUTING (R4-measured, this is the fix):
-  #   claude-sonnet-5 / -1m / opus-5 / -1m each span 12 deployments = 6 ultra
-  #   (text-only, supports_vision ABSENT) + 6 super-vl (supports_vision true).
+  #   D-117 MEASURED: claude-opus-5 / -1m / claude-sonnet-5 / -1m each span 12
+  #   deployments, ALL nemotron-3-ultra-550b-a55b (text-only, supports_vision
+  #   ABSENT). The 6+6 mixed pool is GONE -- every picker name maps to this one
+  #   group, so an image ALWAYS needs the alias-keyed fallback below.
   #   claude-haiku-5 spans 2 lightning deployments whose NVIDIA endpoints are
   #   heterogeneous: one returned HTTP 400 "multimodal processing is not
   #   enabled", the other read the number correctly (1/2).

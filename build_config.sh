@@ -250,12 +250,19 @@ for m in ml:
                     f"key to NVIDIA and breaks Claude Code's non-streaming aux calls.")
 
 # 7. Fallback targets must exist in model_list
+# D-117: an ALIAS is a valid fallback source. MEASURED: the 400 body says
+# 'No fallback model group found for original model_group=claude-opus-5-5',
+# so LiteLLM looks the chain up by the name the CLIENT sent. D-116 added
+# those rows and this assertion rejected all 7 -- the pushed tree could not
+# build, and install.sh aborts at build_config. Targets must still be REAL
+# scene groups; only the SOURCE may be a declared alias.
+_alias_srcs = set(((cfg.get("router_settings") or {}).get("model_group_alias") or {}).keys())
 fb = (cfg.get("router_settings") or {}).get("fallbacks") or []
 for entry in fb:
     if isinstance(entry, dict):
         for src, targets in entry.items():
-            if src not in c:
-                errs.append(f"fallback source {src} is not defined in any scene")
+            if src not in c and src not in _alias_srcs:
+                errs.append(f"fallback source {src} is neither a scene group nor a declared model_group_alias key")
             for t in (targets or []):
                 if t not in c:
                     errs.append(f"fallback {src} -> {t}: target alias not defined in any scene")

@@ -15,8 +15,8 @@ replaces the fallback manager and circuit breaker; `allowed_fails` /
 `max_parallel_requests: 7` x 2 deployments per key replaces the rate limiter;
 the `concurrency_guard` queue replaces RAM throttling and fan-out;
 `simple-shuffle` across 12 deployments per alias (2 per key x 6 keys)
-replaces key rotation. Inventory reconciles exactly: 13 nano-omni + 27 ultra
-+ 6 lightning + 28 supervl = **74 deployments** across 6 scene YAMLs and
+replaces key rotation. Inventory reconciles exactly: 13 nano-omni + 51 ultra
++ 6 lightning + 4 supervl = **74 deployments** across 6 scene YAMLs and
 6 NVIDIA API keys (`NVIDIA_API_KEY_1`...`_6`).
 
 ## What you get
@@ -189,10 +189,10 @@ Each Claude-Code alias falls back vision-first: `claude-3-5-sonnet-20241022-visi
 aliases. That makes an image request deterministic on the first hop instead of a
 coin flip across a pool that is half text-only. Deployments per alias are spread
 across all 6 keys:
-- Scenes 1-4 (Opus/Opus-1M/Sonnet/Sonnet-1M): 12 entries each = 2 deployments per key x 6 keys (Ultra + 3.5-Super)
+- Scenes 1-4 (Opus/Opus-1M/Sonnet/Sonnet-1M): 12 entries each = 2 deployments per key x 6 keys (Ultra ONLY since D-117 -- every picker name resolves here)
 - Scene 5 (Vision): 12 entries = 2 deployments per key x 6 keys (nano-omni only, unified alias)
 - Scene 6 (Orchestration): 2 routers + 10 workers across 6 keys (Ultra, 3.5-Super, nano-omni, lightning)
-- Total: 13 nano-omni + 27 ultra + 6 lightning + 28 supervl = **74 deployments**
+- Total: 13 nano-omni + 51 ultra + 6 lightning + 4 supervl = **74 deployments**
 
 ---
 
