@@ -240,20 +240,23 @@ run() {
     *) bad "$label rc=$rc" ;;
   esac
 }
-# D-109/D-110: under --for-commit these two are HOST-runtime witnesses, not tree
-# checks, so they are skipped UNCONDITIONALLY. A commit gate must depend on
-# neither the sudo timestamp nor runtime health.
-# MECHANISM, MEASURED with the cache state ASSERTED via sudo -n true, one clone,
-# warm/cold: dropin 0/3, edge_state 1/3, nginx_lint 0/0, selftest 0/0.
-# The PRE-FIX gate (which skipped only rc=3) gave warm rc=0, cold rc=0.
-#   warm FAIL rows: (none)
-#   cold FAIL rows: (none)
-# CONFIRMED: edge_state run under a WARM cache and FAIL in a bare tree; cold they
-# return 3. The unconditional skip is the fix for THAT measured mechanism.
-# A later draft of this comment asserted the OPPOSITE -- "both return 3 in BOTH
-# states, so they were already skipped". That draft was measured with a COLD
-# cache LABELLED warm: the preceding block ended with sudo -k and nothing
-# re-warmed it. Warmth is now ASSERTED, never assumed. D-110 carries the record.
+# D-109/D-110/D-111: under --for-commit these two are HOST-runtime witnesses, not
+# tree checks, so they are skipped UNCONDITIONALLY. A commit gate must depend on
+# neither the sudo timestamp nor runtime health. That rule is correct by design
+# independent of any incident.
+# COUNTERFACTUAL DERIVED, NOT PICKED BY MTIME. An earlier run selected the
+# "pre-fix" writer with ls -t | head -1, which returns the NEWEST backup -- the
+# POST-fix file. It measured ok=14 fail=0 skip=4 in BOTH states, i.e. the fix
+# itself, and could not fail. The counterfactual is now built by reverting this
+# one block in the current file, with an exact round-trip assertion.
+# MEASURED, cache ASSERTED via sudo -n true, one clone, warm/cold:
+#   dropin 0/3  edge_state 1/3  nginx_lint 0/0  selftest 0/0
+#   pre-fix gate rc: warm 1, cold 0
+#   warm FAIL rows: edge_state --quiet rc=1
+#   cold FAIL rows: (no FAIL rows)
+# CONFIRMED: edge_state. The pre-fix gate returned rc=1 under a WARM cache and the
+# FAIL row names it; cold it returns 3 and is skipped. The unconditional skip
+# is the fix for THAT measured mechanism.
 # Full verify still runs both tools.
 if [ "$FOR_COMMIT" -eq 1 ]; then
   skip "dropin --verify-only (host runtime; out of scope for a commit)"
