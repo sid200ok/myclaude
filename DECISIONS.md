@@ -133,6 +133,7 @@ Corrections are marked in place; the LATEST marker governs.
 - **D-119** — Applied to the runtime, and measured after the apply.
 - **D-120** — I passed a flag the tool does not have, then called zero data "clean".
 - **D-121** — Two unbound variables discarded a verdict the measurement had earned.
+- **D-122** — One policy, three writers, two fixed. And a shipped config is not a running one.
 
 ---
 
@@ -5346,6 +5347,14 @@ real install and uninstall.sh's destructive path, both needing a throwaway syste
 host, never this box.
 ---
 ## D-121 -- Two unbound variables discarded a verdict the measurement had earned.
+QUALIFIED BY D-122. Three scopes. (1) It quotes guard.log as "3115 B / 38 lines";
+that was measured in an EARLIER turn, not the one that wrote the entry.
+(2) It says the value was EARNED, but the selection rule is maximum-observed at
+n=3 against a failure this same entry declares PROBABILISTIC -- at n=3 even 16384
+could pass by luck, and 512 vs 1024 differed by ONE trial. (3) It does not say
+that 512 leaves the smallest budgets unprotected: 512 > 256, so a client asking
+max_tokens=256 can still have reasoning exceed the entire request.
+
 Measured on the host. The prior turn's Step 4 wrote NOTHING (scenes still 16384,
 zero prebudget backups) and the cause is confirmed here: the diag line
 WIN=--reasoning-budget 1024 is an ENV-PREFIX ASSIGNMENT plus a COMMAND, so bash
@@ -5386,3 +5395,77 @@ goes out in this commit so the evidence is reproducible from the tree.
 STILL OPEN: /v1/models 500 instead of 401 on the auth-failure path (owner
 decision); the systemd/nginx stages of a real install and uninstall.sh's
 destructive path, both needing a throwaway systemd host, never this box.
+---
+## D-122 -- One policy, three writers, two fixed. And a shipped config is not a running one.
+Measured on the host. D-121 shipped cc137cb: five files, VERIFY ok=28 fail=0
+skip=2, unpushed 0, ledger 120=120. Both writers now carry reasoning_budget 512
+and the invariant holds -- 13 nano-omni deployments, one distinct value.
+
+THE HANG FIX WAS ASYMMETRIC. D-106 added $# -ge 2 guards to verify.sh and
+ship.sh. utils/stream_probe.sh still had five sites of ${2:-DEFAULT}; shift 2
+-- --trials, --max-tokens, --model, --timeout, --target. shift 2 with one
+positional left returns 1 and DOES NOT SHIFT, and the script has no set -e, so
+the while loop re-reads the same flag forever. An agent invoking it with a
+missing value gets a Bash call with no output and no end. Same class as D-04/
+D-05: one policy, three writers, two fixed. All five now guard, and reject a
+value beginning with --.
+
+THE FIX IS NOT LIVE. LiteLLM reads config.yaml at start. build_config.sh
+restamped .config_sha, so the stamp matches the NEW config while the process
+serves the OLD one. MEASURED drift (config mtime newer than the unit's
+ExecMainStartTimestamp): YES. The owner's requirement -- all five picker
+names read a pasted image -- is NOT delivered until an approved restart.
+
+REQUEST PARAM IS NOT DEPLOYMENT PARAM. Every measurement that earned 512 used
+probe_image_input --reasoning-budget, which puts the field in the REQUEST body.
+gen_scenes.py puts it in litellm_params. Two different injection points in the
+router. The request path is measured; the deployment path is NOT OBSERVED and
+must be re-measured after the restart. Treating them as equivalent is inference.
+
+THE RULE WAS UNDER-POWERED. "all-OK at both sizes, n>=3" is maximum-observed.
+The 8192 baseline went 0/4 then 2/2, so the failure is stochastic; at n=3 even
+16384 could pass by luck, and 512 beat 1024 by ONE trial at 2048. Re-measured
+at n=6 below. Baselines were also n=2 against n=3 arms -- unequal samples.
+
+512 DOES NOT PROTECT THE SMALLEST BUDGETS, by arithmetic: 512 > 256, so a client
+asking max_tokens=256 can still have reasoning consume the whole request. And
+the 50 picker-path deployments (48 chat + 2 haiku, MEASURED) carry enable_thinking with NO reasoning_budget
+at all, so small auxiliary TEXT calls remain unprotected. This commit did not
+change assertion 9; it only changed a number, so the build-time guard is still
+blind to the client request.
+
+QUALITY, NOT OBSERVED. 16384 -> 512 is a 32x cut to a reasoning vision model.
+The only task measured is reading six digits. gen_scenes.py's own G-2 note
+records that budget changes altered output QUALITY, not just token count.
+Whether a real screenshot or diagram still answers well at 512 is unmeasured;
+the acceptance test after the restart must use a real image, not six digits.
+
+DERIVED FINDING, re-counted with a TOKEN match instead of a column index.
+IMAGE at 2048, n=6 per arm: no-cap 2/6, 512 6/6, 1024 6/6 VISION_OK.
+THE n=6 RESULT REFUTES D-121's PREFERENCE FOR 512. At n=3, 1024 scored 2/3 and
+512 scored 3/3, so 512 was chosen. At n=6 BOTH are all-OK. The discrimination
+is gone and the evidence no longer prefers the smaller cap; 1024 preserves
+twice the reasoning headroom. The no-cap baseline at 2/6 confirms the failure
+is real and probabilistic. Changing the deployed value is an owner decision
+and is NOT done here.
+TEXT, opus-5-5 at 1024, n=3 per arm: BUDGET_CUT 3/3 no-cap and 3/3 with a
+512 request cap; STARVED 0 and 0. TWO SCOPES. (a) The earlier counter read
+$3, which in stream_probe is the TRIAL NUMBER -- the verdict is $4, because
+its row format is '%-8s trial %d/%d %-11s http=' while probe_image_input's
+is '%-8s %-34s %-10s http='. Reusing one tool's index on the other produced
+all-zeros and this entry inherited them. Counting now matches the verdict
+TOKEN, never a position. (b) This run does NOT demonstrate a text-side
+defect: the prompt asks for at least six paragraphs and the client asked 1024
+tokens, so BUDGET_CUT with text>0 is the budget working as intended. STARVED
+is the defect class and it measured ZERO in both arms. Neither a defect nor a
+fix is claimed from this run.
+
+A REQUEST-LEVEL CAP IS NOW MEASURABLE ON THE TEXT SIDE. stream_probe.sh gained
+--reasoning-budget so the picker path can be probed without editing config or
+restarting. A guard-side clamp remains PROHIBITED: async_pre_call_hook's
+docstring carries "INVARIANT (BUG C): this hook MUST NOT write into data."
+
+STILL OPEN: the deployment-param path post-restart; the chat-side small-budget
+cap (an owner decision, unmeasured for quality); /v1/models 500 instead of 401
+on the auth-failure path; and the systemd/nginx stages of a real install plus
+uninstall.sh's destructive path, both needing a throwaway systemd host.
