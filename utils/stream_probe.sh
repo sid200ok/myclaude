@@ -40,6 +40,9 @@ set -uo pipefail
 
 REPO="${MYCLAUDE_DIR:-${MYCLAUDE_REPO_DIR:-$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)}}"
 TRIALS=3
+# D-122: request-level reasoning_budget override, so the TEXT side can be
+# measured without editing config or restarting. Empty = not sent.
+RB=""
 MAXTOK=2048
 MODEL="claude-opus-5-5"
 TIMEOUT=180
@@ -47,25 +50,74 @@ TARGET="both"
 
 while [ $# -gt 0 ]; do
   case "$1" in
-    --trials)     TRIALS="${2:-3}"; shift 2 ;;
-    --max-tokens) MAXTOK="${2:-2048}"; shift 2 ;;
-    --model)      MODEL="${2:-claude-opus-5-5}"; shift 2 ;;
-    --timeout)    TIMEOUT="${2:-180}"; shift 2 ;;
-    --target)     TARGET="${2:-both}"; shift 2 ;;
+    --trials)
+      # D-122: shift 2 with one positional left returns 1 and DOES NOT SHIFT,
+      # so the while loop re-reads the same flag forever. D-106 fixed this in
+      # verify.sh and ship.sh and MISSED this file -- one policy, three writers,
+      # two fixed. An agent calling this with a missing value got a Bash call
+      # with no output and no end.
+      [ "$#" -ge 2 ] || { printf 'stream_probe: %s needs a value\n' "$1" >&2; exit 2; }
+      case "$2" in --*) printf 'stream_probe: %s needs a value, got %s\n' "$1" "$2" >&2; exit 2 ;; esac
+      TRIALS="$2"; shift 2 ;;
+    --max-tokens)
+      # D-122: shift 2 with one positional left returns 1 and DOES NOT SHIFT,
+      # so the while loop re-reads the same flag forever. D-106 fixed this in
+      # verify.sh and ship.sh and MISSED this file -- one policy, three writers,
+      # two fixed. An agent calling this with a missing value got a Bash call
+      # with no output and no end.
+      [ "$#" -ge 2 ] || { printf 'stream_probe: %s needs a value\n' "$1" >&2; exit 2; }
+      case "$2" in --*) printf 'stream_probe: %s needs a value, got %s\n' "$1" "$2" >&2; exit 2 ;; esac
+      MAXTOK="$2"; shift 2 ;;
+    --model)
+      # D-122: shift 2 with one positional left returns 1 and DOES NOT SHIFT,
+      # so the while loop re-reads the same flag forever. D-106 fixed this in
+      # verify.sh and ship.sh and MISSED this file -- one policy, three writers,
+      # two fixed. An agent calling this with a missing value got a Bash call
+      # with no output and no end.
+      [ "$#" -ge 2 ] || { printf 'stream_probe: %s needs a value\n' "$1" >&2; exit 2; }
+      case "$2" in --*) printf 'stream_probe: %s needs a value, got %s\n' "$1" "$2" >&2; exit 2 ;; esac
+      MODEL="$2"; shift 2 ;;
+    --timeout)
+      # D-122: shift 2 with one positional left returns 1 and DOES NOT SHIFT,
+      # so the while loop re-reads the same flag forever. D-106 fixed this in
+      # verify.sh and ship.sh and MISSED this file -- one policy, three writers,
+      # two fixed. An agent calling this with a missing value got a Bash call
+      # with no output and no end.
+      [ "$#" -ge 2 ] || { printf 'stream_probe: %s needs a value\n' "$1" >&2; exit 2; }
+      case "$2" in --*) printf 'stream_probe: %s needs a value, got %s\n' "$1" "$2" >&2; exit 2 ;; esac
+      TIMEOUT="$2"; shift 2 ;;
+    --target)
+      # D-122: shift 2 with one positional left returns 1 and DOES NOT SHIFT,
+      # so the while loop re-reads the same flag forever. D-106 fixed this in
+      # verify.sh and ship.sh and MISSED this file -- one policy, three writers,
+      # two fixed. An agent calling this with a missing value got a Bash call
+      # with no output and no end.
+      [ "$#" -ge 2 ] || { printf 'stream_probe: %s needs a value\n' "$1" >&2; exit 2; }
+      case "$2" in --*) printf 'stream_probe: %s needs a value, got %s\n' "$1" "$2" >&2; exit 2 ;; esac
+      TARGET="$2"; shift 2 ;;
+    --reasoning-budget)
+      # D-122: shift 2 with one positional left returns 1 and DOES NOT SHIFT,
+      # so the while loop re-reads the same flag forever. D-106 fixed this in
+      # verify.sh and ship.sh and MISSED this file -- one policy, three writers,
+      # two fixed. An agent calling this with a missing value got a Bash call
+      # with no output and no end.
+      [ "$#" -ge 2 ] || { printf 'stream_probe: %s needs a value\n' "$1" >&2; exit 2; }
+      case "$2" in --*) printf 'stream_probe: %s needs a value, got %s\n' "$1" "$2" >&2; exit 2 ;; esac
+      RB="$2"; shift 2 ;;
     -h|--help)    sed -n '2,40p' "$0"; exit 0 ;;
     *) printf 'unknown arg: %s\n' "$1" >&2; exit 2 ;;
   esac
 done
-case "$TRIALS$MAXTOK$TIMEOUT" in *[!0-9]*) printf 'numeric args only\n' >&2; exit 2 ;; esac
+case "$TRIALS$MAXTOK$TIMEOUT$RB" in *[!0-9]*) printf 'numeric args only\n' >&2; exit 2 ;; esac
 case "$TARGET" in both|edge|backend) : ;; *) printf 'target: both|edge|backend\n' >&2; exit 2 ;; esac
 
 PY="$REPO/venv/bin/python"
 [ -x "$PY" ] || PY="$(type -P python3 2>/dev/null || echo /usr/bin/python3)"
 
-"$PY" - "$REPO" "$TRIALS" "$MAXTOK" "$MODEL" "$TIMEOUT" "$TARGET" <<'SP_PY'
+"$PY" - "$REPO" "$TRIALS" "$MAXTOK" "$MODEL" "$TIMEOUT" "$TARGET" "$RB" <<'SP_PY'
 import json, os, re, sys, time, urllib.request, urllib.error
 
-repo, trials, maxtok, model, timeout, target = sys.argv[1:7]
+repo, trials, maxtok, model, timeout, target, rb = sys.argv[1:8]
 trials, maxtok, timeout = int(trials), int(maxtok), int(timeout)
 # D-98: a stream can be protocol-COMPLETE and still contain a silence long
 # enough that Claude Code aborts with "the response stopped arriving".
@@ -99,8 +151,10 @@ PROMPT = ("Write a detailed technical explanation of how a reverse proxy handles
           "Use at least six paragraphs.")
 
 def probe(base):
-    body = json.dumps({"model": model, "max_tokens": maxtok, "stream": True,
-                       "messages": [{"role": "user", "content": PROMPT}]}).encode()
+    _b = {"model": model, "max_tokens": maxtok, "stream": True,
+          "messages": [{"role": "user", "content": PROMPT}]}
+    if rb: _b["reasoning_budget"] = int(rb)
+    body = json.dumps(_b).encode()
     req = urllib.request.Request(base + "/v1/messages", data=body,
         headers={"content-type": "application/json", "x-api-key": key,
                  "anthropic-version": "2023-06-01", "accept": "text/event-stream"})
@@ -177,7 +231,8 @@ targets = []
 if target in ("both", "backend"): targets.append(("backend", "http://127.0.0.1:%s" % bp))
 if target in ("both", "edge"):    targets.append(("edge",    "http://127.0.0.1:%s" % ep))
 
-print("== STREAM PROBE  model=%s max_tokens=%d trials=%d ==" % (model, maxtok, trials))
+print("== STREAM PROBE  model=%s max_tokens=%d trials=%d reasoning_budget=%s =="
+      % (model, maxtok, trials, rb or "(not sent)"))
 print("   terminator required: message_stop   (a 200 alone proves nothing)")
 res = {}
 bad = 0
