@@ -159,7 +159,16 @@ def vision_scene(alias, title):
         for _ in range(2):
             out.append(entry(alias, OMNI, k, 0.6, 65536, V_TIMEOUT,
                              think=True, vis=OMNI_VL, retries=VISION_RETRIES,
-                             extra=", reasoning_budget: 16384"))
+                             # D-121: size the budget against the REQUEST, not the
+                             # deployment. MEASURED at client 2048: baseline 1/2,
+                             # 512 gave 2/3, 1024 gave 2/3. At 8192 both were 3/3.
+                             # 512 is the only candidate all-OK at BOTH sizes (n=3).
+                             # SCOPED: the 8192 baseline is INTERMITTENT (2/2 this
+                             # round, 0/4 the previous one), so the failure is
+                             # probabilistic, not a deterministic budget rule.
+                             # Assertion 9 compares the DEPLOYMENT max_tokens and
+                             # cannot see the client request at all.
+                             extra=", reasoning_budget: 512"))
     return "".join(out)
 
 

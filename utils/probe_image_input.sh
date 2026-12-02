@@ -47,10 +47,22 @@ SAVE=""
 # "already clean". The image failure is NONDETERMINISTIC (2 OK / 1 NO_ANSWER /
 # 1 BLIND on ONE pool), so repetition is the measurement, not a convenience.
 TRIALS=1
+# D-121: budget overrides, so the safe reasoning_budget can be MEASURED
+# without editing config or restarting the proxy. RB goes top-level;
+# TB uses the Anthropic-native thinking block. Empty = not sent.
+RB=""
+TB=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --trials) [ "$#" -ge 2 ] || { printf 'probe: --trials needs N\n' >&2; exit 2; }
+              case "$2" in --*) printf 'probe: --trials needs N, got %s\n' "$2" >&2; exit 2 ;; esac
               TRIALS="$2"; shift 2 ;;
+    --reasoning-budget) [ "$#" -ge 2 ] || { printf 'probe: --reasoning-budget needs N\n' >&2; exit 2; }
+              case "$2" in --*) printf 'probe: --reasoning-budget needs N, got %s\n' "$2" >&2; exit 2 ;; esac
+              RB="$2"; shift 2 ;;
+    --thinking-budget) [ "$#" -ge 2 ] || { printf 'probe: --thinking-budget needs N\n' >&2; exit 2; }
+              case "$2" in --*) printf 'probe: --thinking-budget needs N, got %s\n' "$2" >&2; exit 2 ;; esac
+              TB="$2"; shift 2 ;;
     --max-tokens) [ "$#" -ge 2 ] || { printf 'probe: --max-tokens needs N\n' >&2; exit 2; }
                   MAXTOK="$2"; shift 2 ;;
     --timeout)    [ "$#" -ge 2 ] || { printf 'probe: --timeout needs N\n' >&2; exit 2; }
@@ -61,22 +73,26 @@ while [ $# -gt 0 ]; do
     --target)     [ "$#" -ge 2 ] || { printf 'probe: --target needs edge|backend|both\n' >&2; exit 2; }
                   TARGET="$2"; shift 2 ;;
     --save)       [ "$#" -ge 2 ] || { printf 'probe: --save needs PATH\n' >&2; exit 2; }
+                  # D-121: MEASURED IN A SANDBOX (not on this host) -- `--save --quiet` wrote
+                  # "--quiet". Only --models had the flag guard; --save had none.
+                  case "$2" in --*) printf 'probe: --save needs PATH, got %s\n' "$2" >&2; exit 2 ;; esac
                   SAVE="$2"; shift 2 ;;
     -h|--help)    sed -n '2,33p' "$0"; exit 0 ;;
     *) printf 'probe: unknown arg: %s\n' "$1" >&2; exit 2 ;;
   esac
 done
-case "$TRIALS$MAXTOK$TIMEOUT" in *[!0-9]*) printf 'probe: numeric args only\n' >&2; exit 2 ;; esac
+case "$TRIALS$MAXTOK$TIMEOUT$RB$TB" in *[!0-9]*) printf 'probe: numeric args only\n' >&2; exit 2 ;; esac
 case "$TARGET" in edge|backend|both) : ;; *) printf 'probe: --target edge|backend|both\n' >&2; exit 2 ;; esac
 PY="$REPO/venv/bin/python"
 [ -x "$PY" ] || PY="$(type -P python3 2>/dev/null || echo /usr/bin/python3)"
-"$PY" - "$REPO" "$MAXTOK" "$TIMEOUT" "$TARGET" "$MODELS" "$SAVE" "$TRIALS" <<'PI_PY'
+"$PY" - "$REPO" "$MAXTOK" "$TIMEOUT" "$TARGET" "$MODELS" "$SAVE" "$TRIALS" "$RB" "$TB" <<'PI_PY'
 import base64, json, os, random, re, struct, sys, time, zlib
 import urllib.request, urllib.error
 
-repo, maxtok, timeout, target, models, save, trials = sys.argv[1:8]
+repo, maxtok, timeout, target, models, save, trials, rb, tb = sys.argv[1:10]
 maxtok, timeout, trials = int(maxtok), int(timeout), int(trials)
-if trials < 1: trials = 1
+if trials < 1:
+    print("   note: --trials < 1 coerced to 1"); trials = 1
 
 FONT = {
  "0":["01110","10001","10011","10101","11001","10001","01110"],
@@ -149,6 +165,8 @@ print("== IMAGE INPUT PROBE  max_tokens=%d target=%s trials=%d =="
       % (maxtok, target, trials))
 print("   image: %dx%d grayscale PNG, %d bytes (%d b64) -- dependency-free" % (w, h, len(img), len(b64)))
 print("   the number is random per run; a NO-IMAGE control proves it cannot be guessed")
+print("   override: reasoning_budget=%s thinking.budget_tokens=%s"
+      % (rb or "(not sent)", tb or "(not sent)"))
 if save: print("   saved: %s" % save)
 
 def ask(base, model, with_image):
@@ -157,8 +175,11 @@ def ask(base, model, with_image):
         content.append({"type": "image",
                         "source": {"type": "base64", "media_type": "image/png", "data": b64}})
     content.append({"type": "text", "text": PROMPT})
-    body = json.dumps({"model": model, "max_tokens": maxtok,
-                       "messages": [{"role": "user", "content": content}]}).encode()
+    b = {"model": model, "max_tokens": maxtok,
+         "messages": [{"role": "user", "content": content}]}
+    if rb: b["reasoning_budget"] = int(rb)
+    if tb: b["thinking"] = {"type": "enabled", "budget_tokens": int(tb)}
+    body = json.dumps(b).encode()
     req = urllib.request.Request(base + "/v1/messages", data=body,
         headers={"content-type": "application/json", "x-api-key": key,
                  "anthropic-version": "2023-06-01"})
@@ -237,10 +258,18 @@ if vision_alias and all(ok(m) for m in vision_alias) and not all(ok(m) for m in 
 elif all(ok(m) for m in models.split()):
     print("   ALL models read the image. The proxy path is NOT the fault at this size;")
     print("   re-run with --max-tokens 1024 to test the aux-budget path.")
-elif not any(ok(m) for m in models.split()):
-    print("   NO model read the image%s. Upstream/carrier"
-          % (" , including the vision alias" if vision_alias else ""))
-    print("   problem, not the alias map. Check the HTTP codes and err lines above.")
+else:
+    _t = sum(len(v) for v in results.values())
+    _g = sum(v.count("VISION_OK") for v in results.values())
+    # D-121: MEASURED IN A SANDBOX -- with 3 of 4 trials VISION_OK the old branch
+    # "NO model read the image". The prose was binary; the data is a
+    # distribution. Report the counts and name no mechanism from a partial.
+    print("   PARTIAL: %d/%d trials read the image." % (_g, _t))
+    if _g == 0:
+        print("   NO trial read the image (0/%d). Check HTTP codes and err lines." % _t)
+    else:
+        print("   Mixed outcome on one pool: NOT a routing verdict. Compare the")
+        print("   text/think/stop columns above before naming a mechanism.")
 print("IMAGE_PROBE=%s" % ("PASS" if bad == 0 and invalid == 0 else "FAIL"))
 sys.exit(0 if bad == 0 and invalid == 0 else 1)
 PI_PY
