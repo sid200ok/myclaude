@@ -132,6 +132,7 @@ Corrections are marked in place; the LATEST marker governs.
 - **D-118** — A gate that counts prose blocks a correct change; the polluter was the other writer.
 - **D-119** — Applied to the runtime, and measured after the apply.
 - **D-120** — I passed a flag the tool does not have, then called zero data "clean".
+- **D-121** — Two unbound variables discarded a verdict the measurement had earned.
 
 ---
 
@@ -5286,6 +5287,11 @@ auth-failure path; the systemd/nginx stages of a real install and uninstall.sh's
 destructive path, both needing a throwaway systemd host, never this box.
 ---
 ## D-120 -- I passed a flag the tool does not have, then called zero data "clean".
+QUALIFIED BY D-121. Two of its comments say MEASURED for findings reproduced in a
+SANDBOX, not on this host: the --save flag-guard case and the 3-of-4-trials locator
+case. Both are scoped in place. Its deterministic budget claim is also scoped: the
+8192 baseline measured 2/2 this round against 0/4 the previous one.
+
 Measured on the host. D-118 shipped 6405faa and D-119 shipped e5c5a6c. The
 owner-approved restart applied the config: edge 48623, guard cap=14 acquire=258
 hold=2400 base=CustomLogger. THE REQUIREMENT IS MET AT RUNTIME: all five picker
@@ -5338,3 +5344,45 @@ calls it NO_ANSWER. Same condition, two vocabularies; named, not yet unified.
 STILL OPEN: /v1/models 500 on the auth-failure path; the systemd/nginx stages of a
 real install and uninstall.sh's destructive path, both needing a throwaway systemd
 host, never this box.
+---
+## D-121 -- Two unbound variables discarded a verdict the measurement had earned.
+Measured on the host. The prior turn's Step 4 wrote NOTHING (scenes still 16384,
+zero prebudget backups) and the cause is confirmed here: the diag line
+WIN=--reasoning-budget 1024 is an ENV-PREFIX ASSIGNMENT plus a COMMAND, so bash
+executed 1024 and WIN was never set. A/B on this box: bad gives WIN=UNSET with
+"1024: command not found" and rc=127 under set -e; printf '%q' round-trips WIN
+intact with rc=0. That fix held -- the new diag validated by sourcing.
+THEN TWO MORE OF THE SAME CLASS. (1) A vestigial loop I left in the verdict block
+read "$c8${cand}_T". Bash expands $c8, which does not exist, so set -u aborted with
+"c8: unbound variable" BEFORE PICK was computed. The loop body was ":" -- dead code
+that destroyed the run. The lines below it already computed every count correctly
+by command substitution, so the fix is to DELETE the loop, not to repair the
+indirect expansion. (2) The ledger block then used bare "$PICK" instead of
+"${PICK:-0}" and aborted with "PICK: unbound variable" before DECISIONS.md was
+touched. The write step between them used ${PICK:-0} and correctly REFUSED -- the
+guard did its job; nothing was written on an unearned number.
+THE VALUE WAS EARNED, AND IT IS 512, NOT 1024. Against the rule stated before the
+run (all-OK at both client sizes, n>=3): 1024 gave 3/3 at 8192 but 2/3 at 2048;
+512 gave 3/3 at both. Arithmetic on the printed rows, re-derived on the host from
+the saved probe output rather than carried in a shell variable.
+MY DETERMINISTIC MECHANISM CLAIM IS REFUTED. I wrote that 16384 exceeds the
+client's 8192 and therefore reasoning consumes the request. This round the 8192
+baseline measured 2/2 VISION_OK, against 0/4 the previous round. The
+failure is PROBABILISTIC, and the baselines were n=2 against n=3 arms -- unequal
+samples. The dose-response direction holds at 2048 (baseline 1/2, 512
+3/3), but 3/3 versus 2/3 at n=3 is ONE trial and is weak evidence. 512 is written
+because it satisfies the pre-registered rule and leaves MORE answer headroom,
+which is the conservative direction -- not because the mechanism is proven.
+A GUARD-SIDE CLAMP REMAINS PROHIBITED. async_pre_call_hook's docstring carries
+"INVARIANT (BUG C): this hook MUST NOT write into data." The measured lever is the
+request param; the only server-side equivalent is the deployment budget.
+NO GUARD GENERATION EXISTS. guard.log is 3115 B / 38 lines with ZERO module-loaded
+lines and five rotations, so the ACQUIRE re-derivation is still NOT OBSERVED and
+258 stays. No p95 is claimed.
+DERIVED FINDING: EARNED AND WRITTEN: reasoning_budget=512 on all 13 nano-omni deployments. It is the only candidate all-OK at BOTH client sizes with n=3: 8192 3/3 and 2048 3/3, while 1024 gave 3/3 and 2/3. RUNTIME IS STILL OLD until an owner-approved restart.
+ALSO SHIPPED: utils/probe_image_input.sh, the --trials / --reasoning-budget /
+--thinking-budget tool this entire measurement depended on, was uncommitted. It
+goes out in this commit so the evidence is reproducible from the tree.
+STILL OPEN: /v1/models 500 instead of 401 on the auth-failure path (owner
+decision); the systemd/nginx stages of a real install and uninstall.sh's
+destructive path, both needing a throwaway systemd host, never this box.
