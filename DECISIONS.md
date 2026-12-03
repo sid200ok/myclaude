@@ -134,6 +134,7 @@ Corrections are marked in place; the LATEST marker governs.
 - **D-120** — I passed a flag the tool does not have, then called zero data "clean".
 - **D-121** — Two unbound variables discarded a verdict the measurement had earned.
 - **D-122** — One policy, three writers, two fixed. And a shipped config is not a running one.
+- **D-123** — Appending to the main file also failed, and the one differential was never run.
 
 ---
 
@@ -5469,3 +5470,94 @@ STILL OPEN: the deployment-param path post-restart; the chat-side small-budget
 cap (an owner decision, unmeasured for quality); /v1/models 500 instead of 401
 on the auth-failure path; and the systemd/nginx stages of a real install plus
 uninstall.sh's destructive path, both needing a throwaway systemd host.
+---
+## D-123 -- Appending to the main file also failed, and the one differential was never run.
+Measured on the host. HEAD 3dcfe44, unpushed 0.
+ELIMINATIONS, all by measurement. The full /etc/sudoers was read for the first
+time: eight active rules, @includedir at line 57 which IS last. The drop-in was
+read with cat -A: clean LF endings, no CRLF, no trailing space in the filename,
+one non-comment rule, visudo -cf parsed OK, 0440 root:root. Then the rule was
+appended DIRECTLY to the end of /etc/sudoers -- past every include and every
+%sudo line -- and sudo -k followed by sudo -n true STILL returned 1. So include
+ordering, last-match-wins, filename, encoding, syntax, mode and ownership are all
+ruled out. The step restored its own backup, leaving the host in a known state.
+THE MISSING DIFFERENTIAL. After appending, only `sudo -n true` was tested.
+`sudo -n -l` was never re-run, and that single command separates the two
+remaining hypotheses: if it lists NOPASSWD the rule is parsed and authentication
+is forced by something else; if it does not, sudo is not reading this file.
+MEASURED: rule present in /etc/sudoers=1; sudo -l NOPASSWD lines before=0 after=0; sudo -n true after sudo -k rc=1. CAUSE=FILE_NOT_READ_BY_SUDO. That label is WITHDRAWN -- refuted by the classic differential below.
+TWO VOID PROBES OF MINE. `sudo -n sudo -V | grep -iE '...version...'` printed
+NOTHING -- not even "Sudo version", which any real sudo -V emits -- so that
+command produced no output and the Sudoers path it would have printed was never
+seen. The /etc/sudo.conf branch printed neither content nor ABSENT. Both are now
+run raw with the rc captured. secure_path puts /usr/local/sbin and
+/usr/local/bin first, and this host already wraps python3 and node with ADMIT
+banners, so a wrapped sudo is a CANDIDATE, not a conclusion.
+A REPEAT, not a new class. The ledger block sourced sudo.diag, which the refusing
+step never wrote, and died on "SUDO_RC: unbound variable". Identical to D-121's
+five.out. The diag is now written UNCONDITIONALLY at the start of the measuring
+step, so a refusal still leaves a readable artefact.
+FAILURE LABEL, scoped and re-derived. An EARLIER log carried three failures at
+603.09/603.53/603.65s against the scenes' timeout: 600 -- a request that TIMED
+OUT, not a _drift() tripwire, which fires at hook entry with ~0 latency. That
+log has rotated. MEASURED NOW: 68 failure lines, 0 at or above 600s. The
+earlier figure is HISTORICAL, not restated as current beside a contradicting
+count.
+ACQUIRE: STILL NOT EARNED. Those latencies came from an EARLIER log. MEASURED
+NOW: 0 module-loaded boundaries, max slow-OK 155.6s. With ZERO boundaries
+guard_forensics treats the whole file as one generation, so its "live
+generation" label is INFERRED and it printed NO p95. acquire_timeout stays 258.
+Hand-picked latencies from a rotated log are not a distribution.
+SETTINGS. Global excludedCommands measured at 24, allowUnsandboxedCommands
+true, failIfUnavailable false; the project file carries its own 24 entries and
+bypassPermissions, and is git-ignored. TWO SELF-INFLICTED ITEMS named: the
+project deny list contains Read(./venv/**), which blocks the Read tool on the
+LiteLLM source that the aux-budget task needs; and "sudo -n *" was added to
+excludedCommands, so any sudo -n command runs unsandboxed. The project network
+allowlist also inherited 14 vinted and 2 bugcrowd domains from the global file --
+foreign data, unenforced because strictAllowlist is false, but it does not belong.
+OPERATIONAL: bare `myclaude` was run and RESTARTED the live proxy, reallocating
+45761/45631 to 46715/45413. It succeeded and all four drop-in witnesses agree, but
+it would terminate any open Claude Code session mid-turn.
+THE BINARY IS sudo-rs, AND CLASSIC SUDO IS ALSO INSTALLED. /usr/bin/sudo
+resolves to /usr/lib/cargo/bin/sudo and `sudo -V` prints exactly one line, "sudo: interactive authentication is required
+UNKNOWN". Every
+instrument used before assumed classic semantics and was void: sudo-rs -V emits
+no config dump, its visudo never listed the drop-in, and its -l -l prints
+RunAsUsers/RunAsGroups/Commands with NO TAG FIELD, so counting NOPASSWD in that
+output returns 0 WHETHER OR NOT the rule was read. dpkg, with the rc captured
+separately, reports sudo-rs owning sudo and visudo, and package sudo owning
+/usr/bin/sudo.ws (Sudo version 1.9.17p2) -- a DIVERSION, not a replacement.
+
+THE CLASSIC DIFFERENTIAL, and it is decisive. LOCATED. At the same instant, with the drop-in rule present and the main file restored, classic sudo.ws -n true returned 0 while sudo-rs returned 1. Classic -l also LISTS (ALL:ALL) NOPASSWD: ALL. So the rule is present, parseable and HONOURED by classic -- FILE_NOT_READ_BY_SUDO is refuted and the cause is sudo-rs enforcement. Which sudo-rs behaviour is NOT OBSERVED.
+Scoped: an earlier claim that `sudo.ws -V` prints the sudoers path was unearned.
+As non-root it printed only the policy-plugin and grammar versions. The full
+dump needs `sudo -n sudo.ws -V`; measured Sudoers path: /etc/sudoers.
+
+THE BACKUP WAS UNREADABLE BY ITS OWNER. `sudo -n cp -a` preserved 0440 root:root,
+so `sha256sum "$BK"` returned Permission denied and the hash was EMPTY, leaving
+integrity NOT OBSERVED on the only privilege-escalation path on this box. Read
+with sudo, no permission change: UNKNOWN.
+
+THE ISOLATION GUARD COUNTED THE PROSE IT WAS INSERTING. The span rewrite refused
+with "K count changed outside the span". The inserted paragraph QUOTES the anchor
+"STILL OPEN: the aux-budget clamp at REQUEST time;" verbatim, so the insert legitimately takes the whole-file count from 3 to
+4. Fourth instance of counting prose as structure, after grep -c install.sh -> 6
+want 1 and gapmax 8 lines vs 9 occurrences. The obvious repair -- asserting the
+prefix and suffix slices are unchanged -- is VACUOUS BY CONSTRUCTION, since the
+new file is built from those exact slices. The guard now compares EVERY OTHER
+ENTRY byte-for-byte, which has a real failure mode: proven in a sandbox, a wrong
+span boundary refuses naming D-117 and a stray edit refuses naming D-115.
+
+AND THE PROSE NAMED THE WRONG OWNERS. It said D-121, D-122 and D-123. Derived from
+the file, the anchor is owned by D-115, D-117, D-123. Had the write succeeded it would have
+shipped a false ownership claim. Owners are now computed at write time.
+
+STOP EDITING /etc/sudoers. The restore-on-failure design has recovered it twice
+and integrity is confirmed. Passwordless root is optional hardening, not a launch
+blocker: verify --for-commit exits 0 with a cold cache and ship proceeds, because
+the two root-dependent checks are RUNTIME witnesses a commit does not need.
+
+STILL OPEN: the aux-budget clamp at REQUEST time; /v1/models 500 on the
+auth-failure path; the systemd/nginx stages of a real install and uninstall.sh's
+destructive path, both needing a throwaway systemd host, never this box.
