@@ -1,0 +1,17 @@
+MyClaude
+Copyright 2026 Siddhant Kumar <stjl093@gmail.com>
+
+This product includes software developed by Siddhant Kumar.
+
+Licensed under the Apache-2.0 licence. See LICENSE for the full text.
+
+THIRD-PARTY CODE
+----------------
+This repository commits the source of github-mcp-server (MIT). That code
+remains under its own licence and its own copyright; this NOTICE and the
+project licence do not relicense it. See github-mcp-server/ for its terms.
+
+Every other third-party checkout (vendor/, paperclip/, ext/, hallmark/) is
+gitignored, pinned by commit in vendor.lock.json / extras.lock.json, and is
+NEVER redistributed here. Each keeps its own licence. Read the upstream
+LICENSE before enabling or redistributing any of them.

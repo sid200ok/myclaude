@@ -136,6 +136,8 @@ Corrections are marked in place; the LATEST marker governs.
 - **D-122** — One policy, three writers, two fixed. And a shipped config is not a running one.
 - **D-123** — Appending to the main file also failed, and the one differential was never run.
 - **D-124** — The repository was already PUBLIC, and a public file advertised its own credential history.
+- **D-125** — gitignore protects the worktree, not the history. And MIT was already professional.
+- **D-126** — gitignore protects the worktree, not the history. And MIT was already professional.
 
 ---
 
@@ -5674,4 +5676,107 @@ SUCCESS, not a NO-OP failure. Because the write is the last operation, that fals
 refusal also discarded the tree-claim edit that had already succeeded -- which is
 why the next gate reported "D-124 tree claim corrected 0". Prose edits must change;
 value refreshes are derived by REGEX and may legitimately be no-ops.
+---
+## D-125 -- gitignore protects the worktree, not the history. And MIT was already professional.
+Measured on the host and in a sandbox. The owner asked for two things: make the
+repo public, and replace MIT with a "professional open source licence".
 
+THE PUBLIC REQUEST HAS A MEASURED BLOCKER. NVIDIA_API_KEY_1..4 appear in EIGHT
+commits each and LITELLM_MASTER_KEY in four. A sandbox proved the mechanism
+directly: commit .env, delete it, gitignore it, clone -- the clone has NO .env,
+HAS .gitignore, and the secret is STILL recoverable via git show <rev>:.env.
+gitignore governs the worktree only. The repo was public earlier and is now
+PRIVATE (PUBLIC); private stopped FURTHER spread but did not un-leak what was
+already fetchable. Flipping public again re-opens extraction to anyone.
+ACTIVE_EXPOSED measured this turn: 4 (HTTP 200 from the NVIDIA catalogue
+endpoint means the exposed key still works). Path A therefore REFUSES until the
+exposed keys are dead. Rotation is the only remedy; rewriting pushed history is
+forbidden by owner directive and would not un-leak cached clones anyway.
+
+THE TRACKED TREE IS CLEAN, and that enables a second path. The credential-shaped
+regex matches 12 tokens: 10 PLACEHOLDER, 2 real-shaped, and ZERO equal a live
+.env key. So a PUBLIC MIRROR built from git archive HEAD carries no live
+credential and is safe TODAY without rotation. Path B publishes ONE commit to a
+new repo after a live-value scan; this repo and its history stay private. Both
+paths are owner decisions and neither is performed by default.
+
+THE LICENCE PREMISE WAS FALSE. MIT is OSI-approved and professional; it is what
+LiteLLM and 18 of the 31 registered upstreams use. The real choice is a different
+TRADE, not more professionalism: Apache-2.0 adds an explicit patent grant,
+contributor terms and NOTICE while staying permissive; AGPL-3.0 adds copyleft
+including network use. Chosen: Apache-2.0. The text was FETCHED from the canonical
+source and hash-verified (Apache-2.0 sha256 cfc7749b...3d30), never typed.
+
+WHAT A LICENCE CANNOT DO. No open-source licence protects the paid deployment
+assistance offer. Services are not distribution: anyone may sell setup help under
+MIT, Apache or AGPL. Only trademark/brand policy restricts that. Named so the
+choice is not made on a false expectation.
+
+SCOPE. Relicensing covers MYCLAUDE'S OWN CODE ONLY. github-mcp-server (MIT) is
+COMMITTED source and keeps its own licence and copyright; NOTICE says so
+explicitly. Every other third-party checkout is gitignored and never
+redistributed. README table rows describing upstream licences were NOT touched --
+only own-licence prose and the badge. Per-file SPDX headers are conventional under
+Apache-2.0 and are NOT done here; LICENSE + NOTICE + README establish the terms.
+
+ALSO FIXED, mine: the previous visibility patch doubled a sentence -- "see
+Distribution) -- see [Distribution](...)" -- because the replacement string ended
+with a phrase the original already continued with. Sandbox reproduced it at two
+occurrences. The whole sentence was rewritten rather than patched again.
+
+STILL OPEN: rotate the four exposed keys (owner action, outranks every product
+task); the aux-budget clamp at REQUEST time; /v1/models 500 on the auth-failure
+path; the systemd/nginx stages of a real install and uninstall.sh's destructive
+path, both needing a throwaway systemd host, never this box.
+---
+## D-126 -- gitignore protects the worktree, not the history. And MIT was already professional.
+Measured on the host and in a sandbox. The owner asked for two things: make the
+repo public, and replace MIT with a "professional open source licence".
+
+THE PUBLIC REQUEST HAS A MEASURED BLOCKER. NVIDIA_API_KEY_1..4 appear in EIGHT
+commits each and LITELLM_MASTER_KEY in four. A sandbox proved the mechanism
+directly: commit .env, delete it, gitignore it, clone -- the clone has NO .env,
+HAS .gitignore, and the secret is STILL recoverable via git show <rev>:.env.
+gitignore governs the worktree only. The repo was public earlier and is now
+PRIVATE (PUBLIC); private stopped FURTHER spread but did not un-leak what was
+already fetchable. Flipping public again re-opens extraction to anyone.
+ACTIVE_EXPOSED measured this turn: 4 (HTTP 200 from the NVIDIA catalogue
+endpoint means the exposed key still works). Path A therefore REFUSES until the
+exposed keys are dead. Rotation is the only remedy; rewriting pushed history is
+forbidden by owner directive and would not un-leak cached clones anyway.
+
+THE TRACKED TREE IS CLEAN, and that enables a second path. The credential-shaped
+regex matches 12 tokens: 10 PLACEHOLDER, 2 real-shaped, and ZERO equal a live
+.env key. So a PUBLIC MIRROR built from git archive HEAD carries no live
+credential and is safe TODAY without rotation. Path B publishes ONE commit to a
+new repo after a live-value scan; this repo and its history stay private. Both
+paths are owner decisions and neither is performed by default.
+
+THE LICENCE PREMISE WAS FALSE. MIT is OSI-approved and professional; it is what
+LiteLLM and 18 of the 31 registered upstreams use. The real choice is a different
+TRADE, not more professionalism: Apache-2.0 adds an explicit patent grant,
+contributor terms and NOTICE while staying permissive; AGPL-3.0 adds copyleft
+including network use. Chosen: Apache-2.0. The text was FETCHED from the canonical
+source and hash-verified (Apache-2.0 sha256 cfc7749b...3d30), never typed.
+
+WHAT A LICENCE CANNOT DO. No open-source licence protects the paid deployment
+assistance offer. Services are not distribution: anyone may sell setup help under
+MIT, Apache or AGPL. Only trademark/brand policy restricts that. Named so the
+choice is not made on a false expectation.
+
+SCOPE. Relicensing covers MYCLAUDE'S OWN CODE ONLY. github-mcp-server (MIT) is
+COMMITTED source and keeps its own licence and copyright; NOTICE says so
+explicitly. Every other third-party checkout is gitignored and never
+redistributed. README table rows describing upstream licences were NOT touched --
+only own-licence prose and the badge. Per-file SPDX headers are conventional under
+Apache-2.0 and are NOT done here; LICENSE + NOTICE + README establish the terms.
+
+ALSO FIXED, mine: the previous visibility patch doubled a sentence -- "see
+Distribution) -- see [Distribution](...)" -- because the replacement string ended
+with a phrase the original already continued with. Sandbox reproduced it at two
+occurrences. The whole sentence was rewritten rather than patched again.
+
+STILL OPEN: rotate the four exposed keys (owner action, outranks every product
+task); the aux-budget clamp at REQUEST time; /v1/models 500 on the auth-failure
+path; the systemd/nginx stages of a real install and uninstall.sh's destructive
+path, both needing a throwaway systemd host, never this box.

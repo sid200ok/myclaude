@@ -1,6 +1,6 @@
 # MyClaude — Run Claude Code on your own NVIDIA NIM keys
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+[![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](https://opensource.org/licenses/Apache-2.0)
 [![Platform](https://img.shields.io/badge/platform-Linux%20%7C%20WSL2-blue)](#supported-distributions)
 [![Cost](https://img.shields.io/badge/software-free%20forever-brightgreen)](#is-myclaude-free)
 [![Setup help](https://img.shields.io/badge/optional%20setup%20help-available-orange)](#optional-hands-on-deployment-help-paid)
@@ -12,7 +12,7 @@
 It is a LiteLLM proxy behind nginx that translates Claude Code's Anthropic-format
 requests into OpenAI-compatible calls. Six NVIDIA API keys, 74 deployments,
 16 aliases, and a concurrency guard that keeps you under NVIDIA's per-key worker
-limit. Runs on Linux and WSL2. MIT-licensed. No telemetry. No subscription.
+limit. Runs on Linux and WSL2. Apache-2.0-licensed. No telemetry. No subscription.
 
 > **Searching for:** Claude Code free alternative · Claude Code with NVIDIA NIM ·
 > Claude Code without an Anthropic API bill · self-hosted Claude Code proxy ·
@@ -32,7 +32,7 @@ limit. Runs on Linux and WSL2. MIT-licensed. No telemetry. No subscription.
 
 ## Is MyClaude free?
 
-**Yes. The software is free and open source under the MIT licence, forever.**
+**Yes. The software is free and open source under the Apache-2.0 licence, forever.**
 You may use it, modify it, fork it, redistribute it and use it commercially at
 no cost. There is no paid tier, no licence key, no feature gate and no account.
 
@@ -79,7 +79,7 @@ If you want this running on your computer but are not confident doing it
 yourself, I offer **forward deployment assistance** — I do the install with you
 and hand over a working, verified system.
 
-**This is a payment for my time, not for the software.** The code stays MIT and
+**This is a payment for my time, not for the software.** The code stays Apache-2.0 and
 free whether or not you ever pay. Declining changes nothing about your rights.
 
 ### What is included
@@ -122,7 +122,7 @@ Two options, and I am open to others:
    your college or dev group. A genuine post about what you built with it is
    worth more to this project than the fee.
 
-Either way, **the software is yours under MIT regardless.**
+Either way, **the software is yours under Apache-2.0 regardless.**
 
 ### How to reach me
 
@@ -185,8 +185,8 @@ If this project is useful to you: https://github.com/sponsors/sid200ok
 
 ## Installation
 
-MyClaude is MIT-licensed and free. Clone the repository, run the installer,
-and add your own NVIDIA NIM keys. The repository is private (owner decision -- see Distribution) — see [Distribution](#distribution).
+MyClaude is Apache-2.0-licensed and free. Clone the repository, run the installer,
+and add your own NVIDIA NIM keys. The repository's visibility is an owner decision — see [Distribution](#distribution).
 
 ### One command
 
@@ -491,7 +491,7 @@ bash install.sh --selftest
 ### Distribution
 
 <!-- D-125: visibility is measured, not assumed. -->
-MyClaude is MIT-licensed and private (owner decision -- see Distribution). A fresh clone carries **no live credential**:
+MyClaude is Apache-2.0-licensed and private (owner decision -- see Distribution). A fresh clone carries **no live credential**:
 `install.sh` generates a new master key and placeholder NVIDIA slots, and you
 supply your own keys.
 
@@ -643,7 +643,7 @@ myclaude/
 ## FAQ
 
 **Is MyClaude free?**
-Yes. MIT-licensed, free forever, no paid tier, no licence key, no telemetry.
+Yes. Apache-2.0-licensed, free forever, no paid tier, no licence key, no telemetry.
 You pay only NVIDIA for API usage and Anthropic for Claude Code itself.
 
 **Do I need an Anthropic API key or subscription?**
@@ -675,7 +675,7 @@ Run `myclaude status` and `myclaude logs -n 50 proxy`, then read
 systemd/nginx stack, see [deployment help](#optional-hands-on-deployment-help-paid).
 
 **Can I use this commercially?**
-Yes — MIT permits it. Third-party checkouts keep their own licences; read them
+Yes — Apache-2.0 permits it. Third-party checkouts keep their own licences; read them
 before redistributing.
 
 **I cannot afford the setup fee. Can I still get help?**
@@ -691,7 +691,7 @@ format used for anything non-obvious.
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+Apache-2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
 
 ## Credits and acknowledgments
 
