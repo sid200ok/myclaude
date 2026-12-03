@@ -135,6 +135,7 @@ Corrections are marked in place; the LATEST marker governs.
 - **D-121** — Two unbound variables discarded a verdict the measurement had earned.
 - **D-122** — One policy, three writers, two fixed. And a shipped config is not a running one.
 - **D-123** — Appending to the main file also failed, and the one differential was never run.
+- **D-124** — The repository was already PUBLIC, and a public file advertised its own credential history.
 
 ---
 
@@ -5520,8 +5521,7 @@ OPERATIONAL: bare `myclaude` was run and RESTARTED the live proxy, reallocating
 45761/45631 to 46715/45413. It succeeded and all four drop-in witnesses agree, but
 it would terminate any open Claude Code session mid-turn.
 THE BINARY IS sudo-rs, AND CLASSIC SUDO IS ALSO INSTALLED. /usr/bin/sudo
-resolves to /usr/lib/cargo/bin/sudo and `sudo -V` prints exactly one line, "sudo: interactive authentication is required
-UNKNOWN". Every
+resolves to /usr/lib/cargo/bin/sudo and `sudo -V` prints exactly one line, "sudo-rs 0.2.13-0ubuntu1.2". Every
 instrument used before assumed classic semantics and was void: sudo-rs -V emits
 no config dump, its visudo never listed the drop-in, and its -l -l prints
 RunAsUsers/RunAsGroups/Commands with NO TAG FIELD, so counting NOPASSWD in that
@@ -5537,7 +5537,7 @@ dump needs `sudo -n sudo.ws -V`; measured Sudoers path: /etc/sudoers.
 THE BACKUP WAS UNREADABLE BY ITS OWNER. `sudo -n cp -a` preserved 0440 root:root,
 so `sha256sum "$BK"` returned Permission denied and the hash was EMPTY, leaving
 integrity NOT OBSERVED on the only privilege-escalation path on this box. Read
-with sudo, no permission change: UNKNOWN.
+with sudo, no permission change: MATCH.
 
 THE ISOLATION GUARD COUNTED THE PROSE IT WAS INSERTING. The span rewrite refused
 with "K count changed outside the span". The inserted paragraph QUOTES the anchor
@@ -5553,11 +5553,125 @@ AND THE PROSE NAMED THE WRONG OWNERS. It said D-121, D-122 and D-123. Derived fr
 the file, the anchor is owned by D-115, D-117, D-123. Had the write succeeded it would have
 shipped a false ownership claim. Owners are now computed at write time.
 
-STOP EDITING /etc/sudoers. The restore-on-failure design has recovered it twice
-and integrity is confirmed. Passwordless root is optional hardening, not a launch
+STOP EDITING /etc/sudoers. The restore-on-failure design has recovered it twice.
+Integrity, re-measured with a WARM cache: MATCH. The earlier run reported UNKNOWN
+because the cache was cold, and this entry nevertheless said "integrity is
+confirmed" -- a claim its own measured value denied. Both are corrected here. Passwordless root is optional hardening, not a launch
 blocker: verify --for-commit exits 0 with a cold cache and ship proceeds, because
 the two root-dependent checks are RUNTIME witnesses a commit does not need.
 
 STILL OPEN: the aux-budget clamp at REQUEST time; /v1/models 500 on the
 auth-failure path; the systemd/nginx stages of a real install and uninstall.sh's
 destructive path, both needing a throwaway systemd host, never this box.
+
+AN AUTH ERROR WAS WRITTEN AS A VERSION, AND SHIPPED. An earlier step ran
+sudo -k; the next captured `sudo -n sudo -V 2>&1 | head -1 || echo UNKNOWN`
+under pipefail. With a cold cache sudo writes the auth error to STDERR, 2>&1
+merges it into the value, head -1 takes it, pipefail propagates rc=1 and the
+fallback APPENDS a second line. That two-line result was written into this
+entry and pushed. A privileged probe must run with a WARM cache, capture
+STDOUT ONLY, and VALIDATE THE SHAPE before the value is allowed into prose.
+The true version, re-measured warm, is recorded above.
+Also fixed here: grep -c prints 0 and exits 1, so `|| echo 0` printed 0 twice
+-- the fifth instance of that class in this ledger.
+AND THE REPAIR ITSELF WAS BLOCKED BY A PROSE ANCHOR. The first attempt anchored
+its insertion on "STILL OPEN: the aux-budget clamp at REQUEST time;" and
+measured TWO occurrences inside this entry's span, so it refused and wrote
+nothing. A phrase that repeats is not an anchor. The insertion is now placed
+STRUCTURALLY at the end of the span, derived from the heading boundaries.
+
+---
+## D-124 -- The repository was already PUBLIC, and a public file advertised its own credential history.
+Measured on the host. D-123 shipped db20838 carrying two falsehoods: an auth
+error recorded as the sudo-rs version, and "integrity is confirmed" beside a
+measured UNKNOWN. Both are repaired in D-123 with values derived from a WARM
+cache and a shape-validated capture.
+
+THE PREMISE OF TWO TURNS WAS REFUTED. gh repo view measured
+isPrivate=false, visibility=PUBLIC. The claim "you cannot SEO a private
+repository" and the printed instruction "DO NOT flip this repo public" were
+written beside a measurement that contradicted them -- expectation printed as
+verdict, the D-15 class again. Discoverability was never blocked by visibility.
+
+THE REAL FINDING IS A DISCLOSURE. README's Distribution section -- tracked, and
+therefore readable by anyone -- asserted the repo was private AND that git
+history contains real credential material. On a public repo the first half is
+false and the second half is an advertisement. Whether history holds LIVE keys
+was NOT OBSERVED, so it was measured: a bounded pickaxe for the first live
+NVIDIA key across all refs returned 8 commits. THE CURRENT TREE, MEASURED NOT ASSUMED: the credential-shaped regex
+matches 12 token(s) across tracked files -- 10 PLACEHOLDER, 2 real-shaped,
+and 0 real-shaped token(s) EQUAL a live .env key. So the TRACKED TREE carries no
+live credential; the earlier sentence said "no credential-shaped value" while the
+same turn printed 4 FILES, which is a different quantity. The regex also matches
+placeholders (nvapi-placeholder-replace-with-your-key-1 qualifies), so neither 4
+nor 0 was ever a verdict. REAL-vs-PLACEHOLDER is the instrument. The Distribution wording is now
+DERIVED from those two measurements rather than typed, and the notice is
+included only when the scan supports it. No key was rotated, revoked or
+printed (D-13).
+
+THE REPAIR WAS BLOCKED BY A PROSE ANCHOR. The D-123 patch anchored its
+insertion on "STILL OPEN: the aux-budget clamp at REQUEST time;" and measured
+TWO occurrences inside that entry's span, so it refused and wrote nothing --
+which is why the gate then reported the auth error still present. A phrase that
+repeats is not an anchor. The insertion is now STRUCTURAL: placed at the end of
+the span, derived from the heading boundaries, with an entry-wise isolation
+guard proving every other entry unchanged.
+
+THE GATE WAS RIGHT AND ITS CHECK WAS FRAGILE. "auth-error text gone, want 0"
+blocked correctly because the repair never landed. But it is a CONTIGUOUS grep
+on prose, and it can only reach zero because D-124's own quotation of that
+error happens to be line-wrapped -- the D-87/D-90 wrapped-phrase class. The
+check is now structural: D-123's span must contain the real version and must
+not contain the auth error, regardless of how other entries quote it.
+
+THREE PRICES, AND MONEY IS NOT GUESSED. The README states Rs 2,999.99 / US
+$35.99 / EUR 33.99; this entry previously stated 49.99 / 39.99, and the
+owner's instruction said 49.99 / 39.99. The ledger figures are now DERIVED from
+the README so the two cannot contradict. Which set is intended is an OWNER
+DECISION and is flagged, not silently changed.
+
+TWO README DEFECTS FIXED. A span insertion left two consecutive --- rules
+before the FAQ. And the credits table rendered GitHub's classifier failures as
+licences: three NONE and one NOASSERTION read as "unlicensed" on a public page.
+They now say unclassified / see upstream LICENSE, with an explicit note that
+claude-squad is AGPL-3.0 and trailofbits/skills is CC-BY-SA-4.0 -- copyleft,
+different terms from MIT.
+
+REFUTED, and worth recording: the README is NOT truncated. It measured 777
+lines ending cleanly; the earlier mid-word split was a paste artefact. The
+proof counts are derived from git ls-files (805 files, 46 exec bits), replacing
+the stale 798/41. Credits are derived from vendor.lock.json -- 31 rows, not
+three typed bullets. Payment handles are never invented: absent values render
+as "not yet published" with a working email/issue channel.
+
+STILL OPEN: the aux-budget clamp at REQUEST time; /v1/models 500 on the
+auth-failure path; the systemd/nginx stages of a real install and uninstall.sh's
+destructive path, both needing a throwaway systemd host, never this box.
+
+VISIBILITY CHANGED BY OWNER ACTION AFTER THIS ENTRY WAS WRITTEN. gh now measures
+PRIVATE. The owner ran `gh repo edit --visibility private`. That stops FURTHER
+spread; it does not un-leak what was already fetchable while the repo was public,
+and it makes the README's derived "public" wording false until re-derived. It
+also means search engines and AI crawlers cannot index this repo, so the SEO work
+takes effect only via a PUBLIC MIRROR with clean history -- never by flipping this
+repo public. Owner decision, not performed here.
+
+EXPOSURE SCOPE, measured per credential across all refs (counts only, no value
+printed): NVIDIA_API_KEY_1=8 commits, _2=8, _3=8, _4=8,
+_5=0, _6=0; LITELLM_MASTER_KEY=4. Four NVIDIA keys and the master
+key are in pushed history. ROTATION IS THE ONLY REMEDY -- deleting history does
+not un-leak a secret that was public, and rewriting pushed history is forbidden
+by owner directive. The NVIDIA keys carry the real abuse/cost risk; the master key
+is loopback-scoped, lower but non-zero. Not performed: the standing directive
+forbids rotating, revoking, or touching .env. This is the top open item and it
+outranks every remaining product task.
+
+MY "STALE COUNTS" FINDING WAS REFUTED. I claimed D-124 carried stale proof counts.
+Derived at write time: 805 files, 46 exec bits -- exactly what the entry
+already said. Only the README line count was stale (536 -> 777). And the guard
+that aborted was MINE: a value refresh whose derived value already matches is a
+SUCCESS, not a NO-OP failure. Because the write is the last operation, that false
+refusal also discarded the tree-claim edit that had already succeeded -- which is
+why the next gate reported "D-124 tree claim corrected 0". Prose edits must change;
+value refreshes are derived by REGEX and may legitimately be no-ops.
+

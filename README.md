@@ -1,23 +1,136 @@
-# MyClaude
+# MyClaude — Run Claude Code on your own NVIDIA NIM keys
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+[![Platform](https://img.shields.io/badge/platform-Linux%20%7C%20WSL2-blue)](#supported-distributions)
+[![Cost](https://img.shields.io/badge/software-free%20forever-brightgreen)](#is-myclaude-free)
+[![Setup help](https://img.shields.io/badge/optional%20setup%20help-available-orange)](#optional-hands-on-deployment-help-paid)
+[![PRs](https://img.shields.io/badge/PRs-welcome-brightgreen)](#contributing)
 
-Claude Code on your own NVIDIA NIM keys. MyClaude is a LiteLLM proxy behind
-nginx that translates Claude Code's Anthropic-format requests into
-OpenAI-compatible calls and routes them to NVIDIA NIM. Six NVIDIA API keys,
-74 deployments, 16 aliases, and a concurrency guard that keeps you under
-NVIDIA's per-key worker limit.
+**MyClaude is a free, open-source, self-hosted proxy that lets Anthropic's
+[Claude Code](https://claude.com/claude-code) CLI run on
+[NVIDIA NIM](https://build.nvidia.com/) Nemotron models using your own API keys.**
+It is a LiteLLM proxy behind nginx that translates Claude Code's Anthropic-format
+requests into OpenAI-compatible calls. Six NVIDIA API keys, 74 deployments,
+16 aliases, and a concurrency guard that keeps you under NVIDIA's per-key worker
+limit. Runs on Linux and WSL2. MIT-licensed. No telemetry. No subscription.
 
-The design rule is configuration over code. Eight modules were deleted and
-their duties moved into declarative config: `router_settings.fallbacks`
-replaces the fallback manager and circuit breaker; `allowed_fails` /
-`cooldown_time` replaces health monitoring; per-deployment
-`max_parallel_requests: 7` x 2 deployments per key replaces the rate limiter;
-the `concurrency_guard` queue replaces RAM throttling and fan-out;
-`simple-shuffle` across 12 deployments per alias (2 per key x 6 keys)
-replaces key rotation. Inventory reconciles exactly: 13 nano-omni + 51 ultra
-+ 6 lightning + 4 supervl = **74 deployments** across 6 scene YAMLs and
-6 NVIDIA API keys (`NVIDIA_API_KEY_1`...`_6`).
+> **Searching for:** Claude Code free alternative · Claude Code with NVIDIA NIM ·
+> Claude Code without an Anthropic API bill · self-hosted Claude Code proxy ·
+> LiteLLM Anthropic-to-OpenAI translation · Nemotron coding proxy · Claude Code
+> on WSL2 — this project does all of those.
+
+## Contents
+
+- [Is MyClaude free?](#is-myclaude-free)
+- [Read this before you install](#read-this-before-you-install)
+- [Optional: hands-on deployment help (paid)](#optional-hands-on-deployment-help-paid)
+- [What you get](#what-you-get) · [Installation](#installation) · [Architecture](#architecture)
+- [Usage](#usage) · [Troubleshooting](#troubleshooting) · [Security](#security)
+- [FAQ](#faq) · [Credits](#credits-and-acknowledgments) · [License](#license)
+
+---
+
+## Is MyClaude free?
+
+**Yes. The software is free and open source under the MIT licence, forever.**
+You may use it, modify it, fork it, redistribute it and use it commercially at
+no cost. There is no paid tier, no licence key, no feature gate and no account.
+
+Two things are **not** free, and neither is charged by this project:
+
+| Item | Who charges | Notes |
+|---|---|---|
+| NVIDIA NIM API usage | NVIDIA | You bring your own keys. NVIDIA's free tier has rate limits; heavy use may need a paid NVIDIA plan. |
+| Claude Code CLI itself | Anthropic | Install it from Anthropic. MyClaude only redirects where it sends requests. |
+| **Optional** hands-on setup help | me, personally | Entirely optional — [see below](#optional-hands-on-deployment-help-paid). Never required to use the software. |
+
+---
+
+## Read this before you install
+
+**Please read this section honestly, because it will save you time.**
+
+MyClaude installs a **systemd service**, an **nginx site**, a **Python virtual
+environment** and a **shell wrapper** on your machine. It needs `sudo`. It
+allocates ports, writes to `/etc`, and manages a background service.
+
+| You are… | Recommendation |
+|---|---|
+| Comfortable with a Linux terminal, `systemctl`, `nginx` and reading logs | **Install it yourself.** The [one-command install](#installation) works and the [troubleshooting guide](#troubleshooting) covers the common failures. |
+| New to Linux, or unsure what `sudo`, systemd or a reverse proxy do | **Please do not run the installer blind.** A failed install can leave a half-configured service, a broken nginx site, or a shell wrapper that stops `claude` from starting. Consider the [paid setup help](#optional-hands-on-deployment-help-paid) below, or ask a developer friend. |
+| On Windows without WSL2 | MyClaude does not run natively on Windows. Set up WSL2 (Ubuntu) first. |
+| On macOS | Not supported. The installer targets Linux families only. |
+
+**Before you install, always rehearse — it touches nothing:**
+
+```bash
+bash install.sh --selftest      # no root, temp dirs only
+./uninstall.sh --dry-run        # prints the removal plan, changes nothing
+```
+
+**Never run `install.sh` on a machine that already has a working MyClaude
+install.** Use `--selftest`, or a throwaway container.
+
+---
+
+## Optional: hands-on deployment help (paid)
+
+If you want this running on your computer but are not confident doing it
+yourself, I offer **forward deployment assistance** — I do the install with you
+and hand over a working, verified system.
+
+**This is a payment for my time, not for the software.** The code stays MIT and
+free whether or not you ever pay. Declining changes nothing about your rights.
+
+### What is included
+
+- A live session (screen share) where I install and configure MyClaude on your machine
+- NVIDIA NIM key setup guidance and `.env` configuration — **you** create the keys; I never ask for or store them
+- Verification that the proxy answers, the edge allowlist denies the admin surface, and Claude Code connects
+- A short handover: how to start, stop, check status, read logs, and recover
+- Follow-up questions about that installation for 14 days
+
+### What is not included
+
+- I cannot approve your NVIDIA account, raise your rate limits, or grant model access
+- I do not sell, rent, share or provide API keys — you use your own
+- I cannot guarantee NVIDIA's free tier stays free, or that upstream APIs never change
+- No uptime SLA, no 24/7 support, no guarantee of a fix for upstream bugs
+- Not a substitute for Anthropic's own support for the Claude Code CLI
+
+### Price
+
+| Region | Price | Channel |
+|---|---|---|
+| India | **₹2,999.99** | UPI |
+| International | **US $35.99** | Stripe · Payoneer · direct SWIFT |
+| International (EUR) | **€33.99** | Stripe · Payoneer · direct SWIFT |
+
+- UPI ID: _not yet published — email or open an issue and I will send it._
+- Card link (Stripe): _not yet published — email or open an issue and I will send it._
+- Payoneer and direct SWIFT details are shared on request.
+
+### Cannot pay, but want to use MyClaude?
+
+**Please still reach out.** I would rather this be useful than unpaid-and-unused.
+Two options, and I am open to others:
+
+1. **Pay what you can.** Tell me what is realistic for you. There is no minimum
+   and no judgement — students and people in lower-income regions especially.
+2. **Help spread the word instead.** Star the repository, and share it on your
+   social platforms — X/Twitter, LinkedIn, Reddit, YouTube, Discord, your blog,
+   your college or dev group. A genuine post about what you built with it is
+   worth more to this project than the fee.
+
+Either way, **the software is yours under MIT regardless.**
+
+### How to reach me
+
+- Email: stjl093@gmail.com
+- Or open a GitHub issue titled `Deployment help` and describe your OS and what you tried.
+- Please **never** paste API keys, tokens or `.env` contents into an issue or email.
+
+---
 
 ## What you get
 
@@ -72,8 +185,8 @@ If this project is useful to you: https://github.com/sponsors/sid200ok
 
 ## Installation
 
-This repository is private by policy (see Distribution below). You need
-access to sid200ok/myclaude, or your own copy of the tree.
+MyClaude is MIT-licensed and free. Clone the repository, run the installer,
+and add your own NVIDIA NIM keys. The repository is private (owner decision -- see Distribution) — see [Distribution](#distribution).
 
 ### One command
 
@@ -377,12 +490,26 @@ bash install.sh --selftest
 
 ### Distribution
 
-This repository is private, deliberately. Git history contains real
-credential material from an earlier era of the project. Rotation is not
-being performed (D-13), so the remedy is distribution control: the repo
-stays private or local (D-14). A fresh clone is unaffected: `install.sh`
-generates a new master key and placeholder NVIDIA slots, so the committed
-tree carries no live credential.
+<!-- D-125: visibility is measured, not assumed. -->
+MyClaude is MIT-licensed and private (owner decision -- see Distribution). A fresh clone carries **no live credential**:
+`install.sh` generates a new master key and placeholder NVIDIA slots, and you
+supply your own keys.
+
+**History notice:** an earlier era of this project committed credential
+material. Treat any key you find in history as compromised, never use it,
+and generate your own. The current tree carries none.
+
+**Discoverability:** search engines, GitHub search and AI crawlers can only
+index a **public** repository. This one is currently **private**, so the SEO work
+above takes effect only if it is published -- and git history contains
+credential material, so the safe path is a **separate public mirror with clean
+history**, never flipping this repository public. Owner decision.
+
+**Never commit your `.env`.** It is gitignored, mode `600`, and holds six
+NVIDIA keys plus the local master key. `utils/git_hygiene.sh` classifies REAL
+vs PLACEHOLDER values and gates pushes; `utils/verify.sh` asserts the
+credential count, the absence of port pins and guard caps, the mode and the
+owner.
 
 ### What is proven, and what is not
 
@@ -398,7 +525,7 @@ utils/edge_state.sh                   # disk == bound == answering == state file
 ```
 
 PROVEN: a fresh clone of the pushed tree carries everything the installer's
-acceptance gate needs. A clone of HEAD produced 798 tracked files with 41
+acceptance gate needs. A clone of HEAD produced 805 tracked files with 46
 executable bits intact, and `install.sh --selftest` ran to `[SELFTEST] PASS`
 from inside that clone. `.env` and `venv/` are absent by design -- the
 installer creates them.
@@ -513,6 +640,49 @@ myclaude/
 
 ---
 
+## FAQ
+
+**Is MyClaude free?**
+Yes. MIT-licensed, free forever, no paid tier, no licence key, no telemetry.
+You pay only NVIDIA for API usage and Anthropic for Claude Code itself.
+
+**Do I need an Anthropic API key or subscription?**
+MyClaude routes Claude Code's requests to NVIDIA NIM instead of Anthropic's
+API, so inference is billed by NVIDIA against your own keys. Install the Claude
+Code CLI from Anthropic; check Anthropic's current terms for your usage.
+
+**Does it work on Windows?**
+Not natively. Use WSL2 with Ubuntu, then follow the Linux instructions.
+
+**Does it work on macOS?**
+No. The installer targets Debian/Ubuntu, Fedora/RHEL, Arch, openSUSE and Alpine.
+
+**How many NVIDIA keys do I need?**
+Six (`NVIDIA_API_KEY_1` … `_6`). They spread load across the per-key worker
+limit. Get them at <https://build.nvidia.com/>.
+
+**Can I paste images into Claude Code?**
+Yes — all picker selections route to one group whose fallback reaches a
+vision-capable pool. Small `max_tokens` values can starve the answer; see
+`DECISIONS.md` for the measured budget behaviour.
+
+**Is this affiliated with Anthropic or NVIDIA?**
+No. Independent project. Both names are trademarks of their owners.
+
+**Something broke during install. What do I do?**
+Run `myclaude status` and `myclaude logs -n 50 proxy`, then read
+[Troubleshooting](#troubleshooting). If you are not comfortable debugging a
+systemd/nginx stack, see [deployment help](#optional-hands-on-deployment-help-paid).
+
+**Can I use this commercially?**
+Yes — MIT permits it. Third-party checkouts keep their own licences; read them
+before redistributing.
+
+**I cannot afford the setup fee. Can I still get help?**
+Yes. Reach out. Pay-what-you-can, or share the project on your social platforms
+instead. The software is free either way.
+
+
 ## Contributing
 
 Issues and pull requests are welcome. Keep changes scoped: one fix per
@@ -523,11 +693,88 @@ format used for anything non-obvious.
 
 MIT. See [LICENSE](LICENSE).
 
-## Acknowledgments
+## Credits and acknowledgments
 
-- [NVIDIA](https://www.nvidia.com/) for the Nemotron 3 model series via NVIDIA NIM
-- [LiteLLM](https://litellm.ai/) for the proxy abstraction
-- The open-source community
+MyClaude is glue. The capability comes from these projects and providers, and
+each deserves the credit.
+
+### Platforms and models
+
+| Provider | What they supply |
+|---|---|
+| [NVIDIA](https://www.nvidia.com/) · [NVIDIA NIM](https://build.nvidia.com/) | The Nemotron 3 model series and the inference API this proxy routes to. **You bring your own keys.** |
+| [Anthropic](https://www.anthropic.com/) · [Claude Code](https://claude.com/claude-code) | The Claude Code CLI and the Anthropic Messages wire format MyClaude translates. Not affiliated with or endorsed by Anthropic. |
+
+### Core infrastructure
+
+| Project | Role here | Licence |
+|---|---|---|
+| [LiteLLM](https://litellm.ai/) (BerriAI) | Proxy, router, fallbacks, Anthropic↔OpenAI translation | MIT |
+| [nginx](https://nginx.org/) | Edge, rate limiting, SSE streaming, allowlist | BSD-2-Clause |
+| [Python](https://www.python.org/) | Runtime and the concurrency guard | PSF |
+| [systemd](https://systemd.io/) | Service supervision and hardening | LGPL-2.1+ |
+| [bubblewrap](https://github.com/containers/bubblewrap) · [socat](http://www.dest-unreach.org/socat/) | Sandbox dependencies for Claude Code on Linux/WSL2 | LGPL / GPL |
+
+### Registered third-party sources (`myclaude vendor`)
+
+Every entry below is pinned by commit in `vendor.lock.json`. **Fetch is not
+enable** — these are gitignored checkouts, never vendored into MyClaude's
+history, and each keeps its own licence. `unclassified` means GitHub's
+licence classifier did not match a template — read the upstream LICENSE
+before enabling or redistributing. Note that `claude-squad` is **AGPL-3.0**
+and `trailofbits/skills` is **CC-BY-SA-4.0**: both are copyleft, with terms
+that differ from MIT.
+
+| Repository | Kind | Licence |
+|---|---|---|
+| [anthropics/skills](https://github.com/anthropics/skills) | skills | unclassified — see upstream |
+| [ComposioHQ/awesome-claude-plugins](https://github.com/ComposioHQ/awesome-claude-plugins) | plugin | unclassified — see upstream |
+| [JuliusBrussee/caveman](https://github.com/JuliusBrussee/caveman) | skills | Apache-2.0 |
+| [ccusage/ccusage](https://github.com/ccusage/ccusage) | cli | MIT |
+| [JayPokale/Chisle](https://github.com/JayPokale/Chisle) | skills | MIT |
+| [ChromeDevTools/chrome-devtools-mcp](https://github.com/ChromeDevTools/chrome-devtools-mcp) | mcp | Apache-2.0 |
+| [musistudio/claude-code-router](https://github.com/musistudio/claude-code-router) | cli | MIT |
+| [davila7/claude-code-templates](https://github.com/davila7/claude-code-templates) | cli | MIT |
+| [thedotmack/claude-mem](https://github.com/thedotmack/claude-mem) | plugin | Apache-2.0 |
+| [nyldn/claude-octopus](https://github.com/nyldn/claude-octopus) | plugin | MIT |
+| [anthropics/claude-plugins-official](https://github.com/anthropics/claude-plugins-official) | plugin | Apache-2.0 |
+| [smtg-ai/claude-squad](https://github.com/smtg-ai/claude-squad) | cli | AGPL-3.0 |
+| [upstash/context7](https://github.com/upstash/context7) | mcp | MIT |
+| [Manavarya09/design-extract](https://github.com/Manavarya09/design-extract) | skills | MIT |
+| [affaan-m/ECC](https://github.com/affaan-m/ECC) | skills | MIT |
+| [google/elephant-goldfish-model](https://github.com/google/elephant-goldfish-model) | plugin | Apache-2.0 |
+| [haydenschmitty/floorplan](https://github.com/haydenschmitty/floorplan) | skills | MIT |
+| [multica-ai/andrej-karpathy-skills](https://github.com/multica-ai/andrej-karpathy-skills) | skills | unclassified — see upstream |
+| [mattpocock/skills](https://github.com/mattpocock/skills) | skills | MIT |
+| [Yeachan-Heo/oh-my-claudecode](https://github.com/Yeachan-Heo/oh-my-claudecode) | plugin | MIT |
+| [paperclipai/paperclip](https://github.com/paperclipai/paperclip) | source | MIT |
+| [microsoft/playwright-mcp](https://github.com/microsoft/playwright-mcp) | mcp | Apache-2.0 |
+| [DietrichGebert/ponytail](https://github.com/DietrichGebert/ponytail) | skills | MIT |
+| [rtk-ai/rtk](https://github.com/rtk-ai/rtk) | cli | Apache-2.0 |
+| [oraios/serena](https://github.com/oraios/serena) | mcp | see upstream LICENSE |
+| [github/spec-kit](https://github.com/github/spec-kit) | plugin | MIT |
+| [obra/superpowers](https://github.com/obra/superpowers) | plugin | MIT |
+| [nizos/tdd-guard](https://github.com/nizos/tdd-guard) | plugin | MIT |
+| [trailofbits/skills](https://github.com/trailofbits/skills) | skills | CC-BY-SA-4.0 |
+| [nextlevelbuilder/ui-ux-pro-max-skill](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill) | skills | MIT |
+| [wshobson/agents](https://github.com/wshobson/agents) | skills | MIT |
+
+### Also bundled or referenced
+
+- **Hallmark** — design skill, pinned by `extras.lock.json`
+- **REA** — reverse-engineering CLI, pinned by `extras.lock.json`
+- **GitHub MCP server** — vendored under MIT; see `github-mcp.lock.json`
+- **Paperclip** (`paperclipai/paperclip`, MIT) — source only; MyClaude does not run it
+
+### The people
+
+Everyone who filed an issue, tested an install on a distribution I do not run,
+or reported a measurement that contradicted my assumption. Several entries in
+`DECISIONS.md` exist because someone proved me wrong. Thank you.
+
+**Trademarks:** Claude and Claude Code are trademarks of Anthropic. NVIDIA and
+Nemotron are trademarks of NVIDIA Corporation. MyClaude is an independent
+project and is not affiliated with, endorsed by, or sponsored by either.
 
 ## Support
 
