@@ -146,7 +146,13 @@ PY
     fi
     eval "$exports"
     local missing="" i v
-    for i in 1 2 3 4 5 6; do
+    # D-132: N is DERIVED from .env, not typed. The six-slot loop refused to
+  # start a legitimate 1-key install. utils/keys.sh owns the count and asserts
+  # CONTIGUITY -- count alone would call slots 1,2,4 sound.
+  local nkeys
+  nkeys="$(bash "${MYCLAUDE_DIR}/utils/keys.sh" count 2>/dev/null || true)"
+  case "$nkeys" in ''|*[!0-9]*) echo "cannot derive NVIDIA key count from .env" >&2; exit 1 ;; esac
+  for i in $(seq 1 "$nkeys"); do
         eval "v=\${NVIDIA_API_KEY_$i:-}"
         [ -n "$v" ] || missing="$missing NVIDIA_API_KEY_$i"
     done
@@ -155,7 +161,7 @@ PY
         echo ".env did not load (missing:$missing)" >&2
         exit 1
     fi
-    echo ".env loaded via python parser (6 keys + master)"
+    echo ".env loaded via python parser ($nkeys keys + master)"
 }
 
 get_free_port() {

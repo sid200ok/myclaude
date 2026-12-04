@@ -57,6 +57,11 @@ SERVICE_USER="${MYCLAUDE_SERVICE_USER:-${ORIGINAL_USER}}"
 ENABLE_HTTPS="${MYCLAUDE_ENABLE_HTTPS:-false}"
 TLS_DOMAIN="${MYCLAUDE_TLS_DOMAIN:-}"
 AUTO_INSTALL_DEPS="${MYCLAUDE_AUTO_INSTALL_DEPS:-true}"
+KEY_COUNT="${MYCLAUDE_KEY_COUNT:-}"
+# D-133: the caller resolves keys.sh from ITS OWN repo. --selftest points
+# INSTALL_DIR at a temp dir with no utils/, so the old call returned 127 and
+# --selftest FAILED on the absent-.env case.
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 
 # Paths for searches
 NGINX_CONF="/etc/nginx/sites-available"
@@ -83,6 +88,7 @@ Options:
   --user USER            Service user (default: current user)
   --https                Enable HTTPS/TLS
   --domain DOMAIN        TLS domain name (required with --https)
+  --keys N               Number of NVIDIA API keys (1-16). Omit to be asked.
   --no-deps              Skip automatic dependency installation
   --selftest             Run the non-destructive acceptance gate (no root, temp only)
   --help                 Show this help
@@ -110,11 +116,25 @@ EOF
 parse_args() {
     while [[ $# -gt 0 ]]; do
         case $1 in
-            --dir) INSTALL_DIR="$2"; shift 2 ;;
-            --user) SERVICE_USER="$2"; shift 2 ;;
+            --dir)
+              [[ $# -ge 2 ]] || { log_error "--dir needs a DIR"; exit 2; }
+              [[ "$2" == --* ]] && { log_error "--dir needs a DIR, got $2"; exit 2; }
+              INSTALL_DIR="$2"; shift 2 ;;
+            --user)
+              [[ $# -ge 2 ]] || { log_error "--user needs a USER"; exit 2; }
+              [[ "$2" == --* ]] && { log_error "--user needs a USER, got $2"; exit 2; }
+              SERVICE_USER="$2"; shift 2 ;;
             --https) ENABLE_HTTPS="true"; shift ;;
-            --domain) TLS_DOMAIN="$2"; shift 2 ;;
-            --no-deps) AUTO_INSTALL_DEPS="false"; shift ;;
+            --domain)
+              [[ $# -ge 2 ]] || { log_error "--domain needs a DOMAIN"; exit 2; }
+              [[ "$2" == --* ]] && { log_error "--domain needs a DOMAIN, got $2"; exit 2; }
+              TLS_DOMAIN="$2"; shift 2 ;;
+            --keys)
+      # D-132: shift 2 with one positional left does NOT shift, so a missing
+      # value spins this loop forever -- measured rc=124 on ship --add.
+      [[ $# -ge 2 ]] || { log_error "--keys needs a NUMBER"; exit 2; }
+      KEY_COUNT="$2"; shift 2 ;;
+    --no-deps) AUTO_INSTALL_DEPS="false"; shift ;;
             --help) usage ;;
             *) log_error "Unknown option: $1"; usage ;;
         esac
@@ -437,68 +457,43 @@ backup_env_outside_repo() {
 }
 
 generate_env_file() {
-    # K3: this function used to `cat > .env` UNCONDITIONALLY, destroying real
-    # NVIDIA keys and the master key on any re-install. Preserve a populated
-    # .env; back up before ever writing; only create when absent/placeholder.
-    if [[ -f "$INSTALL_DIR/.env" ]]; then
-        # L3: the previous first clause used (?!placeholder) -- a PCRE lookahead
-        # inside grep -E (POSIX ERE), which GNU grep does not support. Dead code.
-        # L4: `grep -qv placeholder` also called an ALL-EMPTY .env "real". Now:
-        # strip the value, exclude placeholder markers, require a real key shape.
-        if grep -E '^NVIDIA_API_KEY_[1-6]=' "$INSTALL_DIR/.env" 2>/dev/null \
-           | sed -E 's/^[^=]+=//; s/^"//; s/"$//; s/^'"'"'//; s/'"'"'$//' \
-           | grep -vE 'placeholder|replace-with|your-key|changeme' \
-           | grep -qE '^nvapi-[A-Za-z0-9_-]{20,}$'; then
-            backup_env_outside_repo
-            log_success ".env already holds real keys -- PRESERVED (backup taken)"
-            log_info "Ports allocated: nginx=$NGINX_PORT litellm=$LITELLM_PORT (DYNAMIC; pins in .env are IGNORED)"
-            return 0
-        fi
-        backup_env_outside_repo
-        log_warn "Existing .env is placeholder-only -- regenerating (backup taken)"
-    fi
-    log_info "Generating .env file with discovered ports..."
-
-    # Generate a random master key
-    local master_key
-    master_key="sk-local-$(openssl rand -hex 32)"
-
-    cat > "$INSTALL_DIR/.env" <<EOF
-# MyClaude Environment Configuration
-# Ports dynamically assigned at installation to avoid conflicts
-# IMPORTANT: Replace the placeholder NVIDIA API keys below with your actual keys
-
-# NVIDIA API Keys (REQUIRED - get from https://build.nvidia.com/)
-NVIDIA_API_KEY_1="nvapi-placeholder-replace-with-your-key-1"
-NVIDIA_API_KEY_2="nvapi-placeholder-replace-with-your-key-2"
-NVIDIA_API_KEY_3="nvapi-placeholder-replace-with-your-key-3"
-NVIDIA_API_KEY_4="nvapi-placeholder-replace-with-your-key-4"
-NVIDIA_API_KEY_5="nvapi-placeholder-replace-with-your-key-5"
-NVIDIA_API_KEY_6="nvapi-placeholder-replace-with-your-key-6"
-
-# LiteLLM Master Key (generated automatically)
-LITELLM_MASTER_KEY="$master_key"
-
-# LiteLLM Settings
-LITELLM_USE_CHAT_COMPLETIONS_URL_FOR_ANTHROPIC_MESSAGES="true"
-
-# Idle Timeout (0 = always on, seconds otherwise)
-IDLE_TIMEOUT="0"
-
-# DYNAMIC PORTS ONLY (owner directive). Do NOT add MYCLAUDE_LITELLM_PORT or
-# MYCLAUDE_NGINX_PORT here: their presence pins the ports, which is forbidden.
-# myclaude.sh allocates free ports on every start and records the CURRENT values
-# in .litellm_port / .nginx_port. The claude() shell wrapper reads .nginx_port at
-# each invocation, so a fresh session always targets the live edge.
-HTTPS_PORT=${HTTPS_PORT:-}
-
-# After installation:
-# 1. Edit this file and replace the placeholder NVIDIA API keys with your actual keys
-# 2. Run: myclaude start   (allocates ports, renders nginx, publishes .nginx_port)
-# 3. Test with: myclaude
-EOF
-    log_success ".env file created at $INSTALL_DIR/.env"
-    log_warn "NEXT STEP: Edit $INSTALL_DIR/.env and add your actual NVIDIA API keys"
+  # D-133: ONE writer, and the caller resolves it from its OWN repo.
+  # The previous version kept install.sh's own [1-6] "real keys" check AND
+  # delegated afterwards -- two writers of one decision -- and left ~40 lines
+  # of DEAD CODE after `exit 1`, including all six placeholder slots.
+  local kd="$SCRIPT_DIR/utils/keys.sh"
+  [ -f "$kd" ] || { log_error "utils/keys.sh missing: $kd"; exit 1; }
+  local st="${MYCLAUDE_STATE_DIR:-${ORIGINAL_HOME}/.local/state/myclaude}"
+  # D-136: the delegation was missing its VERB. keys.sh pre-parses --repo,
+  # then dispatches on count|validate|plan|collect. Without `collect` the
+  # first remaining positional is --keys, which hits the unknown-command
+  # branch and exits 2 -- so generate_env_file exited 1 and --selftest
+  # aborted under set -e. MEASURED by A/B on the exact argv.
+  local -a ka=(--repo "$INSTALL_DIR" collect)
+  # D-134: read both at CALL time and pass them as ARGV.
+  # MEASURED: the selftest sets MYCLAUDE_KEY_COUNT / MYCLAUDE_KEY_FILE as PLAIN
+  # subshell assignments. Unexported variables do NOT reach a bash CHILD --
+  # proven: the child saw COUNT=[] FILE=[]. And KEY_COUNT is captured at SCRIPT
+  # START, before the subshell sets it, so --keys was never passed either.
+  # keys.sh therefore fell into interactive prompting inside a non-interactive
+  # gate, .env was never written for the absent case, sha256sum failed under
+  # pipefail and set -e aborted --selftest before its verdict line.
+  # ARGV needs no export and is immune to both problems.
+  local kc="${KEY_COUNT:-${MYCLAUDE_KEY_COUNT:-}}"
+  local kf="${MYCLAUDE_KEY_FILE:-}"
+  if [ -n "$kc" ]; then ka+=(--keys "$kc"); fi
+  if [ -n "$kf" ]; then ka+=(--key-file "$kf"); fi
+  # Empty-array expansion is guarded by count: "${arr[@]}" on an empty array
+  # errors under set -u on bash < 4.4, which CentOS/RHEL ships.
+  if MYCLAUDE_STATE_DIR="$st" bash "$kd" "${ka[@]}"; then
+    :
+  else
+    log_error "utils/keys.sh refused; see its message above"
+    exit 1
+  fi
+  chown "$SERVICE_USER:$SERVICE_USER" "$INSTALL_DIR/.env" 2>/dev/null || true
+  chmod 600 "$INSTALL_DIR/.env" 2>/dev/null || true
+  log_success ".env ready (keys collected/preserved by utils/keys.sh)"
 }
 
 build_config() {
@@ -933,30 +928,64 @@ selftest() {
     grep -q 'chmod 600 "$INSTALL_DIR/.env"' "$self" && _ok ".env mode 600" || _bad ".env mode"
 
     # 2. .env preservation: the three-case control, on temp dirs only
-    local c d before after kept
+    local c d before after kept nkeys kfile ki grc
     for c in real placeholder absent; do
         d="$tdir/$c"; mkdir -p "$d"
+        # D-137: the fixture must AGREE with the ONE writer. keys.sh refuses a
+        # requested count that differs from the live count (D-135), and the
+        # real case holds ONE key while the fixture asked for SIX. MEASURED in
+        # a sandbox: rc=1, "REFUSE --keys 6: .env already holds 1 REAL key(s)".
+        # With the count matched it returns 0 and preserves byte-for-byte.
+        case "$c" in
+            real) nkeys=1 ;;
+            *)    nkeys=6 ;;
+        esac
+        kfile="$d/keys.in"; : > "$kfile"
+        for ki in $(seq 1 "$nkeys"); do
+          printf 'nvapi-TESTTESTTESTTESTTESTTEST\n' >> "$kfile"
+        done
         case "$c" in
             real)        printf 'NVIDIA_API_KEY_1="nvapi-TESTTESTTESTTESTTESTTEST"\n' > "$d/.env";;
             placeholder) printf 'NVIDIA_API_KEY_1="nvapi-placeholder-replace-with-your-key-1"\n' > "$d/.env";;
         esac
         before="$( [ -f "$d/.env" ] && sha256sum "$d/.env" | cut -c1-12 || echo none )"
+        # D-137: the subshell was UNGUARDED and its output DISCARDED. Under
+        # set -euo pipefail a failing subshell EXITS the script, so the refusal
+        # became a silent abort: last row ".env mode 600", rc=1, no verdict and
+        # no FAIL row. Capture the rc AND the writer's own message.
+        grc=0
         ( INSTALL_DIR="$d"; NGINX_PORT=46097; LITELLM_PORT=47443; HTTPS_PORT=""
           MYCLAUDE_STATE_DIR="$tdir/state"
-          log_info(){ :; }; log_warn(){ :; }; log_success(){ :; }
-          generate_env_file ) >/dev/null 2>&1
+          MYCLAUDE_KEY_COUNT="$nkeys" MYCLAUDE_KEY_FILE="$kfile"
+          log_info(){ :; }; log_warn(){ :; }; log_success(){ :; }; log_error(){ :; }
+          generate_env_file ) >"$d/gen.out" 2>&1 || grc=$?
+        if [ "$grc" -ne 0 ]; then
+            _bad "generate_env_file rc=$grc ($c)"
+            sed -n '1,3p' "$d/gen.out" 2>/dev/null | sed 's/^/       /'
+        else
+            _ok "generate_env_file ran ($c)"
+        fi
         # AA3/AA4: no secret backup may ever land inside the install tree.
         if compgen -G "$d/.env.bak.*" >/dev/null 2>&1; then
             _bad "secret backup written INSIDE INSTALL_DIR ($c)"
         else
             _ok "no .env backup inside INSTALL_DIR ($c)"
         fi
-        after="$(sha256sum "$d/.env" 2>/dev/null | cut -c1-12)"
+        after="$(sha256sum "$d/.env" 2>/dev/null | cut -c1-12 || true)"
         kept="$(grep -c 'nvapi-TESTTEST' "$d/.env" 2>/dev/null || true)"
         if [[ "$c" == "real" ]]; then
             [[ "$before" == "$after" && "$kept" == "1" ]] && _ok "real .env PRESERVED byte-for-byte" || _bad "real .env was modified"
         else
-            [[ "$kept" == "0" && -s "$d/.env" ]] && _ok "$c .env regenerated" || _bad "$c .env not regenerated"
+            # D-137: kept==0 was written for the OLD heredoc, which regenerated
+            # PLACEHOLDERS. The ONE writer now COLLECTS the supplied keys, so a
+            # correct regeneration holds nkeys TEST keys and NO placeholder.
+            # MEASURED: kept=6 against want 0 -- the assertion was inverted.
+            if [[ -s "$d/.env" && "$kept" == "$nkeys" ]] \
+               && ! grep -q 'placeholder-replace-with' "$d/.env"; then
+                _ok "$c .env regenerated with $nkeys collected key(s)"
+            else
+                _bad "$c .env not regenerated (kept=$kept want=$nkeys bytes=$(stat -c %s "$d/.env" 2>/dev/null || echo 0))"
+            fi
         fi
     done
 
