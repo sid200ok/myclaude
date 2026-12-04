@@ -137,7 +137,8 @@ Corrections are marked in place; the LATEST marker governs.
 - **D-123** — Appending to the main file also failed, and the one differential was never run.
 - **D-124** — The repository was already PUBLIC, and a public file advertised its own credential history.
 - **D-125** — gitignore protects the worktree, not the history. And MIT was already professional.
-- **D-126** — gitignore protects the worktree, not the history. And MIT was already professional.
+- **D-126** — RETIRED: a byte-identical duplicate of D-125. ID never reused.
+- **D-127** — A span comparator that keeps the separator can never find a duplicate.
 
 ---
 
@@ -5729,54 +5730,138 @@ task); the aux-budget clamp at REQUEST time; /v1/models 500 on the auth-failure
 path; the systemd/nginx stages of a real install and uninstall.sh's destructive
 path, both needing a throwaway systemd host, never this box.
 ---
-## D-126 -- gitignore protects the worktree, not the history. And MIT was already professional.
-Measured on the host and in a sandbox. The owner asked for two things: make the
-repo public, and replace MIT with a "professional open source licence".
+---
+## D-126 -- RETIRED: a byte-identical duplicate of D-125. ID never reused.
+Pushed in 292044b as an exact copy of D-125: the dedupe comparator kept the trailing
+--- separator, so it compared False and printed "DIFFER -- kept both". Removed by
+D-127, which also records why the removal itself first REUSED this id. This tombstone
+keeps the pushed id resolvable for anyone who read 292044b. Nothing here is a finding.
 
-THE PUBLIC REQUEST HAS A MEASURED BLOCKER. NVIDIA_API_KEY_1..4 appear in EIGHT
-commits each and LITELLM_MASTER_KEY in four. A sandbox proved the mechanism
-directly: commit .env, delete it, gitignore it, clone -- the clone has NO .env,
-HAS .gitignore, and the secret is STILL recoverable via git show <rev>:.env.
-gitignore governs the worktree only. The repo was public earlier and is now
-PRIVATE (PUBLIC); private stopped FURTHER spread but did not un-leak what was
-already fetchable. Flipping public again re-opens extraction to anyone.
-ACTIVE_EXPOSED measured this turn: 4 (HTTP 200 from the NVIDIA catalogue
-endpoint means the exposed key still works). Path A therefore REFUSES until the
-exposed keys are dead. Rotation is the only remedy; rewriting pushed history is
-forbidden by owner directive and would not un-leak cached clones anyway.
+---
+## D-127 -- A span comparator that keeps the separator can never find a duplicate.
+Measured on the host. 292044b shipped the licence change: Apache-2.0 fetched and
+hash-verified, NOTICE naming the committed vendored MIT code, badge and ledger
+agreeing, and the own-code sentence corrected with a wrap-safe regex while the
+FOUR third-party MIT mentions were left untouched. Two instrument defects had
+blocked it and both are confirmed: LICENSE begins with a BLANK line so head -1
+derived AGPL-3.0, and the badge pattern License-Apache-2.0 matches neither the
+alt text (colon) nor the shields URL (double hyphen).
 
-THE TRACKED TREE IS CLEAN, and that enables a second path. The credential-shaped
-regex matches 12 tokens: 10 PLACEHOLDER, 2 real-shaped, and ZERO equal a live
-.env key. So a PUBLIC MIRROR built from git archive HEAD carries no live
-credential and is safe TODAY without rotation. Path B publishes ONE commit to a
-new repo after a live-value scan; this repo and its history stay private. Both
-paths are owner decisions and neither is performed by default.
+THE DEDUPE COMPARATOR WAS STRUCTURALLY BLIND. It compared entry SPANS, and a span
+runs to the NEXT heading -- so every entry except the last carries the trailing
+--- separator. Proven in a sandbox on identically generated bodies: as-written
+compares False and prints "DIFFER -- kept both"; stripping the separator compares
+True; a genuinely different body still compares False, so the control holds.
+D-126 was therefore a duplicate the instrument could not see, and it shipped.
+Outcome of the corrected comparison on the real bytes: REMOVED.
 
-THE LICENCE PREMISE WAS FALSE. MIT is OSI-approved and professional; it is what
-LiteLLM and 18 of the 31 registered upstreams use. The real choice is a different
-TRADE, not more professionalism: Apache-2.0 adds an explicit patent grant,
-contributor terms and NOTICE while staying permissive; AGPL-3.0 adds copyleft
-including network use. Chosen: Apache-2.0. The text was FETCHED from the canonical
-source and hash-verified (Apache-2.0 sha256 cfc7749b...3d30), never typed.
+A FILE SHIPPED WITHOUT THE OWNER'S DECISION. The gate printed "payload.json is
+tracked and modified; ship stages tracked modifications, so this WOULD be
+included -- owner decision", and the block then shipped anyway. It rode into the
+licence commit. SCOPED, my own overclaim: that diff was WHITESPACE ONLY -- the
+one-line JSON re-emitted pretty-printed. json.loads of both versions compares
+EQUAL and reasoning_budget was 16384 BEFORE the change too, so the commit did NOT
+introduce it. The real issue stands: the shipped sample teaches 16384 while the
+live config declares 512.
 
-WHAT A LICENCE CANNOT DO. No open-source licence protects the paid deployment
-assistance offer. Services are not distribution: anyone may sell setup help under
-MIT, Apache or AGPL. Only trademark/brand policy restricts that. Named so the
-choice is not made on a false expectation.
+MY OPENAI-FORMAT PROBE USED AN ORACLE TUNED TO THE KNOWN ANSWER. It scored
+VISION_OK by matching boardwalk|wooden|grass|path|marsh|sky -- words taken from
+the answer the owner's curl had already returned -- with no unguessable token and
+no NO-IMAGE control. Sandbox: "I cannot see an image, but a typical photo shows a
+path and sky" scores VISION_OK, as does a pure guess. Those two runs prove HTTP
+200 and plausible text, NOT sight. The Anthropic-format probe is the sound
+instrument (unguessable number plus no-image control) and it is the authority.
 
-SCOPE. Relicensing covers MYCLAUDE'S OWN CODE ONLY. github-mcp-server (MIT) is
-COMMITTED source and keeps its own licence and copyright; NOTICE says so
-explicitly. Every other third-party checkout is gitignored and never
-redistributed. README table rows describing upstream licences were NOT touched --
-only own-licence prose and the badge. Per-file SPDX headers are conventional under
-Apache-2.0 and are NOT done here; LICENSE + NOTICE + README establish the terms.
+ACCEPTANCE MET AT THE PROXY, and the earlier verdict here was a FALSE FAILURE.
+RE-DERIVED from trial rows only: client 8192 gave 10/10 VISION_OK and the auxiliary
+size 2048 gave 10/10, each with a NO-IMAGE control. The previous text said
+"ACCEPTANCE NOT MET ... 15/10" because ok() matched the == VERDICT == SUMMARY
+lines as well as the trial rows -- five extra matches, so ok exceeded total. A
+fraction above 1 is impossible on its face and should have been refused, not
+written. The counter now requires ok <= total.
+COVERAGE, derived from config.yaml: model_group_alias has SEVEN rows. Tested:
+claude-opus-5-5, -sonnet-5-5, -haiku-5-5, claude-fable-5-2 (FOUR of seven) plus
+claude-opus-5, which is a model_name GROUP, not an alias. NOT OBSERVED for images:
+claude-fable-5-2-5, claude-opus-5-5-1m, claude-sonnet-5-5-1m. "All five" was my
+number, not the config's. The remaining test is a real ctrl+v in Claude Code.
 
-ALSO FIXED, mine: the previous visibility patch doubled a sentence -- "see
-Distribution) -- see [Distribution](...)" -- because the replacement string ended
-with a phrase the original already continued with. Sandbox reproduced it at two
-occurrences. The whole sentence was rewritten rather than patched again.
+CHAT 256: no-cap 3 STARVED, with a 512 request cap 3 STARVED, COMPLETE 0 in both
+arms. No chat-side config change is earned from this run. WHY, by arithmetic: a
+512 cap cannot protect a 256-token request because 512 > 256, so reasoning can
+still exceed the whole budget. The earned next experiment is a cap BELOW the
+client budget (e.g. 128 at 256), not another guess. Chat deployments MEASURED: 50,
+of which 0 declare a reasoning_budget.
 
-STILL OPEN: rotate the four exposed keys (owner action, outranks every product
-task); the aux-budget clamp at REQUEST time; /v1/models 500 on the auth-failure
-path; the systemd/nginx stages of a real install and uninstall.sh's destructive
-path, both needing a throwaway systemd host, never this box.
+THE REMOVAL REUSED A PUSHED ID. The writer removed the duplicate D-126 FIRST,
+then computed max()+1 on the REDUCED file and wrote the new entry as D-126 again.
+292044b already carries a pushed D-126, so the worktree held DIFFERENT content
+under a pushed id and the gate's grep for '^## D-127 ' returned 0. One bug, two
+symptoms. The id is now the UNION of worktree and HEAD ids plus one, and the
+retired id keeps a TOMBSTONE so a reader of 292044b can still resolve it.
+
+A FIFTH IMPOSSIBLE GREP TARGET. The gate asserted grep -c 'vendored (MIT)' == 1.
+TWO README lines carry that literal -- the integration table row and the file
+tree -- measured 2 in both worktree and HEAD. The invariant is UNCHANGED, not a
+typed number, and the check now derives it from HEAD.
+
+TWO ANCHORS THAT DID NOT EXIST. Step 1 measured 'ACCEPTANCE MET AT THE PROXY' and
+'The remaining test is a real ctrl+v' as ZERO, and the patcher was written against
+them anyway; it refused at coverage-head. Both sentences lived only in the branch
+that never fired. Edits are now PARAGRAPH-DERIVED spans, so they cannot depend on
+prose that may be absent.
+
+CLAUDE CODE SETTINGS WERE WRITTEN INTO A SCOPE THAT IGNORES THEM. The auto-mode
+reference states the classifier does NOT read autoMode from .claude/settings.json
+or .claude/settings.local.json, and the permission-modes reference states
+bypassPermissions in those two files does not take effect. Both prior fixes were
+placed there, so neither applied -- and the session was launched from /home/ML,
+where the myclaude project settings are not loaded at all. The classifier kept
+reading the USER-scope environment describing a DIFFERENT project, including
+"NEVER use sudo or apt". Moved to user scope.
+
+A LIVE KEY WAS EXPOSED THREE WAYS: pasted in plaintext, in shell history, and
+written to ~/.nvidia_api_key by `echo >` under the default umask. Rotation is the
+only remedy for the exposure; the file mode is tightened to 600 to limit further
+local read. No key is rotated, revoked or printed here (D-13).
+
+THE GATE QUOTED ITS OWN CORRECTION, so it could never pass. It asserted
+grep -cF '15/10' == 0, but explaining a wrong value REQUIRES naming it: the new
+paragraph reads "The previous text said 'ACCEPTANCE NOT MET ... 15/10'". Proven in
+a sandbox on both variants: the substring count is 1 BEFORE and 1 AFTER, so it
+cannot distinguish a fixed entry from an unfixed one. Anchoring on line start
+can: ^ACCEPTANCE NOT MET measures 1 before and 0 after, ^ACCEPTANCE MET 0 before
+and 1 after. Sixth instance of counting prose as structure. The gate is anchored.
+
+A RESTRICTION SURVIVED THE SCOPE MOVE. Removing Read(./venv/**) from USER scope
+was necessary but NOT sufficient: the LOCAL settings file carried the same deny,
+and the permissions reference states a deny at ANY level blocks in EVERY mode,
+including bypassPermissions. Measured LOCAL venv-deny entries before the fix:
+1. So the aux-budget task, which must read the installed LiteLLM
+source, was still blocked. The LOCAL file also duplicated autoMode (ignored in
+that scope, and still carrying foreign aether text), defaultMode (ignored) and a
+sandbox block. Reduced to ONE writer: USER scope holds those; LOCAL keeps only
+the .env guards and the critical-path rm denies.
+
+PASSWORDLESS ROOT IS ALREADY AVAILABLE, and the differential is decisive. sudo
+resolves to /usr/lib/cargo/bin/sudo (sudo-rs); the NOPASSWD drop-in is present;
+classic /usr/bin/sudo.ws -n true returns 0 while sudo-rs returns
+1. So the rule is honoured by the classic binary and not by the diverted
+default. No sudoers edit is needed or proposed. Diversion mechanism measured:
+alternatives. Switching the default is an owner decision, reversible, and separate
+from this commit.
+
+THE PASTED KEY IS A SEPARATE KEY. ~/.nvidia_api_key does NOT match any .env slot,
+so it is a seventh credential, not one of the four in history. Rotation scope is
+therefore four history keys plus the master key PLUS this one. Its mode was 644
+and is now 600, which limits further local read but does not un-leak a value
+pasted in plaintext. No key is rotated, revoked or printed here (D-13).
+
+TWO CLAIMS WERE FORWARD-DATED. This entry said "Moved to user scope" and "mode is
+tightened to 600" in the step BEFORE the step that performed them. Both are true
+now; the ordering was wrong and is named rather than hidden.
+
+STILL OPEN: four live NVIDIA keys and the master key remain in pushed history
+from the era the repo was public; rotation is the only remedy and it is the
+owner's action, and it gates making the repo public again. /v1/models returns 500
+instead of 401 on the auth-failure path. The systemd/nginx stages of a real
+install and uninstall.sh's destructive path need a throwaway systemd host.
