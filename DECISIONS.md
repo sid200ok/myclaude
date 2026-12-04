@@ -141,6 +141,7 @@ Corrections are marked in place; the LATEST marker governs.
 - **D-127** — A span comparator that keeps the separator can never find a duplicate.
 - **D-128** — A probe whose fallback cannot fire, and a selector that can pick the symlink it replaces.
 - **D-129** — The metric was part of the result, and choosing it wrong erased a fix.
+- **D-130** — Recall is a search problem. A proxy has no weights to censor.
 
 ---
 
@@ -5948,3 +5949,71 @@ separate pasted key. Rotation is the owner's action. Also open: /v1/models 500
 instead of 401 on the auth-failure path; ACQUIRE stays 258 with no p95; and the
 systemd/nginx install stages plus uninstall.sh's destructive path, both needing
 a throwaway systemd host, never this box.
+---
+## D-130 -- Recall is a search problem. A proxy has no weights to censor.
+Measured on the host and in a sandbox. The owner asked for an "agentic AI model
+inside MyClaude", uncensored, learning from Claude Code, with strong memory
+recall and per-response model attribution.
+
+THE CATEGORY ERROR. Agency is the loop -- plan, act, observe -- and that loop is
+Claude Code. MyClaude is a ROUTER. Adding a model to a router does not create
+agency; it creates a second thing to keep alive. The request decomposes into
+three FEATURES: recall, attribution, availability fallback.
+
+THE CENSORSHIP REQUEST IS NOT BUILDABLE AS DESCRIBED, and the bypass half is
+declined. MyClaude holds no weights, so there is nothing in it to censor with;
+policy lives in the upstream model. What "auto-work when a model censors my
+prompt" specifies is a relay whose purpose is to defeat another system's safety
+decisions. Not written. The legitimate substitute is refusal TELEMETRY plus
+recall, because most refusals on authorised security work are CONTEXT failures,
+and supplying the programme and scope as facts addresses those honestly.
+
+RECALL NEEDS NO MODEL, and that is the whole finding. Recall over project facts
+is a SEARCH problem, not a generation problem. MEASURED: SQLite FTS5 + BM25
+answers in 0.014-0.261 ms with zero dependencies, no GPU and no weights; sqlite3
+is in sys.stdlib_module_names. Against that, a 4B local model needs 2-4 GiB while
+this box has 10953 MiB total, a 6571 MiB LiteLLM cap and therefore ~4382 MiB
+worst-case headroom -- competing with the proxy that carries the session.
+utils/recall.py is stdlib only, stores per-project under
+~/.local/state/myclaude/memory (outside git, so session content is never staged),
+and injects at most 3 notes / 600 chars.
+
+TWO DEFECTS MY OWN TEST FOUND BEFORE SHIPPING. (1) FTS5's porter tokenizer stems
+skipped->skip, but the >=2-shared-word gate did NOT stem and limit_req != limit,
+so a genuinely matching note was filtered out and a real nginx prompt got NO
+OUTPUT. words() now normalises both sides identically; after the fix the ranking
+also improved -- "option loop hung" returns the shift note first. (2) A poisoned
+note was injected as a fact. Data-framing mitigates but does not remove it, so
+the WRITE path is the trust boundary: add now refuses imperative/injection-shaped
+content with rc=2. Proven: the poison string refused, a benign fact stored,
+broken stdin rc=0 with zero bytes.
+
+ATTRIBUTION IS ALREADY DEFEATED BY LITELLM. The docs state the response body
+model is often restamped to match the client, and x-litellm-model-group is the
+model_name the client called, not litellm_params.model. Three deployments sit
+behind one alias here, so neither body nor group identifies which ran. Only
+x-litellm-model-id resolves the deployment row, and the group header is reported
+missing on STREAMING responses -- which is what Claude Code uses. Step 1 measures
+which headers actually arrive on this box, streaming and non-streaming, rather
+than assuming.
+
+HOOK CONSTRAINTS, from the reference: a hook that takes two seconds adds two
+seconds to every prompt, and at the timeout Claude Code cancels it and DISCARDS
+additionalContext. Above 10000 characters it files the text and passes only a
+path plus a 2000-char preview. It asks for factual statements, not imperative
+instructions, because imperative text can trip prompt-injection defences.
+Registered at USER scope with timeout 5; hooks run OUTSIDE the Bash sandbox, so
+no excludedCommands entry is needed.
+
+BUILD VS ENABLE, an owner decision: claude-mem is ALREADY in vendor.lock.json
+(Apache-2.0, 983471 KB) and does recall plus transcript learning. The stdlib
+version ships because it is auditable, has no network path and cannot drift.
+LIMITATION named: BM25 ranks shared terms, not meaning; it will miss a paraphrase
+that shares no words.
+
+STILL OPEN, unchanged and still first: rotate the four exposed NVIDIA keys and
+the master key, plus the separate pasted key. Then the aux clamp, now EARNED --
+cap 128 at client 256 took answer-present from 0/3 to 3/3 and STARVED from 3 to 0.
+Then /v1/models 500 on the auth-failure path, ACQUIRE re-derivation once a p95
+exists, and the systemd/nginx install plus uninstall acceptance on a throwaway
+host, never this box.
