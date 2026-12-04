@@ -931,7 +931,7 @@ selftest() {
     local c d before after kept nkeys kfile ki grc
     for c in real placeholder absent; do
         d="$tdir/$c"; mkdir -p "$d"
-        # D-137: the fixture must AGREE with the ONE writer. keys.sh refuses a
+        # D-136: the fixture must AGREE with the ONE writer. keys.sh refuses a
         # requested count that differs from the live count (D-135), and the
         # real case holds ONE key while the fixture asked for SIX. MEASURED in
         # a sandbox: rc=1, "REFUSE --keys 6: .env already holds 1 REAL key(s)".
@@ -949,7 +949,7 @@ selftest() {
             placeholder) printf 'NVIDIA_API_KEY_1="nvapi-placeholder-replace-with-your-key-1"\n' > "$d/.env";;
         esac
         before="$( [ -f "$d/.env" ] && sha256sum "$d/.env" | cut -c1-12 || echo none )"
-        # D-137: the subshell was UNGUARDED and its output DISCARDED. Under
+        # D-136: the subshell was UNGUARDED and its output DISCARDED. Under
         # set -euo pipefail a failing subshell EXITS the script, so the refusal
         # became a silent abort: last row ".env mode 600", rc=1, no verdict and
         # no FAIL row. Capture the rc AND the writer's own message.
@@ -976,7 +976,7 @@ selftest() {
         if [[ "$c" == "real" ]]; then
             [[ "$before" == "$after" && "$kept" == "1" ]] && _ok "real .env PRESERVED byte-for-byte" || _bad "real .env was modified"
         else
-            # D-137: kept==0 was written for the OLD heredoc, which regenerated
+            # D-136: kept==0 was written for the OLD heredoc, which regenerated
             # PLACEHOLDERS. The ONE writer now COLLECTS the supplied keys, so a
             # correct regeneration holds nkeys TEST keys and NO placeholder.
             # MEASURED: kept=6 against want 0 -- the assertion was inverted.
