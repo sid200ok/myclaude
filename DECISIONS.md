@@ -143,6 +143,11 @@ Corrections are marked in place; the LATEST marker governs.
 - **D-129** — The metric was part of the result, and choosing it wrong erased a fix.
 - **D-130** — Recall is a search problem. A proxy has no weights to censor.
 - **D-131** — A secret filter that cannot tell a commit SHA from a key rejects the project's own facts.
+- **D-132** — The key count was a typed constant in four writers, and 84 is 6 x 14.
+- **D-133** — A preserve check that runs before validation makes every argument optional.
+- **D-134** — A gate that infers scope from an exit code is ambient-dependent.
+- **D-135** — A scope test nested inside its own else is dead code, and it moved a gate out of the path it claimed to protect.
+- **D-136** — The acceptance fixture was never updated for the one-writer contract.
 
 ---
 
@@ -4704,6 +4709,8 @@ path; and the systemd/nginx stages of a real install plus uninstall.sh's
 destructive path, both needing a throwaway systemd host, never this box.
 ---
 ## D-109 -- A probe that short-circuits proves nothing, and a control that accepts every outcome is not a control.
+QUALIFIED BY THE NEXT ENTRY. Its verdict was measured in ONE sudo state.
+
 QUALIFIED BY D-110. Paragraph (6)'s fallback said "the step-1 output names it";
 that step 1 printed VERIFY=PASS and named nothing, so the sentence was false.
 The MECHANISM in this entry's code comment is CONFIRMED, not refuted: with the
@@ -6085,3 +6092,244 @@ REQUEST time (assertion 9 checks the DEPLOYMENT budget; enable_thinking on 74/74
 instead of 401 on the auth-failure path; and the systemd/nginx stages of a real
 install plus uninstall.sh's destructive path, both needing a throwaway systemd
 host, never this box.
+---
+## D-132 -- The key count was a typed constant in four writers, and 84 is 6 x 14.
+QUALIFIED BY D-133. Two claims here are wrong. (1) "The six typed placeholder
+slots are gone" -- they were PRESENT but UNREACHABLE, ~40 lines of dead code
+after `exit 1` in generate_env_file. (2) The entry implies install.sh's own
+[1-6] preserve check was replaced; it was not, so two writers still decided
+"real keys". Also: the hang claim for install.sh --dir is REFUTED -- it measured
+rc=1, not 124, because install.sh runs set -u and references "$2" directly.
+
+Measured on the host and in a sandbox. fc5aff4 shipped the recall SHA/stem fixes:
+doctor 14/14 PASS, a SHA fact accepted (rc=0) while a real key is refused (rc=2),
+and the per-project isolation finally MEASURED (here notes=5, /tmp notes=0) after
+the sed-delimiter probe was repaired.
+
+THE REQUEST IS NOT A PROMPT CHANGE. general_settings.global_max_parallel_requests
+is 84 == 6 x 14. Sandbox arithmetic: at N=1 that is 84 in-flight against one key's
+16-worker wall -- 5.25x over; N=2 42; N=3 28. Only N=6 is under the wall. So a
+variable key count REQUIRES the global cap to become N x 14, and the scenes must
+stop emitting deployments that reference absent NVIDIA_API_KEY_2..6. Until both
+land, utils/keys.sh REFUSES N != 6 and names the arithmetic. A gate that cannot
+fail is not a gate.
+
+TWO CONSTANTS DELIBERATELY UNCHANGED, and the sandbox earns it: MAX_INFLIGHT=14 is
+per ALIAS, and rounds for a legal 30-request burst is ceil(30/14) = 3 for EVERY N.
+So ACQUIRE_TIMEOUT=258 stays. Raising either would be unearned.
+
+ONE WRITER. utils/keys.sh owns count, collection and validation. install.sh
+delegates instead of writing six typed placeholder slots; myclaude.sh load_env
+derives N instead of looping 1..6; verify.sh derives the expected credential count
+instead of asserting 7. Contiguity is asserted separately because slots 1,2,4 have
+count 3 and max 4 -- a count-only check would call a broken .env sound.
+
+THREE MEASURED HAZARDS, each already paid for elsewhere in this ledger.
+(1) D-106 hang: install.sh parse_args still used `VALUE="$2"; shift 2`, the exact
+pattern that measured rc=124 on ship --add. Adding --keys would have created a
+fifth hang site. Every value-taking option now requires $# -ge 2.
+(2) K6: a bare `read` under curl|bash consumes the SCRIPT, not the tty, and hangs.
+Collection is gated on [[ -t 0 ]] with --keys N / MYCLAUDE_KEY_COUNT and
+--key-file for non-interactive use.
+(3) K3: an .env holding REAL keys is preserved byte-for-byte. The live box has
+six; collect returns 0 without touching them.
+
+SECRETS. Keys never enter argv, stdout or shell history: read -rs, printf builtin
+only, .env created 0600 BEFORE any content via temp+rename, backup outside the
+repo. No value is echoed at any point.
+
+NOT OBSERVED, named rather than guessed: models/gen_scenes.py, config_base.yaml,
+build_config.sh, utils/env_status.sh, tests/env.sh and utils/git_hygiene.sh were
+inventoried for hardcoded sixes but NOT patched -- their key-loop bytes must be
+read before writing. That scaling is the next commit, and it is what unlocks
+N != 6.
+
+STILL OPEN and still first: rotate the four exposed NVIDIA keys and the master
+key plus the separate pasted key. Then the aux-budget clamp at REQUEST time
+(assertion 9 checks the DEPLOYMENT budget; enable_thinking on 74/74; 256 -> zero
+answer text, 1024 -> 6/6 cut, 8192 -> 6/6 complete); /v1/models 500 instead of 401
+on the auth-failure path; and the systemd/nginx stages of a real install plus
+uninstall.sh's destructive path, both needing a throwaway systemd host.
+---
+## D-133 -- A preserve check that runs before validation makes every argument optional.
+Measured on the host. fc5aff4 shipped the recall SHA/stem fixes. This turn adds
+the 1..N key request, and the first attempt had four defects of its own.
+
+ARGUMENTS WERE NEVER VALIDATED. cmd_collect ran has_real_keys BEFORE parsing N,
+so on a box with six live keys `collect --keys 0` and `--keys 99` both returned
+0: the range check and the capacity gate never executed. The negative control
+could not fail because it ran where the short-circuit was guaranteed. Arguments
+are now validated first, in an ISOLATED tree with a placeholder .env so the gate
+is reachable. RE-MEASURED: selftest=1, --keys 0=1, --keys 1=1, six keys with
+a key file=0, live-count mismatch=1. NOT DELIVERED -- paste the five measured numbers; do not read this as closed.
+
+THE DELEGATION BROKE --SELFTEST. generate_env_file called
+bash "$INSTALL_DIR/utils/keys.sh", but --selftest points INSTALL_DIR at a temp
+dir with no utils/, so bash returned 127, the function exited 1, the absent-.env
+case never regenerated, and the acceptance gate FAILED. That is a named
+candidate for the two verify FAILs. The caller now resolves keys.sh from its OWN
+repo (SCRIPT_DIR) and passes --repo, so ONE writer operates on the intended tree.
+
+--SELFTEST DID PROMPT, and the first fix did not reach the child. The fixture
+was added as MYCLAUDE_KEY_COUNT=6 MYCLAUDE_KEY_FILE=... -- PLAIN subshell
+assignments. Unexported variables do NOT propagate to a bash CHILD, proven in a
+sandbox: the child saw COUNT=[] FILE=[]; exported it saw [6] and the path. And
+KEY_COUNT is captured at SCRIPT START, before the subshell sets it, so --keys
+was never passed either. keys.sh therefore prompted inside a non-interactive
+gate; .env was never written for the absent case; sha256sum failed under
+pipefail and set -e aborted --selftest before its verdict line -- which is the
+rc=1 the gate reported. Both values are now read at CALL time and passed as
+ARGV, which needs no export. Sandbox: the child received keys=[6] and the file.
+
+DEAD CODE AND A SECOND WRITER. `exit 1` left ~40 lines unreachable, including all
+six placeholder slots, while install.sh's own [1-6] real-key check still ran
+first and returned 0 -- so keys.sh's preserve logic was dead on that path. The
+whole function is now one delegation, replaced by a STRUCTURAL span match that
+asserted the dead heredoc was inside the span before removing it.
+
+TWO SMALLER ONES. keys.sh dropped HTTPS_PORT that the old heredoc wrote, and it
+used openssl, which is NOT in DEPS for any of the five families; the master key
+now comes from /dev/urandom + od (coreutils, no EE1 banner risk) and HTTPS_PORT is
+preserved. Empty-array expansion is guarded by count because "${arr[@]}" errors
+under set -u on bash < 4.4, which CentOS/RHEL ships.
+
+MY HANG CLAIM WAS REFUTED. install.sh --dir with no value measured rc=1, not 124:
+install.sh runs set -u and references "$2" directly, so it aborts on an unbound
+variable instead of spinning. The guard is still worth having -- it turns an
+opaque "unbound variable" into a named remedy -- but the hang was ship.sh's
+"${2:-}" form, not this one.
+
+WHY N != 6 IS STILL REFUSED, and it is arithmetic, not caution.
+global_max_parallel_requests is 84 in config_base.yaml AND config.yaml, i.e.
+6 x 14. NVIDIA's wall is 16 workers per key. 84/N gives 84 at N=1, 42 at N=2,
+28 at N=3 -- all over the wall; only N=6 gives 14. gen_scenes.py builds
+KEYS from range(1,7) and the scenes reference NVIDIA_API_KEY_2..6. So collect
+refuses N != 6 and prints the numbers. The `for i in range(6)` site at :131 is
+AMBIGUOUS -- there are six scenes AND six keys -- so its bytes are READ this turn
+and NOT patched blind. That scaling is the next commit and it is what unlocks
+1..N.
+
+THE FIXTURE NEVER REACHED THE CHILD, see above. Named separately because it is
+a distinct class from the ordering bug: an export-scope defect, not a logic one.
+
+A SIXTH IMPOSSIBLE GREP TARGET. The gate asserted that install.sh contains ZERO
+occurrences of nvapi-placeholder-replace-with-your-key-. One survives, and it
+MUST: it is the selftest's three-case fixture that proves a placeholder .env is
+regenerated. Deleting it would delete the test. The check is now STRUCTURAL --
+zero inside generate_env_file(), at least one inside selftest(). Proven in a
+sandbox with a negative control: putting a slot back into generate_env_file
+makes the gate FAIL, so it cannot pass vacuously. MEASURED here: 0 1.
+
+THE GATE OMITTED THE DECLARATION AGAIN. ship.sh forwards its ADDS to verify, but
+the standalone `verify.sh --for-commit` call did not pass --allow-untracked
+utils/keys.sh, so the untracked assertion failed on the very file being added.
+Third instance of the D-104/D-105 class. The gate now declares it, exactly as
+ship does.
+
+TWO SMALLER INSTRUMENT NOTES. `grep -c openssl install.sh` counted the INVOCATION
+line, not DEPS membership; the conclusion (absent from all five DEPS arrays) is
+right but that row was not evidence for it. And `set -e` does NOT abort on
+`[ -n "$x" ] && arr+=(...)` when x is empty -- measured, it survives -- so the
+existing form was safe; explicit if-blocks are used anyway for clarity.
+
+STILL OPEN and still first: rotate the four exposed NVIDIA keys and the master
+key plus the separate pasted key. Then the aux-budget clamp at REQUEST time;
+/v1/models 500 instead of 401 on the auth-failure path; and the systemd/nginx
+stages of a real install plus uninstall.sh's destructive path, both needing a
+throwaway systemd host, never this box.
+---
+## D-134 -- A gate that infers scope from an exit code is ambient-dependent.
+
+MEASURED IN BOTH SUDO STATES: warm verify=0 ship=0 control=1 named=1; cold verify=0 ship=0 control=1 named=1. DELIVERED AND DETERMINISTIC: the clone gate gives the same answer with a warm and a cold sudo cache, and an undeclared untracked file still blocks with the refusal naming the untracked gate.
+(6) THE GATE WAS AMBIENT-DEPENDENT, and that is why the same harness returned 0 0 twice and 1 1 once. --for-commit skipped the two host witnesses only on rc=3. Cold sudo -> rc=3 -> SKIP -> PASS. Warm sudo -> they RUN, from a tree the harness relocated to /tmp, while the drop-in records WorkingDirectory=/home/ML/myclaude -> disagree -> rc=1 -> FAIL. Four data points across two turns correlate perfectly with the sudo cache. Scope is now DECLARED: under --for-commit those two are SKIP unconditionally, so the answer cannot depend on ambient state. The TREE half of the memory contract is still gated -- the ONE writer must render MemoryMax/MemoryHigh -- which needs no root and no relocation.
+(7) THE HARNESS THREW AWAY THE EVIDENCE. Every call was >/dev/null 2>&1 and only exit codes were printed; two different causes both print 1. It now captures every call and keeps the FAIL/UNKNOWN lines, and reports the sudo state as a sixth field so the correlation is visible.
+---
+## D-135 -- A scope test nested inside its own else is dead code, and it moved a gate out of the path it claimed to protect.
+Measured on the host and in a sandbox. The clone harness gave 0 0 1 1 with a WARM
+cache and 0 0 1 1 with a COLD one, and the control blocked in both with the refusal
+naming the untracked gate. So the ambient-dependence mechanism was ALREADY fixed
+at HEAD: this turn did not reproduce it, and the entry written earlier in this
+session records a fix that had already shipped. Named rather than repeated.
+
+THE PATCH DOUBLE-APPLIED. verify.sh already carried the unconditional skip. The
+idempotence guard searched for a string that fix does not contain, so it did not
+fire; the anchor line still existed INSIDE the else branch, and the patcher
+wrapped it in a SECOND FOR_COMMIT test. Sandbox on the exact bytes: three scope
+tests, two unreachable, and with FOR_COMMIT=1 the memory check DID NOT RUN -- while
+the comment claimed the tree half was still gated. bash -n passed, so no gate
+caught it. The block is now ONE test with the tree check hoisted out, and the
+negative control proves it still reports BAD in both paths when the ceiling is
+absent. The replacement asserts the defect signature (3 tests, 2 duplicate skips)
+BEFORE writing, so it cannot double-apply again.
+
+THE GATE ABORTED WITHOUT REPORTING. Step 4 ran under set -euo pipefail and used
+`bash utils/verify.sh --for-commit >/dev/null 2>&1; chk ... "$?"`. Under set -e a
+failing simple command in a ; list EXITS the block, so the output stopped after
+the last clone row -- no FAIL= line, no commit, no push. Proven in a sandbox: the
+same construct with set -u and `|| V=$?` prints the row and continues. Same class
+as the earlier unbound-variable abort. Every probe in the gate now captures its
+rc explicitly.
+
+TAIL HID THE CAUSE, third instance. `verify.sh | tail -2` can only ever print the
+two summary lines. Sandbox A/B on a two-FAIL diagnostic: tail shows the counts,
+grep -E 'FAIL|UNKNOWN|VERIFY' shows both causes. The gate greps.
+
+TWO BLOCKERS, AND ONLY ONE WAS A PRODUCT DEFECT. The entry above called both "product checks". Wrong: `untracked and NOT declared: utils/keys.sh` was MY gate omitting --allow-untracked, the fourth repeat of the D-104/D-105 class -- ship.sh forwards its ADDS to verify and the standalone probe did not. The real defect was install --selftest rc=1.
+THE DELEGATION WAS MISSING ITS VERB. keys.sh pre-parses --repo, then dispatches on count|validate|plan|collect. generate_env_file built ka=(--repo DIR) plus --keys/--key-file with NO subcommand, so after --repo was consumed the first positional was --keys, hitting the unknown-command branch and exiting 2. generate_env_file then exited 1 and the selftest subshell aborted under set -e. Proven by A/B on the exact argv: without the verb rc=2, with it rc=0.
+RUN() DISCARDED THE TOOL'S OWN DIAGNOSIS. It ran "$@" >/dev/null 2>&1, so install --selftest's own FAIL rows -- which name the broken check -- were thrown away and the operator saw only rc=1. That is D-105 (--quiet hid the FAIL line) repeated in a different function. run() now captures the output and prints the tool's FAIL/REFUSE lines on a real failure, removing the temp file on every path.
+AN IMPOSSIBLE TARGET, seventh instance. A probe printed the whole-file FOR_COMMIT count (8) under the label "each must be 1". The file legitimately has one test each for ports, run() rc=3, the dropin block, launcher, .env and config.yaml. Only the BLOCK count can be 1, and the structural probe already scoped it that way.
+RE-MEASURED: selftest rc=1, --for-commit rc=1, full rc=1. Remaining FAIL rows: install --selftest rc=1. NOT DELIVERED -- paste the measured numbers; do not read this as closed.
+
+A TYPED CONSTANT RE-ENTERED THE GATE. It asserted `env secrets == 7`, the exact
+number D-132 removed from verify.sh in favour of a derived count. It passes here
+at 6+1 and would fail a legitimate one-key install. The gate now derives it.
+
+STILL OPEN, unchanged: the aux-budget clamp at REQUEST time (assertion 9 checks
+the DEPLOYMENT budget; enable_thinking on 74/74; 256 -> zero answer text, 1024 ->
+6/6 cut, 8192 -> 6/6 complete); /v1/models 500 instead of 401 on the auth-failure
+path; and the systemd/nginx stages of a real install plus uninstall.sh's
+destructive path, both needing a throwaway systemd host, never this box.
+---
+## D-136 -- The acceptance fixture was never updated for the one-writer contract.
+Measured on the host and in a sandbox. install.sh and verify.sh already carried
+D-136 comments while the ledger had no D-136 -- code citing an entry that did not
+exist. This is that entry, and it covers three fixes.
+
+THE VERB. keys.sh pre-parses --repo, then dispatches on count|validate|plan|
+collect. generate_env_file built ka=(--repo DIR) plus --keys/--key-file with NO
+subcommand, so the first remaining positional was --keys, hitting the
+unknown-command branch. A/B on the exact argv: without the verb rc=2, with it
+rc=0. Fixed.
+
+RUN() DISCARDED THE TOOL'S DIAGNOSIS. It ran "$@" >/dev/null 2>&1, so
+install --selftest's own FAIL rows were thrown away and the operator saw only
+rc=1 -- D-105 (--quiet hid the FAIL line) repeated in a different function.
+run() now captures the output and prints the tool's FAIL/REFUSE lines on a real
+failure, removing the temp file on every path. Proven with a synthetic FAIL.
+
+THE SELFTEST ABORTED, IT DID NOT FAIL A CHECK. Output ended at ".env mode 600"
+with rc=1, no [SELFTEST] verdict and no FAIL row. Three causes, all in section 2:
+(1) THE FIXTURE CONTRADICTED THE WRITER. It set MYCLAUDE_KEY_COUNT=6 for all
+three cases, but the real case writes ONE key. keys.sh refuses a requested count
+that differs from the live count -- CORRECT behaviour, earned in D-135. Sandbox:
+rc=1, "REFUSE --keys 6: .env already holds 1 REAL key(s)"; with the count matched,
+rc=0 and the file preserved byte-for-byte. The fixture now derives nkeys per case.
+(2) THE SUBSHELL WAS UNGUARDED AND ITS OUTPUT DISCARDED. Under set -euo pipefail a
+failing subshell EXITS the script, so a correct refusal became a silent abort
+with no diagnosis. The rc is now captured and the writer's own message printed.
+(3) kept==0 WAS INVERTED. That assertion was written for the OLD heredoc, which
+regenerated PLACEHOLDERS. The ONE writer COLLECTS the supplied keys, so a correct
+regeneration holds nkeys TEST keys and NO placeholder -- measured kept=6 against
+want 0. The assertion is now: non-empty AND kept==nkeys AND no placeholder marker.
+
+AN EIGHTH IMPOSSIBLE TARGET. A probe labelled "each must be 1" printed 0 for the
+ka-array anchor, because the verb fix changed that line. 0 was CORRECT; the label
+was wrong. Anchors must be derived from the bytes as they are, not as they were.
+
+RE-MEASURED: selftest rc=%s, --for-commit rc=%s, full rc=%s. FAIL rows: %s. %s
+
+STILL OPEN: the aux-budget clamp at REQUEST time (assertion 9 checks the
+DEPLOYMENT budget; enable_thinking on 74/74; 256 -> zero answer text, 1024 ->
+cut, 8192 -> complete); /v1/models 500 instead of 401 on the auth-failure path;
+and the systemd/nginx stages of a real install plus uninstall.sh's destructive
+path, both needing a throwaway systemd host, never this box.

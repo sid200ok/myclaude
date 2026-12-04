@@ -229,7 +229,23 @@ run() {
   # VERDICT, ship refused, and the agent handed the owner "sudo -v" to paste.
   # That is the manual hand-off this tool exists to remove.
   local rc=0
-  "$@" >/dev/null 2>&1 || rc=$?
+  # D-136: run() discarded the tool's OWN diagnosis. install --selftest
+  # prints "FAIL <check>" rows naming exactly what broke; verify threw them
+  # away and reported only rc=1. That is the D-105 defect (--quiet hid the
+  # FAIL line) repeated in a different function. Capture, and on a real
+  # failure print the tool's own FAIL/REFUSE lines. Temp file removed on
+  # every path -- D-104's hygiene lesson.
+  local _o=""
+  _o="$(mktemp /tmp/mcrun.XXXXXX 2>/dev/null || true)"
+  if [ -n "$_o" ]; then
+    "$@" >"$_o" 2>&1 || rc=$?
+  else
+    "$@" >/dev/null 2>&1 || rc=$?
+  fi
+  if [ "$rc" -ne 0 ] && [ "$rc" -ne 3 ] && [ -n "$_o" ]; then
+    grep -E 'FAIL|REFUSE|Traceback|Error' "$_o" 2>/dev/null | head -5 | sed 's/^/      /' || true
+  fi
+  [ -n "$_o" ] && rm -f -- "$_o"
   case "$rc" in
     0) ok "$label" ;;
     3) if [ "$FOR_COMMIT" -eq 1 ]; then
@@ -258,12 +274,36 @@ run() {
 # FAIL row names it; cold it returns 3 and is skipped. The unconditional skip
 # is the fix for THAT measured mechanism.
 # Full verify still runs both tools.
+# D-134: ONE scope test, and the TREE check runs in BOTH paths.
+# MEASURED DEFECT: the previous patch nested a second FOR_COMMIT test inside the
+# else branch of this one. Sandbox on the exact bytes: with FOR_COMMIT=1 only the
+# two SKIP rows ran and the memory check did NOT run; two skip branches were
+# unreachable; bash -n passed, so no gate caught it. The tree half needs neither
+# root nor a published port, so it is hoisted OUT of the scope test.
 if [ "$FOR_COMMIT" -eq 1 ]; then
   skip "dropin --verify-only (host runtime; out of scope for a commit)"
   skip "edge_state --quiet (host runtime; out of scope for a commit)"
 else
-  [ -x utils/dropin_apply.sh ] && run "dropin --verify-only" utils/dropin_apply.sh --verify-only || unk "dropin_apply.sh absent"
-  [ -x utils/edge_state.sh ]   && run "edge_state --quiet"   utils/edge_state.sh --quiet     || unk "edge_state.sh absent"
+  if [ -x utils/dropin_apply.sh ]; then
+    run "dropin --verify-only" utils/dropin_apply.sh --verify-only
+  else
+    unk "dropin_apply.sh absent"
+  fi
+  if [ -x utils/edge_state.sh ]; then
+    run "edge_state --quiet" utils/edge_state.sh --quiet
+  else
+    unk "edge_state.sh absent"
+  fi
+fi
+# TREE half of the memory contract: the ONE writer must render the ceiling.
+# No root, no relocation, no published ports -- so it gates a commit too.
+# Negative control proven: with no Memory line it reports BAD in BOTH paths.
+if [ -f utils/dropin_apply.sh ]; then
+  if grep -qE '^[[:space:]]*Memory(Max|High)=' utils/dropin_apply.sh 2>/dev/null; then
+    ok "dropin writer renders MemoryMax/MemoryHigh"
+  else
+    bad "dropin writer renders NO memory ceiling"
+  fi
 fi
 [ -f utils/nginx_lint.sh ]   && run "nginx render lint"    bash utils/nginx_lint.sh        || unk "nginx_lint.sh absent"
 # D-104: --selftest hardcodes TMPDIR=/tmp. Inside the sandbox that is
@@ -334,7 +374,15 @@ else unk "DECISIONS.md absent"; fi
 
 say "== 7. SECRETS (counts only, never values) =="
 if [ -f .env ]; then
-  eq "env credentials" "$(grep -cE '^(NVIDIA_API_KEY_[1-6]|LITELLM_MASTER_KEY)=' .env)" "7"
+  # D-132: 7 was typed (6 keys + master). With a variable key count that fails
+  # a CORRECT system. Derive the expectation from .env's own max index + 1, and
+  # assert CONTIGUITY separately so the check can still fail.
+  _kn="$(bash utils/keys.sh count 2>/dev/null || true)"
+  case "$_kn" in ''|*[!0-9]*) bad "cannot derive key count from .env" ;;
+  *) eq "env credentials" "$(grep -cE '^NVIDIA_API_KEY_[0-9]+=' .env)" "$_kn"
+     eq "env key slots contiguous" "$(bash utils/keys.sh count >/dev/null 2>&1 && echo YES || echo NO)" "YES"
+     eq "env master key present" "$(grep -cE '^LITELLM_MASTER_KEY=' .env)" "1" ;;
+  esac
   eq "env port pins"   "$(grep -cE '^MYCLAUDE_(LITELLM|NGINX)_PORT=' .env || true)" "0"
   eq "env guard caps"  "$(grep -cE '^MYCLAUDE_(MAX_INFLIGHT|MAX_HOLD|ACQUIRE_TIMEOUT)=' .env || true)" "0"
   eq "env mode"        "$(stat -c %a .env)" "600"
