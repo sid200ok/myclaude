@@ -139,6 +139,7 @@ Corrections are marked in place; the LATEST marker governs.
 - **D-125** — gitignore protects the worktree, not the history. And MIT was already professional.
 - **D-126** — RETIRED: a byte-identical duplicate of D-125. ID never reused.
 - **D-127** — A span comparator that keeps the separator can never find a duplicate.
+- **D-128** — A probe whose fallback cannot fire, and a selector that can pick the symlink it replaces.
 
 ---
 
@@ -5865,3 +5866,47 @@ from the era the repo was public; rotation is the only remedy and it is the
 owner's action, and it gates making the repo public again. /v1/models returns 500
 instead of 401 on the auth-failure path. The systemd/nginx stages of a real
 install and uninstall.sh's destructive path need a throwaway systemd host.
+---
+## D-128 -- A probe whose fallback cannot fire, and a selector that can pick the symlink it replaces.
+Measured on the host. D-127 shipped 68a1990 with the acceptance verdict corrected
+and the settings reduced to one writer: LOCAL now holds only permissions (4 deny
+rules), USER holds autoMode, defaultMode and sandbox, and venv-deny is 0 in both.
+
+A VOID PIPE, fourth of its class. `dpkg-divert --list | grep -i sudo | sed ... ||
+printf none` printed NOTHING: grep exits 1 on no match, sed exits 0, so the
+fallback never fires. Proven in a sandbox on the exact construct. The conclusion
+(alternatives, not a dpkg diversion) is still correct because --display
+succeeded, but that row was not evidence. The rc is now captured separately.
+Same family as `sudo -n grep | sed || printf`, `grep -c || echo UNKNOWN` and
+`dpkg -S | head -1 || echo UNOWNED`.
+
+THE SUDO SELECTOR COULD PICK ITS OWN SYMLINK. The optional switch derived its
+target with `grep -E 'sudo\.ws$|/usr/bin/sudo$'`. /usr/bin/sudo IS the
+alternatives symlink -- measured, it points at /etc/alternatives/sudo. Sandbox on
+three plausible lists: cargo+sudo.ws picks sudo.ws; cargo-only picks nothing and
+refuses; a list containing /usr/bin/sudo picks THE LINK ITSELF, which is circular.
+The selector must exclude the Link path and accept only a regular setuid file.
+
+A CONSEQUENCE NEVER NAMED. update-alternatives --query lists sudoedit, visudo and
+the man pages as SLAVES of the sudo group. Switching sudo therefore switches
+visudo too -- and earlier in this arc visudo -c never listed the NOPASSWD drop-in
+because it was sudo-rs's visudo. That is material to the owner's decision and was
+absent from the plan. The switch remains OPTIONAL: --for-commit skips the two
+root checks by construction, so a cold cache ships, proven again by this commit's
+SKIP rows. Passwordless root is not a launch blocker.
+
+SCOPED: this turn's `sudo.ws -n true` rc=0 ran without a preceding sudo -k, so the
+cache state was unmeasured. The authoritative differential is the earlier turn
+that dropped the cache first and still measured classic 0 against sudo-rs 1.
+
+ALL SEVEN picker aliases measured: client 8192 gave 12/14 VISION_OK and 2048 gave 14/14, each trial with a NO-IMAGE control. NOT all-OK -- do not read this as closed; paste the verdict rows.
+
+AUX at client 256: cap=0 -> {'STARVED': 3}; cap=128 -> {'BUDGET_CUT': 3}; cap=64 -> {'BUDGET_CUT': 3}. No sub-budget cap demonstrably rescues the answer at this size; NO config change is earned from this run and none was made.
+
+STILL OPEN, and it outranks every product task: four NVIDIA keys appear in eight
+commits each and the master key in four, from the era this repo was public, plus
+a SEPARATE seventh key pasted in plaintext. Rotation is the owner's action and it
+gates making the repo public again. Also open: /v1/models 500 instead of 401 on
+the auth-failure path; ACQUIRE stays 258 because no p95 exists; and the
+systemd/nginx stages of a real install plus uninstall.sh's destructive path,
+both needing a throwaway systemd host, never this box.
