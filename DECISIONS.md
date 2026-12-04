@@ -148,6 +148,7 @@ Corrections are marked in place; the LATEST marker governs.
 - **D-134** — A gate that infers scope from an exit code is ambient-dependent.
 - **D-135** — A scope test nested inside its own else is dead code, and it moved a gate out of the path it claimed to protect.
 - **D-136** — The acceptance fixture was never updated for the one-writer contract.
+- **D-137** — A guard that forbids the string the explanation must quote can never pass.
 
 ---
 
@@ -6291,6 +6292,11 @@ path; and the systemd/nginx stages of a real install plus uninstall.sh's
 destructive path, both needing a throwaway systemd host, never this box.
 ---
 ## D-136 -- The acceptance fixture was never updated for the one-writer contract.
+
+CORRECTED BY D-137. The RE-MEASURED line below shipped with five literal
+%s placeholders and NO verdict: the body used %s while the substitution loop
+replaced the ST / V / FV / NAMES / VERD keys, and a trailing
+replace("%s","%s") was a no-op. The values are now rendered at write time.
 Measured on the host and in a sandbox. install.sh and verify.sh already carried
 D-136 comments while the ledger had no D-136 -- code citing an entry that did not
 exist. This is that entry, and it covers three fixes.
@@ -6326,7 +6332,63 @@ AN EIGHTH IMPOSSIBLE TARGET. A probe labelled "each must be 1" printed 0 for the
 ka-array anchor, because the verb fix changed that line. 0 was CORRECT; the label
 was wrong. Anchors must be derived from the bytes as they are, not as they were.
 
-RE-MEASURED: selftest rc=%s, --for-commit rc=%s, full rc=%s. FAIL rows: %s. %s
+RE-MEASURED: selftest rc=0, --for-commit rc=0, full rc=3 (sudo cold). FAIL rows: none. DELIVERED: selftest passes with a verdict line, all three cases named, and the live-count guard still refuses a mismatched request.
+
+STILL OPEN: the aux-budget clamp at REQUEST time (assertion 9 checks the
+DEPLOYMENT budget; enable_thinking on 74/74; 256 -> zero answer text, 1024 ->
+cut, 8192 -> complete); /v1/models 500 instead of 401 on the auth-failure path;
+and the systemd/nginx stages of a real install plus uninstall.sh's destructive
+path, both needing a throwaway systemd host, never this box.
+---
+## D-137 -- A guard that forbids the string the explanation must quote can never pass.
+Measured on the host and in a sandbox. 0391391 shipped the one-writer key feature.
+Every product measurement is GREEN: selftest rc=0, verify --for-commit rc=0,
+full rc=3 (sudo cold), clone verify=0 ship=0 control=1 names-untracked=1,
+edge 404x3, /health 200, .env 600 and owner-matched. The ledger repair still did
+not land, for the THIRD time, and each failure was a guard of mine.
+
+THE ABORT FIRES ONLY WHEN NOTHING IS WRONG, and that one is now FIXED. Under
+set -euo pipefail, NAMES="$(verify | grep -E '^   FAIL' | sed ... | paste ...)"
+inherits grep's exit 1 when verify PASSES: sed and paste exit 0, pipefail returns
+the rightmost NON-ZERO, the assignment inherits it and set -e kills the block
+before its first printf. MEASURED stage by stage: grep_rc=1, sed_rc=0, paste_rc=0;
+AS WRITTEN rc=1 with zero output, GUARDED reaches the writer. Every capture is
+now guarded and verify is run twice with its output reused. This turn the writer
+REACHED its measurements for the first time in three turns.
+
+THEN A THIRD IMPOSSIBLE GUARD. The replacement guard scanned the new entry for
+__[A-Z_]+__ and refused on __REPO_DIR__, __PORT__, __SERVICE_USER__,
+__INSTALL_DIR__ -- the four tokens the SCOPING paragraph NAMES AS EXAMPLES to
+explain why a global token-free gate is wrong. Sandbox on the exact paragraph:
+four flagged, can never pass. This is one class three times: a %s-free body
+guard, a %s-free span gate, and now a token-free body guard. Each forbade the
+very string the correction must quote.
+
+THE STRUCTURAL FIX: stop substituting. The entry is RENDERED directly from the
+measured values, so there is no placeholder class left to leak. The guard is
+POSITIVE -- each measured value must appear in its expected context -- and a
+sandbox negative control proves it catches a dropped value. A precise-key
+negative guard covers only the keys this writer once substituted, so quoted
+template names are not flagged.
+
+MY SANDBOX TESTED A DIFFERENT ARTEFACT. Last turn I validated a variant where the
+token names had been replaced by prose, then shipped a body that still contained
+them. Same class as D-95/D-96/D-97: the artefact tested was not the artefact
+written.
+
+SCOPING, EARNED BY MEASUREMENT. The whole ledger contains FIFTEEN legitimate
+double-underscore tokens quoted from the unit and nginx templates. A global
+substitution would rewrite them and a whole-ledger token-free gate would be
+impossible. The repair is scoped to D-136's span; the guard to this entry.
+
+A CASCADE, NOT FOUR FINDINGS. The gate reported four FAILs -- entry absent, line
+placeholders, missing verdict, token count -1 -- all downstream of the single
+REFUSE. The -1 sentinel is now handled as ABSENT rather than compared to 0, so
+one root cause produces one named failure.
+
+ATOMICITY HELD THREE TIMES. Every guard fired before mkstemp/os.replace, so
+DECISIONS.md was byte-unchanged and the gate correctly refused. Nothing was
+written on any of the three attempts.
 
 STILL OPEN: the aux-budget clamp at REQUEST time (assertion 9 checks the
 DEPLOYMENT budget; enable_thinking on 74/74; 256 -> zero answer text, 1024 ->
