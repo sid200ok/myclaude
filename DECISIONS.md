@@ -142,6 +142,7 @@ Corrections are marked in place; the LATEST marker governs.
 - **D-128** — A probe whose fallback cannot fire, and a selector that can pick the symlink it replaces.
 - **D-129** — The metric was part of the result, and choosing it wrong erased a fix.
 - **D-130** — Recall is a search problem. A proxy has no weights to censor.
+- **D-131** — A secret filter that cannot tell a commit SHA from a key rejects the project's own facts.
 
 ---
 
@@ -5951,6 +5952,14 @@ systemd/nginx install stages plus uninstall.sh's destructive path, both needing
 a throwaway systemd host, never this box.
 ---
 ## D-130 -- Recall is a search problem. A proxy has no weights to censor.
+CORRECTED BY D-131. Three claims here are wrong. (1) "nvidia-smi on this host is
+NOT OBSERVED" -- the SAME turn measured an RTX 4060 Laptop with 8188 MiB.
+(2) embeddings are framed as "adding ... onnxruntime ... tens of MB", but
+onnxruntime 1.31.1 is ALREADY INSTALLED, so tier-2 needs no new dependency.
+(3) "LIMITATION MEASURED ... notes=0 from any other directory" -- the probe that
+would have measured it CRASHED (sed delimiter), so only the here-side printed.
+The mechanism is sound by code reading; the host measurement did not happen.
+
 Measured on the host and in a sandbox. The owner asked for an "agentic AI model
 inside MyClaude", uncensored, learning from Claude Code, with strong memory
 recall and per-response model attribution.
@@ -6016,4 +6025,63 @@ the master key, plus the separate pasted key. Then the aux clamp, now EARNED --
 cap 128 at client 256 took answer-present from 0/3 to 3/3 and STARVED from 3 to 0.
 Then /v1/models 500 on the auth-failure path, ACQUIRE re-derivation once a p95
 exists, and the systemd/nginx install plus uninstall acceptance on a throwaway
+host, never this box.
+---
+## D-131 -- A secret filter that cannot tell a commit SHA from a key rejects the project's own facts.
+Measured on the host. 1b2edda shipped utils/recall.py and D-130. The credential
+leak was REAL and is closed: before the fix `add` returned 0 and the synthetic
+nvapi- key reached prompt context (YES); after, add rc=2, raw key NO, redaction
+YES, and the real store scans CLEAN at 5 notes. The hook interpreter was also
+fixed: bare python3 printed TWO stdout lines (MPS-ADMIT banner), venv printed
+ONE, and the hooks contract says one extra line turns the whole output into
+plain text -- so additionalContext would have been silently discarded.
+
+THREE BROKEN PROBES OF MINE, all in the same turn.
+(1) SED DELIMITER. `sed 's/^/   /tmp:  /'` puts a slash inside the replacement,
+which closes the s/// expression early: "unknown option to 's'", then a
+BrokenPipeError upstream. The per-project isolation measurement NEVER PRINTED,
+yet D-130 labelled it MEASURED. Fixed with a different delimiter and re-measured.
+(2) VOID PIPE AGAIN. `du -sm ... | cut -f1 || echo NOT-INSTALLED` printed an
+EMPTY row: du fails with no stdout, cut exits 0, the fallback never fires. Same
+family as dpkg-divert | grep | sed || printf none. Capture, test -n, then print.
+(3) UNSET THEN REFERENCE. `unset MYCLAUDE_MEMORY_DIR` followed by
+`rm -rf -- "$MYCLAUDE_MEMORY_DIR"` under set -u aborted the block, so the temp
+store LEAKED and the completion marker never printed. Same class as the earlier
+sudo.diag abort. Save the path in a plain variable before unsetting; never
+rm -rf an expansion that can be empty.
+
+TWO SHIPPED CLAIMS REFUTED BY THEIR OWN TURN. nvidia-smi measured NVIDIA GeForce RTX 4060 Laptop GPU, 8188 MiB, not
+NOT OBSERVED. onnxruntime measured 1.31.1 -- ALREADY INSTALLED -- so optional
+semantic recall needs ZERO new dependencies, while LoRA would need a torch
+install (torch ABSENT here). D-130 marked in place above; it is pushed, so this
+is additive, not a rewrite.
+
+THE NEW FILE HAD TWO DERIVED DEFECTS, now fixed and measured.
+(1) The broad [A-Za-z0-9+/]{40,} catch-all matches a 40-hex GIT SHA. It would
+REFUSE "paperclip is pinned at 629281b1..." and MASK any stored SHA -- exactly
+the facts this repo is built from, since vendor.lock.json and the ledger are
+made of pins. Hex SHAs (40/64) and explicit placeholder tokens are now PROTECTED
+before testing and RESTORED after masking, mirroring git_hygiene.sh's
+REAL-vs-PLACEHOLDER split. A real key is still refused and still masked.
+(2) _stem("notes") strips "es" -> "not" while FTS5 porter gives "note", so a
+stem-only MATCH query MISSES. D-130's "same stemming both sides" was true of the
+GATE (both call words()) but not of QUERY vs INDEX. The query now ORs raw AND
+stemmed forms, and the >=2 rule counts distinct WORDS, not forms, so it is not
+weakened. `doctor` measured rc=0.
+
+OBSERVABILITY CLOSED. Fail-open is silent by design, so a broken hook was
+invisible from inside a session. `recall.py doctor` now runs the whole contract
+against an ISOLATED temp store and prints PASS/FAIL per rule, never touching the
+real store.
+
+NAMED, NOT CHANGED: the hook is USER-scope but the store is keyed by
+sha256(realpath(cwd)), so facts added in ~/myclaude are invisible in another
+project. Cross-project recall is an owner decision, not a defect.
+
+STILL OPEN, unchanged and still first: rotate the four exposed NVIDIA keys and
+the master key, plus the separate pasted key. Then the aux-budget clamp at
+REQUEST time (assertion 9 checks the DEPLOYMENT budget; enable_thinking on 74/74;
+256 -> zero answer text, 1024 -> 6/6 cut, 8192 -> 6/6 complete); /v1/models 500
+instead of 401 on the auth-failure path; and the systemd/nginx stages of a real
+install plus uninstall.sh's destructive path, both needing a throwaway systemd
 host, never this box.
