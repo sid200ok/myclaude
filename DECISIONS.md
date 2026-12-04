@@ -140,6 +140,7 @@ Corrections are marked in place; the LATEST marker governs.
 - **D-126** — RETIRED: a byte-identical duplicate of D-125. ID never reused.
 - **D-127** — A span comparator that keeps the separator can never find a duplicate.
 - **D-128** — A probe whose fallback cannot fire, and a selector that can pick the symlink it replaces.
+- **D-129** — The metric was part of the result, and choosing it wrong erased a fix.
 
 ---
 
@@ -5868,6 +5869,14 @@ instead of 401 on the auth-failure path. The systemd/nginx stages of a real
 install and uninstall.sh's destructive path need a throwaway systemd host.
 ---
 ## D-128 -- A probe whose fallback cannot fire, and a selector that can pick the symlink it replaces.
+CORRECTED BY D-129. Two claims here are wrong. (1) The AUX paragraph concludes
+"no sub-budget cap demonstrably rescues the answer; NO config change is earned".
+The criterion was COMPLETE-count, and all three arms had COMPLETE=0 -- but
+STARVED means ZERO answer text while BUDGET_CUT means text EXISTS and was cut.
+The cap eliminated starvation outright. (2) The commit subject says "all seven
+aliases read images" while this entry's own IMG paragraph says NOT all-OK
+(12/14 at 8192). The subject overclaims; the body is correct.
+
 Measured on the host. D-127 shipped 68a1990 with the acceptance verdict corrected
 and the settings reduced to one writer: LOCAL now holds only permissions (4 deny
 rules), USER holds autoMode, defaultMode and sandbox, and venv-deny is 0 in both.
@@ -5910,3 +5919,32 @@ gates making the repo public again. Also open: /v1/models 500 instead of 401 on
 the auth-failure path; ACQUIRE stays 258 because no p95 exists; and the
 systemd/nginx stages of a real install plus uninstall.sh's destructive path,
 both needing a throwaway systemd host, never this box.
+---
+## D-129 -- The metric was part of the result, and choosing it wrong erased a fix.
+Measured on the host. D-128 shipped 52dde78. Its aux experiment produced a real
+improvement and its writer recorded none, because the success criterion was
+COMPLETE-count and no arm reached COMPLETE.
+
+AUX RE-DERIVED with the correct criterion (does an ANSWER exist, not is it COMPLETE): answer-present 0/3 at cap 0, 3/3 at cap 128, 3/3 at cap 64. STARVED fell from 3 to 0. A chat-side clamp IS EARNED and the number is MEASURED. BUDGET_CUT at a 256-token client budget with a six-paragraph prompt is the budget working, not a defect.
+
+IMAGE at n=6, 8192: claude-opus-5-5 6/6; claude-opus-5-5-1m 6/6; claude-sonnet-5-5-1m 6/6. At n=2 the two -1m pools differed by ONE trial (Fisher two-sided p=1.0), which cannot discriminate. The direction -- larger budget failing where smaller passed -- is the INVERSE of the aux finding and its cause is NOT OBSERVED.
+
+THE LESSON, and it is the one worth taking from p-e-w/heretic (archived
+2026-11-28, AGPL-3.0). Heretic separates the SCORER from the runner: an abstract
+get_score contract, pluggable, co-optimized. Here the metric was hardcoded inside
+the writer, so a wrong metric silently became a wrong verdict. The technique
+itself cannot apply to MyClaude at all -- Heretic modifies local model WEIGHTS
+and needs PyTorch and a GPU, while MyClaude is a proxy to a hosted API and never
+holds a weight, an activation or a residual stream. Four PATTERNS are borrowable:
+scorer/runner separation; TPE search to earn constants like ACQUIRE=258 which
+still has no p95; a small reproducibility manifest so a result can be re-derived
+without redoing the run; and append-only collection, which is the direct answer
+to this project's own worst incident -- the cleanup deleted rotated nginx logs
+and truncated guard.log, destroying the evidence for the reported abort.
+
+STILL OPEN and it outranks every product task: five credentials in pushed
+history (NVIDIA_API_KEY_1..4 at eight commits each, master key at four) plus a
+separate pasted key. Rotation is the owner's action. Also open: /v1/models 500
+instead of 401 on the auth-failure path; ACQUIRE stays 258 with no p95; and the
+systemd/nginx install stages plus uninstall.sh's destructive path, both needing
+a throwaway systemd host, never this box.
