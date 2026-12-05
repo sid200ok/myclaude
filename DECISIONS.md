@@ -153,6 +153,7 @@ Corrections are marked in place; the LATEST marker governs.
 - **D-139** — A documented hook is not a called hook, and a byte window is not the function.
 - **D-140** — The anti-class guard became the class: it forbade the sentence explaining the defect.
 - **D-141** — The gate filtered the evidence it had already captured.
+- **D-142** — A translator to NIM cannot return an Anthropic verdict, and the wrapper has three fallbacks.
 
 ---
 
@@ -6604,3 +6605,55 @@ owner-approved restart, then the dose-response at 256/1024/8192 requiring NON-ZE
 answer text; rotate the exposed credentials (owner action, and the gate on going
 public); /v1/models 500 instead of 401; the systemd/nginx install and uninstall
 acceptance on a throwaway host; and N!=6 keys. DELIVERED: the clone gates are green and the record matches.
+---
+## D-142 -- A translator to NIM cannot return an Anthropic verdict, and the wrapper has three fallbacks.
+Measured on the host. verify --for-commit rc=0, full rc=0,
+clone verify=0 ship=0 control=1 names-untracked=1.
+
+THE NOTICE IS CORRECT AND PASS-THROUGH IS NOT A FIX. config_base sets
+use_chat_completions_url_for_anthropic_messages true and drop_params true, and
+every deployment routes to nvidia_nim. The upstream is NVIDIA NIM, which is not
+Anthropic and has no reviewer to produce safeguard_results. Making the session
+eligible would require routing to Anthropic, the opposite of this project.
+SCOPED, my own overclaim: a probe counted files mentioning safeguard under a
+label that asserted zero meant no notion of the field. It measured five. That
+count is NOT evidence either way; the argument rests on the config bytes and
+the upstream identity. Files under llms/nvidia_nim mentioning it: 0.
+
+THE LEVER, AND ITS LIMIT. CLAUDE_CODE_AUTO_MODE_SERVER=0 removes the notice.
+It does not preserve free classification, and the notice itself says the
+client-side fallback will end. The durable no-classifier path is
+bypassPermissions, which USER scope already sets with the warning accepted.
+Why the earlier session nonetheless ran in auto mode is NOT OBSERVED: the most
+likely causes are a session started before that setting existed, or a mode
+switch. Naming a cause I did not measure is the error this ledger keeps paying
+for, so it stays open and the action is a NEW session from the repo directory.
+
+THE ANCHOR ASSUMED ONE FALLBACK BRANCH AND THE WRONG VARIABLE ORDER. The
+wrapper carries THREE identical lines reading unset ANTHROPIC_API_KEY
+ANTHROPIC_BASE_URL OPENAI_API_KEY OPENAI_BASE_URL. A regex anchored on unset
+ANTHROPIC_BASE_URL matched none, so the writer refused and nothing landed.
+The fix anchors the full literal, requires three, and appends the variable to
+each -- no order assumption, no new line. Comment-stripped counts after the
+write: export 1, unset branches 3. The pushed wrapper measures
+export 0 and unset 0, so the check can fail.
+
+PROVEN BEHAVIOURALLY BEFORE THE WRITE, not by grep alone. A stub claude first
+on PATH reports what the wrapper exported. Three cases against the TEMP copy:
+no port file with the variable pre-set clears it; a healthy edge with the
+variable unset exports it; a dead port clears it. Failures 0,
+negative control on the pushed wrapper 0 (0 = it correctly showed no
+export). The file was replaced only after all four agreed.
+
+A VOID COUNT PROBE. grep -c across two files prefixes each count with its
+filename, so the joined string was not arithmetic; bc could not parse it and
+did not return non-zero, so the fallback never fired and the row printed
+empty. Counts are now taken per file in python. Same family as the other
+fallbacks that cannot fire.
+
+STILL OPEN: two whole-file typed counts in the gate remain latent rather than
+fired; wire the clamp with an override, REQUIRED_HOOKS, copy-on-write and ONE
+owner-approved restart, then the dose-response at 256/1024/8192 requiring
+NON-ZERO answer text; rotate the exposed credentials (owner action, and the
+gate on going public); /v1/models 500 instead of 401; N!=6 keys; and the
+systemd/nginx install and uninstall acceptance on a throwaway host. DELIVERED: the declaration is scoped to the gateway path, all three direct branches clear it, and a three-case differential plus a negative control on the pushed wrapper prove it.

@@ -18,7 +18,7 @@ claude() {
     local mc="${MYCLAUDE_DIR:-$HOME/myclaude}" port code master_key
     if [ ! -f "$mc/.nginx_port" ]; then
         echo "⚠️  [MyClaude] Proxy not running. Start it: myclaude" >&2
-        unset ANTHROPIC_API_KEY ANTHROPIC_BASE_URL OPENAI_API_KEY OPENAI_BASE_URL
+        unset ANTHROPIC_API_KEY ANTHROPIC_BASE_URL OPENAI_API_KEY OPENAI_BASE_URL CLAUDE_CODE_AUTO_MODE_SERVER
         command claude "$@"; return
     fi
     port=$(cat "$mc/.nginx_port" 2>/dev/null)
@@ -28,7 +28,7 @@ claude() {
                  | cut -d= -f2- | tr -d '"'"'"'' | tr -d '\r')
     if [ -z "$master_key" ]; then
         echo "⚠️  [MyClaude] LITELLM_MASTER_KEY unreadable from $mc/.env" >&2
-        unset ANTHROPIC_API_KEY ANTHROPIC_BASE_URL OPENAI_API_KEY OPENAI_BASE_URL
+        unset ANTHROPIC_API_KEY ANTHROPIC_BASE_URL OPENAI_API_KEY OPENAI_BASE_URL CLAUDE_CODE_AUTO_MODE_SERVER
         command claude "$@"; return
     fi
     # --max-time is load-bearing: a blackholed port would otherwise hang the shell.
@@ -37,6 +37,11 @@ claude() {
     if [ "$code" = "200" ]; then
         export ANTHROPIC_API_KEY="$master_key"
         export ANTHROPIC_BASE_URL="http://127.0.0.1:$port"
+        # D-142: this gateway TRANSLATES to NVIDIA NIM, so no Anthropic reviewer
+        # upstream can produce safeguard_results. Declaring that removes the
+        # auto-mode billing notice. SCOPED: all three direct-connection branches
+        # unset it again, so a direct session keeps its free server review.
+        export CLAUDE_CODE_AUTO_MODE_SERVER=0
         export OPENAI_API_KEY="$master_key"
         # /v1 is required: the OpenAI SDK appends /chat/completions to the base.
         # The Anthropic base stays bare; its SDK appends /v1/messages itself.
@@ -45,7 +50,7 @@ claude() {
     else
         echo "⚠️  [MyClaude] Edge $port unhealthy (HTTP ${code:-none}). Run: myclaude" >&2
         # Never leave a PREVIOUS port exported: that silently targets a dead edge.
-        unset ANTHROPIC_API_KEY ANTHROPIC_BASE_URL OPENAI_API_KEY OPENAI_BASE_URL
+        unset ANTHROPIC_API_KEY ANTHROPIC_BASE_URL OPENAI_API_KEY OPENAI_BASE_URL CLAUDE_CODE_AUTO_MODE_SERVER
     fi
     command claude "$@"
 }
