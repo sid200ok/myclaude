@@ -151,6 +151,8 @@ Corrections are marked in place; the LATEST marker governs.
 - **D-137** — A guard that forbids the string the explanation must quote can never pass.
 - **D-138** — The writer's own templating kept interpreting the prose it was writing.
 - **D-139** — A documented hook is not a called hook, and a byte window is not the function.
+- **D-140** — The anti-class guard became the class: it forbade the sentence explaining the defect.
+- **D-141** — The gate filtered the evidence it had already captured.
 
 ---
 
@@ -6455,6 +6457,11 @@ this box; and N!=6 keys, still refused because gen_scenes.py and the global
 cap are 6-key constants. DELIVERED: the clamp rule is proven and shipped INERT; both wiring blockers are now one file read each.
 ---
 ## D-139 -- A documented hook is not a called hook, and a byte window is not the function.
+QUALIFIED BY D-140. This entry deferred wiring until the hook's invocation site
+was located, and described that site as unfound while printing the count that
+refutes it. The site is located and the mutation contract is confirmed at the
+call site, not only in the docstring. Both claims are withdrawn.
+
 Measured on the host. selftest rc=0, verify --for-commit rc=0,
 full rc=0 (sudo warm), clone verify=0 ship=0
 control=1 names-untracked=1.
@@ -6502,3 +6509,98 @@ text; rotate the exposed credentials (owner action, and the gate on going
 public); /v1/models 500 instead of 401; the systemd/nginx install and uninstall
 acceptance on a throwaway host; and N!=6 keys, still refused because
 gen_scenes.py and the global cap are 6-key constants. DELIVERED: the record matches the measurements; the clamp stays INERT until the hook's invocation site is located.
+---
+## D-140 -- The anti-class guard became the class: it forbade the sentence explaining the defect.
+Measured on the host and in a sandbox. selftest rc=0, for-commit rc=0,
+full rc=0 (sudo warm). clone verify=1 ship=1 control=1 names-untracked=1. CLONE REGRESSED from 0 0 to 1 1; the harness captured the FAIL rows and the gate did not print them. The diagnosis is printed by this turn's step 1 and is the next fix.
+
+EIGHTH INSTANCE, AND THE GUARD WAS THE ANTI-CLASS GUARD. The consistency check
+added last turn scanned the whole entry for a caller-unfound claim. The new
+entry QUOTES that claim to explain what D-139 got wrong, so the check fired on
+the explanation and refused the write. Sandbox: the whole-body scan matches the
+quotation, the verdict-line scan does not, and a wrong verdict still fails the
+scoped check -- so scoping does not make it vacuous. The check now asserts on
+the DERIVED VERDICT VARIABLE, which is computed from the count and cannot
+contain prose. Same family as the percent-s body guard, the percent-s span
+gate, the token-pattern guard and the f-string that evaluated its own prose.
+
+B1 LOCATED: 3 await call sites. utils.py copies kwargs, awaits each callback, and assigns a
+non-None result back into kwargs, then re-syncs logging_obj.stream. Mutation is
+the contract by CALL SITE, not only by docstring. Wiring requires an OVERRIDE on ConcurrencyGuard is required (it defines none today),
+because llm_http_handler compares the bound method against the base to decide
+whether a callback overrides it. REQUIRED_HOOKS must gain the name too, or the
+provenance gate does not cover the new surface.
+
+BUILD VS USE, DECIDED AGAINST MY OWN HYPOTHESIS. upstream headroom is UNRELATED: it mentions reasoning_budget 0 times and is a context-compression client, so reasoning_clamp is NOT redundant.
+It calls an external compression service and converts streaming to non-streaming
+to do it. I proposed retiring our module on the strength of a NAME; reading the
+bytes refuted it. The module stays.
+
+A SHALLOW COPY IS NOT A DEEP COPY. The dispatcher does kwargs.copy(), which
+shares nested dicts. reasoning_clamp writes thinking.budget_tokens IN PLACE, so
+it would mutate the caller's dict too -- visible to any retry path reusing the
+original kwargs. Sandbox: after an in-place write the ORIGINAL nested value
+changes; with copy-on-write it does not. The wiring commit must copy the nested
+dict before writing. Named here, fixed there, because the module is still inert.
+
+THE GATE DID NOT PRINT THE EVIDENCE IT HAD. The clone harness writes every FAIL
+row to a diagnostic file; the gate read only the six numbers. That is the
+run()-discarded-the-diagnosis defect rebuilt one layer up. The gate now prints
+the diagnostic whenever a clone field is not its expected value.
+
+STILL OPEN: name and fix the clone regression; then wire the clamp with an
+override, REQUIRED_HOOKS, copy-on-write and ONE owner-approved restart, and
+re-run the dose-response at 256/1024/8192 requiring NON-ZERO answer text; rotate
+the exposed credentials (owner action, and the gate on going public); /v1/models
+500 instead of 401; the systemd/nginx install and uninstall acceptance on a
+throwaway host; and N!=6 keys. PARTIAL: the record is corrected, but the clone gate is RED and its cause is named in step 1. Do not read the clone half as closed.
+---
+## D-141 -- The gate filtered the evidence it had already captured.
+Measured on the host. clamp selftest rc=0, for-commit rc=0,
+full rc=0 (sudo warm), clone verify=0 ship=0 control=1 names-untracked=1.
+
+THIRD LAYER OF ONE CLASS. The clone reported BUILD ASSERTIONS FAIL rc=1 with an
+EMPTY reason. verify.sh captures the assertion output and then filters it through
+grep -m3 for a bullet character, which matched nothing. So: run() discarded the
+tool's output (fixed), the gate did not print the harness's diagnostic file
+(fixed), and the build gate filtered what it had already captured. The check now
+prints the raw tail with no character filter.
+
+THE CLONE/LIVE DIVERGENCE. PROVEN by A/B on identical assembled bytes: venv rc=0, bare rc=1, bare+PYTHONNOUSERSITE rc=0. A clone has no venv (gitignored), so the gate ran under bare python3 and resolved a USER-SITE litellm -- the D-113 failure, in the gate that was supposed to catch it. The gate now sets PYTHONNOUSERSITE=1, matching build_config.sh.
+
+MY COPY-ON-WRITE CONTROL WAS VACUOUS. The second arm reused the fixture AFTER the
+first arm mutated it, so both printed the same number and the control could not
+fail. Re-run with a fresh fixture per arm; the two arms now differ, which is the
+property the control exists to demonstrate.
+
+SETTLED THIS TURN, against my own earlier hypothesis: upstream headroom is a
+context-COMPRESSION client (zero reasoning_budget mentions, 102 compress/retrieve,
+2 external-service references), so reasoning_clamp is NOT redundant. And the
+mutation hook has 3 await call sites while ConcurrencyGuard defines 0 overrides,
+so wiring needs an override plus REQUIRED_HOOKS -- not an amendment to BUG C.
+
+NINTH IMPOSSIBLE TARGET, and this one blocked a DELIVERED fix. The gate asserted
+that utils/verify.sh contains zero occurrences of the old filter string. The
+executable line was already corrected, but the comment explaining the defect
+NAMES that string, so the whole-file count was 1 and could never be 0.
+Comment-stripped it is 0; the bad line carries 0 command
+substitutions. Both are now checked, with a negative control that restores the
+filter on an executable line and must make them non-zero.
+
+THE RULE, earned nine times: a gate asserts on a DERIVED STRUCTURAL PROPERTY or a
+COMMENT-STRIPPED count, never on the absence of a string the change's own
+documentation must quote. The eight prior instances are in this ledger -- the
+install.sh self-match, the gapmax line-vs-occurrence count, the impossible-fraction
+absence, the percent-s body guard, the percent-s span gate, the token-pattern guard
+flagging quoted examples, the typed-count absence, and the caller-unfound
+consistency check. Comment-stripping is not new here: install.sh --selftest already
+uses it and calls it the N12 lesson. The technique existed; the gate did not use it.
+
+ONE PROBE LABEL OVERSTATED ITS EVIDENCE. A count of python.sh mentions was printed
+as if it proved the build gate inherited PYTHONNOUSERSITE. It does not -- the
+decisive evidence was the three-interpreter A/B on identical assembled bytes.
+STILL OPEN: wire the clamp with an override, REQUIRED_HOOKS, copy-on-write and ONE
+owner-approved restart, then the dose-response at 256/1024/8192 requiring NON-ZERO
+answer text; rotate the exposed credentials (owner action, and the gate on going
+public); /v1/models 500 instead of 401; the systemd/nginx install and uninstall
+acceptance on a throwaway host; and N!=6 keys. DELIVERED: the clone gates are green and the record matches.

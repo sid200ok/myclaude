@@ -480,12 +480,26 @@ else
       { cat config_base.yaml
         for _f in models/scene_*.yaml; do printf '\n'; cat "$_f"; done; } > "$_bd/config.yaml"
       _brc=0
-      _bo="$( cd "$_bd" && "$PY" assert.py 0 2>&1 )" || _brc=$?
+      # D-141: A/B PROVED user-site shadowing -- venv rc=0, bare rc=1,
+      # bare+PYTHONNOUSERSITE rc=0 on identical bytes. A clone has no venv
+      # (gitignored), so this gate ran under bare python3 and resolved a
+      # USER-SITE litellm. build_config.sh sets this via utils/python.sh;
+      # the gate did not. Same interpreter contract, both writers.
+      _bo="$( cd "$_bd" && PYTHONNOUSERSITE=1 "$PY" assert.py 0 2>&1 )" || _brc=$?
       rm -rf -- "$_bd"
       if [ "$_brc" -eq 0 ]; then
         ok "tree assembles and passes every build assertion"
       else
-        bad "BUILD ASSERTIONS FAIL rc=$_brc: $(printf '%s' "$_bo" | grep -m3 '•' | tr '\n' ' ')"
+        # D-141: print the assertion's OWN words. The old line filtered the
+        # captured output through grep -m3 for a bullet character and matched
+        # NOTHING, so the gate reported "BUILD ASSERTIONS FAIL rc=1:" with an
+        # empty reason -- the third layer of the discarded-diagnosis class
+        # (run() hid the tool's output; the gate hid the harness's file; now
+        # the build gate filtered what it had already captured). Raw tail,
+        # no character filter, so the cause is never invisible again.
+        bad "BUILD ASSERTIONS FAIL rc=$_brc"
+        printf '%s\n' "$_bo" | tail -12 | sed 's/^/      /'
+
       fi
     fi
   fi
