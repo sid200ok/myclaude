@@ -114,7 +114,7 @@ def apply(data, share=SHARE):
         if declared is None or cap < declared:
             rep["key_added"] = "reasoning_budget" not in data
             data["reasoning_budget"] = cap
-            if isinstance(think, dict) and think.get("type") == "enabled":
+            if isinstance(think, dict) and "budget_tokens" in think:
                 data["thinking"] = {**think, "budget_tokens": cap}
             rep["changed"] = True
     except Exception:
@@ -206,6 +206,9 @@ def _selftest():
     chk("copy carries the cap", shallow["thinking"]["budget_tokens"], 128)
     chk("nested dict is a new object", shallow["thinking"] is caller["thinking"], False)
 
+    d = {"max_tokens": 256, "thinking": {"budget_tokens": 8192}}
+    apply(d)
+    chk("no-type thinking stays consistent", d["thinking"]["budget_tokens"], 128)
     d = {"max_tokens": 2048, "chat_template_kwargs": {"enable_thinking": True}}
     r = apply(d)
     chk("haiku: cap INJECTED", d.get("reasoning_budget"), 1024)
