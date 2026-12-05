@@ -149,6 +149,7 @@ Corrections are marked in place; the LATEST marker governs.
 - **D-135** — A scope test nested inside its own else is dead code, and it moved a gate out of the path it claimed to protect.
 - **D-136** — The acceptance fixture was never updated for the one-writer contract.
 - **D-137** — A guard that forbids the string the explanation must quote can never pass.
+- **D-138** — The writer's own templating kept interpreting the prose it was writing.
 
 ---
 
@@ -6395,3 +6396,53 @@ DEPLOYMENT budget; enable_thinking on 74/74; 256 -> zero answer text, 1024 ->
 cut, 8192 -> complete); /v1/models 500 instead of 401 on the auth-failure path;
 and the systemd/nginx stages of a real install plus uninstall.sh's destructive
 path, both needing a throwaway systemd host, never this box.
+---
+## D-138 -- The writer's own templating kept interpreting the prose it was writing.
+Measured on the host and in a sandbox. selftest rc=0, audit rc=0,
+verify --for-commit rc=0, full rc=0 (sudo warm), clone
+verify=0 ship=0 control=1 names-untracked=1.
+
+AN F-STRING EXECUTED MY PROSE. The entry body was an f-string containing
+keys before {max_tokens, chat_template_kwargs}, after those plus reasoning_budget.
+Python read the braces as a set literal of two names and raised NameError, so
+the entry was never written and the ledger stayed byte-unchanged. That is the
+THIRD instance of one class: a %s template whose substitution keys did not
+match its body, a double-underscore guard that flagged template names quoted
+as examples, and now an f-string. The structural fix is to remove the engine:
+plain literal lines joined with concatenation. Nothing interprets them, so
+braces, %s and __REPO_DIR__ all survive verbatim. The positive guard still
+normalises whitespace and still catches a dropped value -- proven both ways.
+
+A SEVENTH IMPOSSIBLE TARGET. The gate asserted the module contains no typed
+37/74, but the new header QUOTED that figure to explain the drift, so the count
+was 1 and could never be 0. The header now states that a typed count drifted
+without repeating it; this entry carries both figures. The measured trial
+ratios in the dose-response header are legitimate and stay -- a blanket ratio
+ban would have been the next impossible target.
+
+BLOCKER 1 HAS A DESIGNED ALTERNATIVE, so no invariant need be amended on a
+guess. The installed CustomLogger exposes THREE pre-call sites: the frozen
+async_pre_call_hook, plus async_pre_call_deployment_hook(kwargs, call_type)
+returning a dict and async_pre_call_check(deployment, span) returning a dict.
+The second is a MUTATION contract by design. If its docstring confirms that,
+the clamp wires there and BUG C is untouched. CANDIDATE, docstring unread.
+
+BLOCKER 2 IS NOW ONE FILE READ. NvidiaNimConfig INHERITS OpenAIGPTConfig, the
+string reasoning_budget appears nowhere under llms/nvidia_nim, and the param
+loop branches on membership in get_supported_openai_params. That list and the
+else branch decide whether the field reaches NVIDIA. Still NOT OBSERVED, but
+no longer a mystery -- the bytes are located.
+
+A TYPED COUNT, CORRECTED. MEASURED: 74 deployments, enable_thinking on 74,
+a declared budget on 13, so 61 would take the injection path. The module now
+derives its scope with --audit and states no count in prose.
+
+THE DECLARATION WENT TO ONE CALL, NOT BOTH -- fifth instance of that class.
+Undeclared full verify returned 1 on the very file being added; declared
+returned 0. Both calls now declare it and the FAIL names are printed.
+
+STILL OPEN: the two blockers above; /v1/models 500 instead of 401 on the
+auth-failure path; the systemd/nginx stages of a real install plus
+uninstall.sh's destructive path, both needing a throwaway systemd host, never
+this box; and N!=6 keys, still refused because gen_scenes.py and the global
+cap are 6-key constants. DELIVERED: the clamp rule is proven and shipped INERT; both wiring blockers are now one file read each.
