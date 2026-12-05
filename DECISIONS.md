@@ -154,6 +154,7 @@ Corrections are marked in place; the LATEST marker governs.
 - **D-140** — The anti-class guard became the class: it forbade the sentence explaining the defect.
 - **D-141** — The gate filtered the evidence it had already captured.
 - **D-142** — A translator to NIM cannot return an Anthropic verdict, and the wrapper has three fallbacks.
+- **D-143** — A shallow copy shares its nested dicts, so an in-place clamp edits the caller.
 
 ---
 
@@ -6657,3 +6658,51 @@ owner-approved restart, then the dose-response at 256/1024/8192 requiring
 NON-ZERO answer text; rotate the exposed credentials (owner action, and the
 gate on going public); /v1/models 500 instead of 401; N!=6 keys; and the
 systemd/nginx install and uninstall acceptance on a throwaway host. DELIVERED: the declaration is scoped to the gateway path, all three direct branches clear it, and a three-case differential plus a negative control on the pushed wrapper prove it.
+---
+## D-143 -- A shallow copy shares its nested dicts, so an in-place clamp edits the caller.
+Measured on the host. clamp selftest rc=0, audit rc=0,
+verify --for-commit rc=0, full rc=0 (sudo warm),
+clone verify=0 ship=0 control=1 names-untracked=1.
+
+THE PREREQUISITE FOR WIRING, fixed while the module is still INERT. The LiteLLM
+dispatcher does modified_kwargs = kwargs.copy(), which is SHALLOW: nested dicts
+are shared with the caller. apply() wrote thinking.budget_tokens IN PLACE, so
+once wired it would edit the caller's dict -- visible to any retry path reusing
+the original kwargs. The nested carrier is now REPLACED. Measured on the shipped
+module against a shallow copy: the caller's nested budget stays 8192.
+The selftest asserts it with a FRESH fixture per arm; an earlier version of that
+control reused one fixture after mutating it and could not fail.
+
+THE TENTH INSTANCE, LATENT RATHER THAN FIRED, now closed. Two gate checks counted
+whole files and passed by luck: the interpreter invocation counted 1 only
+because no comment quoted the full line, and the ledger phrase counted one only
+because no later entry had cited it. The invocation check is now COMMENT-STRIPPED
+and the phrase check is scoped to the D-141 span. A negative control appends a
+comment quoting the invocation: the stripped count must NOT move while the
+whole-file count does. The rule, earned ten times: assert on a derived structural
+property or a comment-stripped count, never on the absence of a string the
+change's own documentation must quote.
+
+THE SAFEGUARD CLAIM, GROUNDED. Five LiteLLM files mention the field, including
+types/guardrails.py and constants.py, so LiteLLM DOES have a notion of it. My
+earlier 'no notion of the field' was wrong in general and right only for the
+provider path: nvidia_nim mentions it zero times. The conclusion rests on the
+config bytes and the upstream identity, not on that count.
+
+TWO ATTRIBUTION TRAPS IN THE NOTICE ITSELF. The reference calls
+CLAUDE_CODE_AUTO_MODE_SERVER a temporary setting that may be removed in a later
+release, so the wrapper fix is not permanent. And acknowledging a notice that
+NAMED a gateway already suppresses it on this machine for 24 hours -- so a quiet
+session tomorrow is not evidence the wrapper worked. The durable check is the
+wrapper's own export, which the three-case differential measures.
+
+NAMED, NOT CHANGED: claude() is a shell FUNCTION, so its export and unset persist
+in the parent shell after it returns. All four exits are covered, so the scoping
+is correct inside the wrapper; the residue outlives it. Pre-existing for the
+ANTHROPIC variables, now extended. Altering that is a design decision.
+
+STILL OPEN: wire the clamp with an override, REQUIRED_HOOKS and ONE owner-approved
+restart, then the dose-response at 256/1024/8192 requiring NON-ZERO answer text;
+rotate the exposed credentials (owner action, and the gate on going public);
+/v1/models 500 instead of 401; N!=6 keys; and the systemd/nginx install and
+uninstall acceptance on a throwaway host. DELIVERED: the nested carrier is copy-on-write, proven on the shipped module, and the two latent gate checks are scoped with negative controls.
