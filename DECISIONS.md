@@ -150,6 +150,7 @@ Corrections are marked in place; the LATEST marker governs.
 - **D-136** — The acceptance fixture was never updated for the one-writer contract.
 - **D-137** — A guard that forbids the string the explanation must quote can never pass.
 - **D-138** — The writer's own templating kept interpreting the prose it was writing.
+- **D-139** — A documented hook is not a called hook, and a byte window is not the function.
 
 ---
 
@@ -6398,6 +6399,12 @@ and the systemd/nginx stages of a real install plus uninstall.sh's destructive
 path, both needing a throwaway systemd host, never this box.
 ---
 ## D-138 -- The writer's own templating kept interpreting the prose it was writing.
+QUALIFIED BY D-139. Two claims here are contradicted by this same turn. The
+docstring it calls unread WAS read in step 1 and confirms the mutation contract.
+And the request-carrier question is settled BEHAVIOURALLY by an earlier A/B, not
+open; what stayed unread was the per-model param list, because the byte window
+stopped before the default branch.
+
 Measured on the host and in a sandbox. selftest rc=0, audit rc=0,
 verify --for-commit rc=0, full rc=0 (sudo warm), clone
 verify=0 ship=0 control=1 names-untracked=1.
@@ -6446,3 +6453,52 @@ auth-failure path; the systemd/nginx stages of a real install plus
 uninstall.sh's destructive path, both needing a throwaway systemd host, never
 this box; and N!=6 keys, still refused because gen_scenes.py and the global
 cap are 6-key constants. DELIVERED: the clamp rule is proven and shipped INERT; both wiring blockers are now one file read each.
+---
+## D-139 -- A documented hook is not a called hook, and a byte window is not the function.
+Measured on the host. selftest rc=0, verify --for-commit rc=0,
+full rc=0 (sudo warm), clone verify=0 ship=0
+control=1 names-untracked=1.
+
+B1 IS CONFIRMED AS A CONTRACT. The installed CustomLogger documents
+async_pre_call_deployment_hook as: allow modifying the request just before it
+is sent to the deployment, and use this INSTEAD OF async_pre_call_hook when you
+need to modify the request after a deployment is selected. That is a mutation
+contract by design, so the clamp needs no amendment to the BUG C invariant.
+
+BUT ITS CALLER WAS NOT FOUND. A grep of proxy/utils.py and litellm_logging.py
+returned nothing. A hook that exists and is never invoked is decoration -- this
+repo's own rule. Call sites measured across the whole package: 3.
+Until an actual invocation is located, wiring there could be inert. The clamp
+therefore stays INERT, and that is a deliberate refusal to wire on a docstring.
+
+B2 WAS ALREADY SETTLED BEHAVIOURALLY, and the entry that called it open was
+wrong. On claude-opus-5-5, whose Ultra deployments declare NO budget, a
+request-body reasoning_budget changed the outcome: answer-present 0/3 3/3
+for no-cap versus cap=128 at client 256. A dropped field cannot change an
+outcome, so the REQUEST carrier reaches the model. The clamp writes to that
+same path. What was unread is the MECHANISM, not the effect.
+
+A BYTE WINDOW IS NOT THE FUNCTION. get_supported_openai_params branches per
+model; the window 16,60 covered gemma, nemotron-4 and codegemma and stopped
+before the DEFAULT branch that our models take. Asking the config directly
+for nvidia/nemotron-3-ultra-550b-a55b returns 13:no (count:contains).
+Derived by calling it, never by reading a slice.
+
+THE MAPPING LOOP HAS NO ELSE. map_openai_params handles max_completion_tokens,
+then elif membership in the supported list, then falls through -- unknown
+params are silently dropped. Recorded as a structural fact. It does not govern
+the request path the clamp uses, per the A/B above.
+
+THE WRITER CLASS IS CLOSED. Three consecutive failures came from the writer's
+own templating interpreting prose: a percent-s template whose keys did not
+match, a double-underscore guard flagging quoted examples, and an f-string that
+evaluated a brace pair as a Python set. Rendering plain literal lines with
+concatenation removes the engine entirely; it worked on the first attempt and
+the positive guard still catches a dropped value.
+
+STILL OPEN: locate the hook's invocation site, then wire with ONE owner-approved
+restart and re-run the dose-response at 256/1024/8192 requiring NON-ZERO answer
+text; rotate the exposed credentials (owner action, and the gate on going
+public); /v1/models 500 instead of 401; the systemd/nginx install and uninstall
+acceptance on a throwaway host; and N!=6 keys, still refused because
+gen_scenes.py and the global cap are 6-key constants. DELIVERED: the record matches the measurements; the clamp stays INERT until the hook's invocation site is located.
