@@ -157,6 +157,7 @@ Corrections are marked in place; the LATEST marker governs.
 - **D-143** — A shallow copy shares its nested dicts, so an in-place clamp edits the caller.
 - **D-144** — A strip that only drops full-line comments is partial immunity, not immunity.
 - **D-145** — A shared call site is an inference, not a measurement of the path you ship.
+- **D-146** — A probe that invents a kwarg, and a check that demands a field the provider drops.
 
 ---
 
@@ -6786,3 +6787,54 @@ then the dose-response at 256/1024/8192 requiring NON-ZERO answer text, which is
 what picks SHARE; rotate the exposed credentials (owner action, and the gate on
 going public); /v1/models 500 instead of 401; N!=6 keys; and the systemd/nginx
 install and uninstall acceptance on a throwaway host. PARTIAL: read the probe rows above. Wiring is earned only by a PROVEN router arm; an UNKNOWN arm is not a pass.
+---
+## D-146 -- A probe that invents a kwarg, and a check that demands a field the provider drops.
+Measured on the host and in a sandbox. clamp selftest rc=0 with 19 checks,
+wiring probe rc=0, router wire budget=128,
+verify --for-commit rc=0, full rc=0 (sudo warm),
+clone verify=0 ship=0 control=1 names-untracked=1.
+
+THE PUSH WAS REFUSED BY THE REMOTE. git uploaded the objects and GitHub answered
+fatal error in commit_refs_rules, rejecting the ref update. That is a server-side
+ruleset evaluation failure, not a defect in this tree; the commit is intact locally
+with unpushed=0. Cause NOT OBSERVED. The response is a bounded retry and a
+read of the repo rulesets -- never a force push and never a history rewrite.
+
+A PIPELINE REPORTED THE WRONG EXIT CODE. The run line was
+probe | grep -v WARNING | sed ... || RC=$?, in a block with no pipefail, so $?
+was sed's 0 while the probe printed NOT-OBSERVED and exited 3. Sandbox on the
+exact construct: as-written reports 0, pipefail reports 3, capture-then-print
+reports 3. The gate had no pipeline and correctly read 3 -- so the display was
+wrong and the gate was right. Output is now captured before the code is read.
+
+AN INVENTED KWARG ABORTED THE PRODUCTION ARM. The router arm passed telemetry=
+to Router.__init__; that is a MODULE attribute, not a constructor parameter, so
+the arm died with TypeError and the path we SHIP stayed unmeasured. Router kwargs
+are now DERIVED from inspect.signature and the dropped names are printed.
+Sandbox: unfiltered raises, filtered constructs.
+
+A CHECK DEMANDED A FIELD THE PROVIDER DISCARDS. Arm D required
+thinking.budget_tokens on the WIRE. MEASURED: the nvidia_nim outbound keys were
+max_tokens, messages, model, reasoning_budget -- no thinking at all. The clamp set
+both carriers in kwargs; LiteLLM dropped one. The checks are now split: the CLAMP
+CONTRACT on kwargs, FLAT DELIVERY on the wire, and a CONDITIONAL nested check that
+only constrains the value if the carrier survives. Same class as the earlier
+impossible targets: a check that cannot pass is not a check.
+
+TWO PROBE LABELS ASSERTED THEIR OWN ANSWERS. grep -c 'thinking:' counts
+enable_thinking: true, so it reported scene files, not thinking dicts -- sandbox:
+substring 3, real-dict regex 1. And a 4-space-anchored sed reported ZERO required
+hook names in build_config.sh; the six in the previous entry rest on the file
+bytes, not on that row. Both are now counted without an indentation assumption.
+
+A COMPLETION MARKER PRINTED AFTER A REFUSAL. ship.sh correctly refused the push,
+and the block still printed its completion marker because set -u does not stop on
+a failing command. Sandbox: gated on the captured rc it prints BLOCKED instead.
+The marker is now conditional on the ship exit code.
+
+STILL OPEN: clear the remote push refusal; then wire the override plus
+REQUIRED_HOOKS and the status() version string with ONE owner-approved restart,
+and run the dose-response at 256/1024/8192 requiring NON-ZERO answer text, which
+is what picks SHARE; rotate the exposed credentials (owner action, and the gate
+on going public); /v1/models 500 instead of 401; N!=6 keys; and the systemd/nginx
+install and uninstall acceptance on a throwaway host. DELIVERED: the router arm and the clamp contract are measured, and the probe no longer asserts a field the provider drops.
