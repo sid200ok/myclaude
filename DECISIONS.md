@@ -156,6 +156,7 @@ Corrections are marked in place; the LATEST marker governs.
 - **D-142** — A translator to NIM cannot return an Anthropic verdict, and the wrapper has three fallbacks.
 - **D-143** — A shallow copy shares its nested dicts, so an in-place clamp edits the caller.
 - **D-144** — A strip that only drops full-line comments is partial immunity, not immunity.
+- **D-145** — A shared call site is an inference, not a measurement of the path you ship.
 
 ---
 
@@ -6745,3 +6746,43 @@ REQUIRED_HOOKS and ONE owner-approved restart, then the dose-response at
 (owner action, and the gate on going public); /v1/models 500 instead of 401;
 N!=6 keys; and the systemd/nginx install and uninstall acceptance on a throwaway
 host. DELIVERED: both residuals closed and the wiring mechanism measured end-to-end.
+---
+## D-145 -- A shared call site is an inference, not a measurement of the path you ship.
+Measured on the host and in a sandbox. clamp selftest rc=0 with 19 checks,
+wiring probe rc=3, verify --for-commit rc=0, full rc=0
+(sudo warm), clone verify=0 ship=0 control=1 names-untracked=1.
+
+THE MECHANISM IS PROVEN. A CustomLogger that OVERRIDES async_pre_call_deployment_hook
+saw max_tokens 256, applied the cap, and the OUTBOUND body carried reasoning_budget
+128. The inherited-hook arm did not fire and carried no budget, so the measurement
+cannot pass vacuously. The wire keys also show chat_template_kwargs surviving, so
+drop_params does not discard these fields -- which is why the earlier live A/B
+moved answer-present from 0/3 to 3/3.
+
+BUT THE PROBE COVERED THE SDK PATH, NOT THE ONE WE SHIP. Production is Claude Code
+-> nginx -> proxy -> ROUTER -> acompletion. The call site is shared, so the router
+path was INFERRED. This repo has paid twice for that inference: BUG A and BUG C
+were both a hook silent on the real path. A ROUTER arm now measures it. And the
+nested thinking carrier was never exercised on the wire: no scene uses a thinking
+dict, but Claude Code SENDS one for extended thinking and the proxy translates it,
+so that path is client-reachable. A fourth arm measures it. An arm that cannot run
+reports NOT OBSERVED and exits 3 -- never a silent pass.
+
+THE PARTIAL STRIP IS NOW FIXED, not merely recorded. Comment-stripping drops only
+lines whose first non-space is a hash, so a TRAILING comment on a code line
+survived it: measured 1 to 2. Anchoring on the assignment instead is immune to
+both comment forms and still fails when the pin is removed. Sandbox, four cases:
+base 1, trailing 1, full-line 1, pin removed 0.
+
+NAMED FOR THE WIRING COMMIT, so it is not forgotten: the guard's status() reports
+version 2.2-no-payload-mutation, which becomes false the moment a mutating
+deployment hook lands. And build_config.sh carries SIX required hook names while
+the guard declares EIGHT; doctor reads the guard's tuple, so the guard is the
+authority and the build check is a subset test. Adding a ninth name is safe for
+both, but the version string must change with it.
+
+STILL OPEN: wire the override plus REQUIRED_HOOKS with ONE owner-approved restart,
+then the dose-response at 256/1024/8192 requiring NON-ZERO answer text, which is
+what picks SHARE; rotate the exposed credentials (owner action, and the gate on
+going public); /v1/models 500 instead of 401; N!=6 keys; and the systemd/nginx
+install and uninstall acceptance on a throwaway host. PARTIAL: read the probe rows above. Wiring is earned only by a PROVEN router arm; an UNKNOWN arm is not a pass.
