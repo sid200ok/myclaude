@@ -5,7 +5,7 @@
 # WHY THIS FILE EXISTS
 #   MEASURED dose-response on the reference host, by CLIENT max_tokens:
 #       256  -> answer text 0           (reasoning ate the whole budget)
-#       1024 -> 6/6 stop_reason=max_tokens, text 0..3453 chars
+#       1024 -> 6/6 stop_reason=max_tokens
 #       2048 -> haiku 3/4 cut, think 3363 chars with NO declared budget
 #       8192 -> 6/6 complete
 #   build_config.sh assertion 9 compares the budget with the DEPLOYMENT
@@ -14,47 +14,51 @@
 #   title/compaction call shape, not a synthetic case.
 #
 #   SCOPE IS DERIVED, NEVER TYPED. An earlier header carried a typed count that
-#   had drifted when scenes 1-4 became Ultra-only. This header states no count
-#   at all: run `python3 reasoning_clamp.py --audit` for the live figures, and
-#   see the decision ledger for the old and new numbers. A number in a comment
-#   is how that drift happened, and quoting it here would make a "no stale
-#   count" gate impossible to satisfy.
+#   had drifted. Run `--audit` for the live figures; the ledger records the old
+#   and new numbers. A number in a comment is how that drift happened.
 #
 # THE RULE, and its two invariants (both swept over 4000 random cases)
 #   cap = client_max_tokens // SHARE, then min(cap, declared) when declared.
 #   (1) NEVER RAISES: with a declared budget the result is <= it.
 #   (2) ALWAYS LEAVES ROOM: client - cap >= 4 for any client >= MIN_CLIENT.
-#   Below MIN_CLIENT, or with no client budget, it returns None -- DO NOT
-#   TOUCH. Guessing there would be worse than leaving the request alone.
+#   Below MIN_CLIENT, or with no client budget, it returns None -- DO NOT TOUCH.
 #
 # SHARE=2 is a HYPOTHESIS, not a measured constant. The dose-response after
 # wiring picks it; it is a parameter so the measurement can vary it without
 # editing code.
 #
-# BOTH CARRIERS: reasoning_budget and thinking.budget_tokens. A deployment
-# with NEITHER still thinks (enable_thinking is on every deployment), so the
-# cap is INJECTED, not only clamped. That is the haiku case, measured.
+# BOTH CARRIERS: reasoning_budget and thinking.budget_tokens. A deployment with
+# NEITHER still thinks, so the cap is INJECTED, not only clamped -- the haiku
+# case, measured.
+#
+# COPY-ON-WRITE, and this is why the module is safe to wire. The LiteLLM
+# dispatcher does modified_kwargs = kwargs.copy(), which is SHALLOW: nested
+# dicts are SHARED with the caller. MEASURED in a sandbox: writing
+# thinking.budget_tokens in place left the CALLER's dict at the capped value;
+# replacing the nested dict left the caller untouched. So the nested carrier is
+# REPLACED, never mutated. Any retry path reusing the original kwargs sees the
+# original budget. The selftest asserts this as a property, not a comment.
 #
 # FAIL OPEN
-#   apply() never raises. It would run inside a live request path; a clamp
-#   that threw would break the proxy. Any problem leaves data UNCHANGED.
+#   apply() never raises. It runs inside a live request path; a clamp that threw
+#   would break the proxy. Any problem leaves data UNCHANGED.
 #
-# STATUS: INERT. TWO BLOCKERS, both now reduced to a single file read.
-#   (B1) concurrency_guard.async_pre_call_hook carries an explicit invariant:
-#        this hook MUST NOT write into data, and returns the same object with
-#        an unchanged key set. This module ADDS reasoning_budget where none is
-#        declared, so it CHANGES the key set -- forbidden there.
-#        CANDIDATE ALTERNATIVE, measured present in the installed LiteLLM:
-#        CustomLogger.async_pre_call_deployment_hook(kwargs, call_type) returns
-#        a dict, i.e. a mutation contract by design. If its docstring confirms
-#        that, the clamp wires THERE and the BUG C invariant is untouched.
-#        Confirm before wiring; do not amend an earned invariant on a guess.
-#   (B2) NvidiaNimConfig INHERITS OpenAIGPTConfig, and the string
-#        reasoning_budget appears nowhere under llms/nvidia_nim. Its
-#        get_supported_openai_params list and the mapping loop's else branch
-#        decide whether the field reaches NVIDIA at all, and every deployment
-#        sets drop_params: true. NOT OBSERVED. If it is dropped, wiring this
-#        module changes nothing at runtime. MEASURE FIRST.
+# STATUS: INERT. Nothing imports this yet.
+#   The mutation hook is CONFIRMED: CustomLogger.async_pre_call_deployment_hook
+#   is documented for modifying the request after a deployment is selected, and
+#   the dispatcher awaits each callback and assigns a non-None result back into
+#   kwargs. So no amendment to the guard's frozen-data invariant is needed.
+#   Wiring still requires THREE things and ONE owner-approved restart:
+#     * an OVERRIDE on ConcurrencyGuard -- the handler compares the bound method
+#       against the base to decide whether a callback overrides it, so an
+#       inherited method is skipped;
+#     * the hook name added to REQUIRED_HOOKS, or the provenance gate does not
+#       cover the new surface;
+#     * the dose-response re-run at 256 / 1024 / 8192 requiring NON-ZERO answer
+#       text, which is what picks SHARE.
+#   Whether reasoning_budget reaches NVIDIA is settled BEHAVIOURALLY (a request
+#   cap changed answer-present from 0/3 to 3/3) but the MECHANISM is NOT
+#   OBSERVED: the field is absent from every nvidia_nim supported-param list.
 #
 # SELFTEST: python3 reasoning_clamp.py --selftest   (exit 0 = PASS)
 # AUDIT:    python3 reasoning_clamp.py --audit      (derives scope from config)
@@ -86,8 +90,8 @@ def cap_for(client, declared=None, share=SHARE):
 def apply(data, share=SHARE):
     """Clamp both carriers in a request body. Returns a report dict.
 
-    NOTE (B1): this MUTATES data and may ADD a key. That is why it is not
-    wired into async_pre_call_hook, whose invariant forbids exactly that.
+    The flat carrier is set on `data`. The nested carrier is REPLACED, never
+    mutated, because the dispatcher's copy of kwargs is shallow.
     """
     rep = {"changed": False, "client": None, "cap": None, "from": None,
            "key_added": False}
@@ -111,7 +115,7 @@ def apply(data, share=SHARE):
             rep["key_added"] = "reasoning_budget" not in data
             data["reasoning_budget"] = cap
             if isinstance(think, dict) and think.get("type") == "enabled":
-                think["budget_tokens"] = cap
+                data["thinking"] = {**think, "budget_tokens": cap}
             rep["changed"] = True
     except Exception:
         return {"changed": False, "client": None, "cap": None, "from": None,
@@ -144,7 +148,7 @@ def _audit():
     print("   deployments        : %d" % len(ml))
     print("   enable_thinking    : %d" % think)
     print("   declared budget    : %d" % declared)
-    print("   would INJECT a key : %d   <- B1: key set changes on these" % (len(ml) - declared))
+    print("   would INJECT a key : %d" % (len(ml) - declared))
     print("AUDIT=OK")
 
 
@@ -158,6 +162,10 @@ def _selftest():
         if not ok:
             fails += 1
         print("   %-6s %-34s got=%s want=%s" % ("OK" if ok else "FAIL", label, got, want))
+
+    def fixture():
+        return {"max_tokens": 256,
+                "thinking": {"type": "enabled", "budget_tokens": 8192}}
 
     print("== reasoning_clamp selftest ==")
     chk("256 declared 8192 -> 128", cap_for(256, 8192), 128)
@@ -184,14 +192,24 @@ def _selftest():
     chk("NEVER RAISES (4000 cases)", raise_v, 0)
     chk("ALWAYS LEAVES ROOM (4000)", room_v, 0)
 
-    d = {"max_tokens": 256, "thinking": {"type": "enabled", "budget_tokens": 8192}}
+    d = fixture()
     apply(d)
     chk("thinking dict carrier clamped", d["thinking"]["budget_tokens"], 128)
+
+    # COPY-ON-WRITE. The dispatcher's copy is SHALLOW, so a fresh fixture per
+    # arm is required -- reusing one after it was mutated makes the control
+    # vacuous, which is exactly how an earlier version of this test failed.
+    caller = fixture()
+    shallow = caller.copy()
+    apply(shallow)
+    chk("caller nested dict UNTOUCHED", caller["thinking"]["budget_tokens"], 8192)
+    chk("copy carries the cap", shallow["thinking"]["budget_tokens"], 128)
+    chk("nested dict is a new object", shallow["thinking"] is caller["thinking"], False)
+
     d = {"max_tokens": 2048, "chat_template_kwargs": {"enable_thinking": True}}
     r = apply(d)
     chk("haiku: cap INJECTED", d.get("reasoning_budget"), 1024)
-    # B1 is a MEASURED property, not a comment: the injection ADDS a key.
-    chk("B1: injection adds a key", r["key_added"], True)
+    chk("injection adds a key", r["key_added"], True)
     d = {"max_tokens": 256, "reasoning_budget": 512}
     r = apply(d)
     chk("clamp-only adds no key", r["key_added"], False)
