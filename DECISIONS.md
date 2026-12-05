@@ -155,6 +155,7 @@ Corrections are marked in place; the LATEST marker governs.
 - **D-141** — The gate filtered the evidence it had already captured.
 - **D-142** — A translator to NIM cannot return an Anthropic verdict, and the wrapper has three fallbacks.
 - **D-143** — A shallow copy shares its nested dicts, so an in-place clamp edits the caller.
+- **D-144** — A strip that only drops full-line comments is partial immunity, not immunity.
 
 ---
 
@@ -6706,3 +6707,41 @@ restart, then the dose-response at 256/1024/8192 requiring NON-ZERO answer text;
 rotate the exposed credentials (owner action, and the gate on going public);
 /v1/models 500 instead of 401; N!=6 keys; and the systemd/nginx install and
 uninstall acceptance on a throwaway host. DELIVERED: the nested carrier is copy-on-write, proven on the shipped module, and the two latent gate checks are scoped with negative controls.
+---
+## D-144 -- A strip that only drops full-line comments is partial immunity, not immunity.
+Measured on the host and in a sandbox. clamp selftest rc=0 with 19 checks,
+wiring probe rc=0, verify --for-commit rc=0, full rc=0
+(sudo warm), clone verify=0 ship=0 control=1 names-untracked=1.
+
+THE STRIP IS PARTIAL. The tenth-instance fix used grep -v on lines whose first
+non-space character is a hash, and I called it comment-stripped immunity. A
+TRAILING comment on a code line survives it. Sandbox: adding a full-line comment
+leaves the stripped count at 1; adding a trailing comment moves it to 2. The
+technique matches install.sh --selftest, so it is consistent with repo precedent,
+but the claim was broader than the mechanism. Recorded rather than over-claimed.
+
+TWO CARRIERS COULD DISAGREE. The nested thinking dict was rewritten only when
+type was enabled. A dict carrying budget_tokens with NO type kept its old value:
+sandbox showed flat 128 against nested 8192 -- a 64x disagreement inside one
+request. Unreachable from today's config, which uses chat_template_kwargs, so it
+was latent; fixed before wiring rather than after. The condition is now the
+presence of budget_tokens, and a selftest check asserts the two carriers agree.
+
+I TYPED A COUNT AGAIN. My verification table said the selftest emits seventeen
+checks; it emits 19. Eleventh instance of the class, in prose rather than a gate,
+which is precisely why gates derive and prose should not assert numbers.
+
+THE DECISIVE PRE-WIRING UNKNOWN, now instrumented. The hook's existence, its
+await site and its return-replaces-kwargs contract are all measured. What was
+NOT OBSERVED is whether its kwargs carries max_tokens and whether a budget set
+there reaches the outbound body. tests/probe_clamp_wiring.py answers both with a
+local capture server and the real nvidia_nim transformation path: no NVIDIA call,
+no proxy restart, no edit to the loaded guard, no credential. Two arms, so an
+inherited hook that the handler skips is the negative control. rc=0.
+
+STILL OPEN: wire the clamp only if that probe returns PROVEN, with an override,
+REQUIRED_HOOKS and ONE owner-approved restart, then the dose-response at
+256/1024/8192 requiring NON-ZERO answer text; rotate the exposed credentials
+(owner action, and the gate on going public); /v1/models 500 instead of 401;
+N!=6 keys; and the systemd/nginx install and uninstall acceptance on a throwaway
+host. DELIVERED: both residuals closed and the wiring mechanism measured end-to-end.
