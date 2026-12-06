@@ -164,6 +164,7 @@ Corrections are marked in place; the LATEST marker governs.
 - **D-150** — A cap built for one N cannot answer a question about another.
 - **D-151** — A crashed writer and a gate that never looked for its output shipped a change with no record.
 - **D-152** — The last product claim was never measured; measuring it costs one probe.
+- **D-153** — The repository is PUBLIC, and three documents said otherwise.
 
 ---
 
@@ -7096,6 +7097,10 @@ is UNKNOWN; and the systemd/nginx install and uninstall acceptance on a throwawa
 systemd host, never this box.
 ---
 ## D-152 -- The last product claim was never measured; measuring it costs one probe.
+QUALIFIED BY D-153. This entry says the drop-in DERIVES the cap. MEASURED:
+utils/dropin_apply.sh carries a TYPED CAP="14". The claim is withdrawn; the
+number agrees with the guard and the README, so no code change is earned.
+
 Measured on the host and in a sandbox. /v1/models edge no-auth=500, edge bogus=400
 , real key=400; backend no-auth=500, backend bogus=400.
 
@@ -7129,3 +7134,59 @@ public); ACQUIRE=258 needs a clean p95, which needs F-20 in guard_forensics or o
 restart so a genuine 258/2400 generation is last; the acceptance helper counts
 STALLED as answer-present, which is UNKNOWN; the CAP-vs-guard comparison above; and
 the systemd/nginx install and uninstall acceptance on a throwaway host, never this box.
+---
+## D-153 -- The repository is PUBLIC, and three documents said otherwise.
+Measured on the host. gh visibility=PUBLIC. public gate token=BLOCKED.
+drop-in CAP="14". /v1/models no-auth=500 bogus=400.
+prisma in requirements=0.
+
+VISIBILITY WAS ASSUMED, NOT MEASURED, FOR MANY TURNS. Every entry that reasoned
+about 'going public' treated the repo as private. gh reports PUBLIC. The README
+states 'private (owner decision)' and 'currently private', and the distribution
+section recommends a separate clean-history mirror instead of publishing -- while
+the tree is already published. The owner directive is to KEEP it public, so the
+remedy is rotation plus a gate that proves no LIVE credential remains in any git
+object, not a visibility flip. Those README sentences are corrected in this commit.
+
+A TOOL RAN IN ANOTHER PROJECT'S TREE. After a Ctrl+C the shell's working
+directory was ~/veda, a different application. The ( ... cd ... ) form changes
+directory ONLY inside the subshell, so every command after the closing paren ran
+in veda: the compile check failed with FileNotFoundError on a RELATIVE path while
+the file existed at its absolute path in myclaude. Why the directory changed is
+NOT OBSERVED. Step 1 audits veda read-only and nothing is deleted on a guess.
+Every block now cds at TOP LEVEL and every verification uses absolute paths.
+
+A HANG, A FALSE PASS, AND A WRONG TARGET -- all in the new gate's first version.
+(1) A bare `git cat-file --batch` with no stdin waited forever; the operator's
+traceback named the line. Every --batch call now passes inp=, every subprocess is
+timeout-bounded, and the run has a wall-clock budget. (2) A FAIL printed, SIGINT
+landed, and the caller reported rc=0 -- an exit code is not a verdict. Callers
+must require the literal token PUBLIC_GATE=SAFE. (3) The check for bare --batch
+calls counted a COMMENT quoting the dead call AND the FIXED call, so it could
+never reach zero: seventeenth instance of that class. It now strips comments and
+asserts every --batch invocation carries inp=.
+
+A WORD LIST CANNOT CLASSIFY FIXTURES. .env.example ships tokens with no marker
+word -- YOUR_KEY_HERE uses underscores, not hyphens -- so a template was reported
+as a leak. Classification is structural as well: distinct characters and a masked
+shape, printed so a human decides without seeing a value. And the heuristic is no
+longer a hard FAIL: a tracked token FAILS only when it EQUALS a live credential.
+Everything else non-fixture is REVIEW, which is UNKNOWN. The exact-value history
+scan is the check publication depends on, and no marker can fool it.
+
+THE /v1/models 500 IS UPSTREAM AND DB-LESS, NOT NGINX. Edge and backend agree
+exactly (500 no-auth, 400 bogus), so nginx transforms nothing.
+The traceback runs auth_exception_handler -> is_database_service_unavailable_error
+-> is_database_infrastructure_error, whose line 82 is `import prisma`. prisma is
+NOT installed and NOT in requirements (0), and database_url is unset
+by design. So the DB-error classifier raises ModuleNotFoundError while trying to
+classify an auth failure, and that escapes as a 500. The FINAL traceback line was
+cut by the earlier grep and is captured in step 1 before any remedy is proposed.
+Installing prisma to a DB-less install is NOT earned by this reading alone.
+
+STILL OPEN: rotate the exposed credentials -- now the ONLY thing between this
+PUBLIC repo and working keys in history; the /v1/models remedy above; ACQUIRE=258
+needs a clean p95 (F-20 in guard_forensics or one restart); the acceptance helper
+counts STALLED as answer-present, which is UNKNOWN; three writers hold the cap
+(guard default, typed CAP, README) and only two are compared; and the systemd/nginx
+install and uninstall acceptance on a throwaway host, never this box.

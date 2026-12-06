@@ -509,7 +509,7 @@ still-live call. `acquire_timeout` must exceed the queueing delay of a legal bur
 
 ### Distribution
 
-MyClaude is Apache-2.0-licensed and private (owner decision). A fresh clone carries
+MyClaude is Apache-2.0-licensed and **public** (measured via `gh repo view`). A fresh clone carries
 **no live credential**: the installer generates a new master key and collects your
 own NVIDIA keys.
 
@@ -517,10 +517,10 @@ own NVIDIA keys.
 Treat any key you find in history as compromised, never use it, and generate your
 own. The current tree carries none.
 
-**Discoverability:** search engines and AI crawlers can only index a **public**
-repository. Because git history contains credential material, the safe path is a
-**separate public mirror with clean history**, never flipping this repository
-public. Owner decision.
+**Discoverability:** this repository is **public** and indexed. Git history
+contains credential material from an earlier era, so the remedy is **rotation**,
+not a visibility flip: `utils/public_gate.py` streams every git object and proves
+no LIVE credential appears in any of them. Run it before announcing the project.
 
 **Never commit your `.env`.** It is gitignored, mode `600`, and holds your NVIDIA
 keys plus the local master key. `utils/git_hygiene.sh` classifies REAL vs PLACEHOLDER
