@@ -159,6 +159,7 @@ Corrections are marked in place; the LATEST marker governs.
 - **D-145** — A shared call site is an inference, not a measurement of the path you ship.
 - **D-146** — A probe that invents a kwarg, and a check that demands a field the provider drops.
 - **D-147** — The clamp is wired at the hook whose contract permits mutation.
+- **D-148** — The launch gate typed six keys, and the poison check counted stdout instead of the log.
 
 ---
 
@@ -6890,3 +6891,58 @@ STILL OPEN: rotate the exposed credentials (owner action, and the gate on going
 public); /v1/models 500 instead of 401; N!=6 keys, still refused because
 gen_scenes.py and the global cap are 6-key constants; and the systemd/nginx install
 and uninstall acceptance on a throwaway host.
+---
+## D-148 -- The launch gate typed six keys, and the poison check counted stdout instead of the log.
+Measured on the host. doctor rc=0, PASS=35  WARN=0  FAIL=0.
+guard.log delta=8 lines; NEW bare-default generations=0;
+suppressed imports naming /dev/null=1; historical bare-default lines=2;
+negative control on the delta check=1. Derived-key line present=1.
+
+DOCTOR WAS GREEN BEFORE THIS FIX, and the defect was about a DIFFERENT install.
+Section 2 carried a typed range(1,7) and a test of NK against a literal 6, so a
+legitimate ONE-key install would be failed with 'only 1/6 keys parsed' by the very
+script that prints FIX THE ITEMS ABOVE BEFORE LAUNCHING. MEASURED on a 1-key env:
+typed reports 5 missing and FAIL; derived reports 0 missing and PASS. utils/verify.sh
+has derived this since D-132 -- two writers of one fact, and the second was the gate.
+
+A GUARD THAT SCANNED ITS OWN COMMENT, twelfth instance. The patch replaced the span
+correctly, then refused: its post-check searched the WHOLE file for the typed form,
+and the new comment NAMES that form to explain the defect. The check is now
+COMMENT-STRIPPED with a negative control that re-adds the form on an executable line.
+
+THE CHECK COUNTED STDOUT, NOT THE LOG DELTA -- thirteenth instance, and the reason
+this turn blocked a working fix. The invariant is that a doctor import must not
+APPEND a bare-default generation to the repo guard.log. The check instead grepped
+doctor's captured output, which holds TWO matching lines and neither is a new write:
+this run's suppressed import, whose log= is /dev/null and which never reached the
+file, and the PREVIOUS run's poison line, which section 7 legitimately displays via
+gl_lines 'guard: module loaded' | tail -1. Same family as counting summary rows as
+trials and counting enable_thinking as a thinking dict. The measurement is now a
+guard.log line-count DELTA, scanning only the new lines, with a negative control
+that appends a fake poison line and must be caught.
+
+THE EXISTING POISON IS STILL THE LAST GENERATION, and that is F-20, not this fix.
+The historical line post-dates the proxy's own start, so it is the newest 'module
+loaded' entry in guard.log and every traffic line after it is attributed to a
+120/1200 world. That is why ACQUIRE=258 has no clean p95. This change stops NEW
+poison and deliberately does not rewrite history. Two remedies remain open: teach
+guard_forensics to identify the server generation, or one owner-approved restart so
+a genuine 258/2400 line becomes the last.
+
+A DOUBLE OUTPUT PRODUCED A FALSE VERDICT. grep -c prints 0 AND exits 1, so
+'grep -c ... || echo 0' emitted TWO lines; tested against a tuple of single-line
+strings it passed, and the entry wrote DELIVERED while the gate said FAIL=2. Every
+count here uses '|| true'.
+
+TWO CANDIDATES CORRECTLY REFUSED. verify.sh measured delta 0 twice, so its import
+was NOT suppressed. Doctor's interpreter resolves by PATH ordering rather than the
+resolver, but MEASURED both land in the same venv, so no edit was made. Gating on
+proof kept two unearned changes out of the tree.
+
+STILL OPEN: rotate the exposed credentials (owner action, and the gate on going
+public); /v1/models 500 instead of 401; N!=6 keys -- four typed-six writers remain:
+gen_scenes.py (range and modulo), the hand-written scene_6, the global cap 84, and
+build_config.sh assertions 1 and 4; ACQUIRE=258 needs a clean p95, which needs F-20
+or a restart; ledger id 46 is absent and its provenance is recorded, not guessed;
+the acceptance helper counts STALLED as answer-present, which is UNKNOWN; and the
+systemd/nginx install and uninstall acceptance on a throwaway host. DELIVERED: the launch gate derives the key count, and a doctor run adds ZERO bare-default generations to the repo guard.log.
