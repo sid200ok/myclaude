@@ -162,6 +162,7 @@ Corrections are marked in place; the LATEST marker governs.
 - **D-148** — The launch gate typed six keys, and the poison check counted stdout instead of the log.
 - **D-149** — Four writers typed six; the last one never regenerated the scenes at all.
 - **D-150** — A cap built for one N cannot answer a question about another.
+- **D-151** — A crashed writer and a gate that never looked for its output shipped a change with no record.
 
 ---
 
@@ -7034,3 +7035,56 @@ public); /v1/models 500 instead of 401; ACQUIRE=258 needs a clean p95, which
 needs F-20 in guard_forensics or one restart; the acceptance helper counts
 STALLED as answer-present, which is UNKNOWN; and the systemd/nginx install and
 uninstall acceptance on a throwaway host. DELIVERED: plan projects the cap for the proposed N and accepts its documented flag.
+---
+## D-151 -- A crashed writer and a gate that never looked for its output shipped a change with no record.
+Measured on the host. distinct subsystems=7, matching lines now=25,
+matching lines before the correction=25, guard MAX_INFLIGHT=14,
+README MAX_INFLIGHT=14, N=1 key-1 deployments=24, per-key ceiling=14.
+
+THE README FIX IS DELIVERED. It said the per-key ceiling comes from 2 deployments
+per key times max_parallel_requests 7. MEASURED at N=1: all 24 deployments reference
+key 1, so the per-deployment limits would permit 168 in-flight on that one key against
+NVIDIA's 16-worker wall. Scenes 1-5 do place 2 per key; scene 6 is HAND-WRITTEN and
+folded to 1..N by modulo, and the GLOBAL ceiling 14N is what holds the fleet under the
+wall. The sentence is replaced, not annotated: a document is not a ledger entry.
+
+BUT THE ENTRY RECORDING IT WAS NEVER WRITTEN, AND THE GATE SHIPPED ANYWAY. Two
+compounding causes, both mine. (1) The writer died on SyntaxError: unterminated
+string literal at line 38 -- a plain typo where a concatenation ended with a quote
+followed by a comma and a newline. Atomicity held, so the ledger was byte-unchanged.
+(2) The block ran under set -u, NOT set -e, so the failure did not stop it, AND this
+version of the gate had NO check that the entry exists -- earlier versions did and
+I dropped it. The gate printed FAIL=0, ship pushed b8d2fd6 with ONE file, and a
+README correction landed with no ledger record. That breaks this repo's own rule
+that every change names its measurement. A green gate over a crashed writer is the
+same false-completion class as the marker printed after a refusal, one layer up.
+
+THE STRUCTURAL FIX, two parts. The patcher is now COMPILED before it is executed,
+so a syntax error is a named refusal rather than a silent no-op. And the gate
+asserts the entry BY ID -- grep for the exact heading and its index row -- not
+merely that the newest heading is unique, which is satisfied by the PREVIOUS entry
+when the writer produced nothing. That is why the old check passed here.
+
+SIXTEENTH INSTANCE OF THE COUNTING CLASS, in a check label. The gate printed
+'new subsystems named: 25 (want 7)'. grep -c counts LINES, not distinct names; all
+seven names are present. The check now counts how many of the seven appear at least
+once, and the line count is printed as information only.
+
+ONE NUMBER MOVED WITHOUT AN EXPLANATION, and it is measured rather than guessed.
+The same grep reported 25 matching lines before the correction and 25 after, while
+the file grew by only three lines and none of the inserted lines names a subsystem.
+Step 1 re-measures the pattern against the pre-correction blob, the backup and the
+current file, and counts per name as well as per line, so a line naming two
+subsystems cannot be mistaken for two lines. Pre-correction count: 25.
+
+A PROBE OF THE WRONG SHAPE. MYCLAUDE_MAX_INFLIGHT=<digits> found nothing in
+utils/dropin_apply.sh because the drop-in DERIVES the value instead of typing it.
+NA was honest, but the gate compared only the guard against the README, so a
+drop-in drift would pass unnoticed. The expression is read in step 1 and named.
+
+STILL OPEN: rotate the exposed credentials (owner action, and the gate on going
+public); /v1/models 500 instead of 401 on the auth-failure path; ACQUIRE=258 needs a
+clean p95, which needs F-20 in guard_forensics or one restart so a genuine 258/2400
+generation is last; the acceptance helper counts STALLED as answer-present, which
+is UNKNOWN; and the systemd/nginx install and uninstall acceptance on a throwaway
+systemd host, never this box.
