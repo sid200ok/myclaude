@@ -150,8 +150,11 @@ Everything downstream is derived from that count, never typed:
 | 16 | 174 | 224 | 16 |
 
 The formulas are `deployments = 10N + 14` and `ceiling = 14N`. The 14 per key
-comes from the scenes themselves: 2 deployments per key × `max_parallel_requests: 7`,
-which stays under NVIDIA's 16-worker wall. **Measured**, not asserted: N=1 built
+comes from scenes 1-5, which place 2 deployments per key at `max_parallel_requests: 7`.
+Scene 6 is HAND-WRITTEN and folded to 1..N by modulo, so at small N one key carries
+more: **measured at N=1, all 24 deployments reference key 1**, which the per-deployment
+limits would allow 168 in-flight on that single key against NVIDIA's 16-worker wall.
+The **global ceiling 14N** is what holds the fleet under it. **Measured**, not asserted: N=1 built
 24 deployments with ceiling 14, N=3 built 44 with 42, and N=6 built 74 with 84 —
 byte-identical to the configuration this repository ships.
 
