@@ -163,6 +163,7 @@ Corrections are marked in place; the LATEST marker governs.
 - **D-149** — Four writers typed six; the last one never regenerated the scenes at all.
 - **D-150** — A cap built for one N cannot answer a question about another.
 - **D-151** — A crashed writer and a gate that never looked for its output shipped a change with no record.
+- **D-152** — The last product claim was never measured; measuring it costs one probe.
 
 ---
 
@@ -7037,6 +7038,11 @@ STALLED as answer-present, which is UNKNOWN; and the systemd/nginx install and
 uninstall acceptance on a throwaway host. DELIVERED: plan projects the cap for the proposed N and accepts its documented flag.
 ---
 ## D-151 -- A crashed writer and a gate that never looked for its output shipped a change with no record.
+QUALIFIED BY D-152. Two claims here are wrong. The paragraph titled "one number
+moved" is refuted by its own derived values and by three versions of the same
+bytes: the count did NOT move. And the entry promises to name the drop-in
+expression without naming it. Both are corrected in D-152.
+
 Measured on the host. distinct subsystems=7, matching lines now=25,
 matching lines before the correction=25, guard MAX_INFLIGHT=14,
 README MAX_INFLIGHT=14, N=1 key-1 deployments=24, per-key ceiling=14.
@@ -7088,3 +7094,38 @@ clean p95, which needs F-20 in guard_forensics or one restart so a genuine 258/2
 generation is last; the acceptance helper counts STALLED as answer-present, which
 is UNKNOWN; and the systemd/nginx install and uninstall acceptance on a throwaway
 systemd host, never this box.
+---
+## D-152 -- The last product claim was never measured; measuring it costs one probe.
+Measured on the host and in a sandbox. /v1/models edge no-auth=500, edge bogus=400
+, real key=400; backend no-auth=500, backend bogus=400.
+
+MEASURED 500, and the source is named. Edge no-auth 500, edge bogus 400, real key 400; backend no-auth 500, backend bogus 400. Where the edge and the backend DISAGREE, nginx is transforming the status; where they agree on 500, LiteLLM's auth error is unmapped. The type and message rows in step 1 name the exception. A fix is NOT proposed here: the remedy depends on which of those two it is, and a pin bump without that reading would be a guess.
+
+A NUMBER I REPORTED AS MOVING DID NOT MOVE. The previous turn read one row as 33
+matching lines and called it an unexplained change. Re-measured on THREE versions
+-- the working file, the 7f7812e blob, and the backup -- the count is 25, 25
+and 25. The per-name breakdown sums to the same total, so no line names two
+subsystems. The 33 reading is not reproducible against the committed bytes and its
+cause is NOT OBSERVED. What is established is that all seven subsystem names are
+present and the line count is stable. D-151's paragraph header asserted a movement
+its own numbers refute; it is marked in place above.
+
+A PROMISED NAME, NOW GIVEN. D-151 said the drop-in expression was read and named,
+then omitted it. MEASURED: Environment="MYCLAUDE_MAX_INFLIGHT=${CAP}" -- the drop-in DERIVES the value, which
+is why a grep for a literal digit string returned nothing. Three writers hold this
+number: the guard's getenv default 14, the drop-in's computed CAP, and the
+README's 14. The gate compares only the guard against the README. Whether CAP
+can drift from the guard default is NOT OBSERVED: the four witnesses compare disk,
+unit, /proc and journal to EACH OTHER, not to the guard. Named, not patched.
+
+THE FALSE-GREEN CLASS IS CLOSED, WITH A NEGATIVE CONTROL. Sandbox: a patcher with
+an unterminated string does not compile, the guard refuses, and the ledger is
+byte-unchanged. And on a ledger where the writer produced nothing, 'newest heading
+unique' PASSES while assert-by-ID FAILS -- which is exactly how b8d2fd6 shipped a
+README correction with no ledger record. Both halves are now in every gate.
+
+STILL OPEN: rotate the exposed credentials (owner action, and the gate on going
+public); ACQUIRE=258 needs a clean p95, which needs F-20 in guard_forensics or one
+restart so a genuine 258/2400 generation is last; the acceptance helper counts
+STALLED as answer-present, which is UNKNOWN; the CAP-vs-guard comparison above; and
+the systemd/nginx install and uninstall acceptance on a throwaway host, never this box.
