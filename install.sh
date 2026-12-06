@@ -133,6 +133,10 @@ parse_args() {
       # D-132: shift 2 with one positional left does NOT shift, so a missing
       # value spins this loop forever -- measured rc=124 on ship --add.
       [[ $# -ge 2 ]] || { log_error "--keys needs a NUMBER"; exit 2; }
+      # D-149: the sibling flags guard against a FLAG in the value slot.
+      # Without this, --keys --no-deps set KEY_COUNT="--no-deps" AND swallowed
+      # the flag. keys.sh rejects it downstream, but the option was consumed.
+      [[ "$2" == --* ]] && { log_error "--keys needs a NUMBER, got $2"; exit 2; }
       KEY_COUNT="$2"; shift 2 ;;
     --no-deps) AUTO_INSTALL_DEPS="false"; shift ;;
             --help) usage ;;
