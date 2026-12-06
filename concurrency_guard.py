@@ -400,6 +400,35 @@ class ConcurrencyGuard(_Base):
         self.name = "myclaude_concurrency_guard"
 
     # ------------------------------------------------------------------ 1.
+    async def async_pre_call_deployment_hook(self, kwargs, call_type):
+        """Cap the reasoning budget against the CLIENT's max_tokens.
+
+        DIFFERENT CONTRACT from async_pre_call_hook above, deliberately. That
+        hook carries INVARIANT (BUG C): it must not write into data. THIS hook is
+        the one LiteLLM documents for modifying the request after a deployment is
+        selected; its dispatcher awaits each callback and assigns a non-None
+        return back into kwargs. Both facts were measured at the call site, not
+        inferred from a shared code path.
+
+        MEASURED, on a capture server through the real nvidia_nim transformation:
+        the hook sees max_tokens, and the capped reasoning_budget reaches the
+        outbound body on the SDK path AND the ROUTER path. A callback that
+        INHERITS this method is skipped by the handler -- that arm carried no
+        budget, so the measurement cannot pass vacuously.
+
+        The clamp never raises a declared budget, always leaves answer room, and
+        REPLACES the nested thinking dict rather than mutating it, because the
+        dispatcher's copy of kwargs is shallow. It fails open: any problem leaves
+        the request unchanged.
+        """
+        if _rc is None or not isinstance(kwargs, dict):
+            return kwargs
+        try:
+            _rc.apply(kwargs)
+        except Exception:
+            pass
+        return kwargs
+
     async def async_pre_call_hook(self, user_api_key_dict=None, cache=None,
                                   data=None, call_type=None) -> Any:
         """Acquire a slot BEFORE the request leaves for NVIDIA. Queues (awaits)
@@ -574,7 +603,16 @@ proxy_handler_instance = ConcurrencyGuard()
 
 #: Hooks the proxy will invoke on this object. Verified against class __dict__s
 #: (never hasattr) so no synthesised attribute can fake a pass.
+# D-147: the request-time reasoning cap. FAIL OPEN by construction -- the guard
+# is on the critical path, so a missing or broken clamp must never stop the proxy
+# from loading. When it is absent the deployment hook returns kwargs untouched.
+try:
+    import reasoning_clamp as _rc
+except Exception:
+    _rc = None
+
 REQUIRED_HOOKS = (
+    "async_pre_call_deployment_hook",
     "async_pre_call_hook",
     "async_post_call_success_hook",
     "async_post_call_failure_hook",
@@ -609,7 +647,7 @@ def hook_provenance() -> Dict[str, str]:
 def status() -> Dict[str, Any]:
     now = time.time()
     return {
-        "version": "2.2-no-payload-mutation",
+        "version": "2.3-deployment-hook-clamp",
         "base": "CustomLogger" if HAS_CUSTOM_LOGGER else "shim",
         "cap_per_bucket": MAX_INFLIGHT,
         "acquire_timeout_s": ACQUIRE_TIMEOUT,

@@ -284,11 +284,12 @@ elif not need:
 else:
     miss = [n for n in need if prov.get(n, 'MISSING') != 'ConcurrencyGuard']
 kind = 'ABSENT' if inst is None else type(inst).__name__
-print(f"OK H={len(g.logger.handlers)} "
+print(f"OK N={len(need)} H={len(g.logger.handlers)} "
       f"BASE={'CustomLogger' if getattr(g,'HAS_CUSTOM_LOGGER',False) else 'shim'} "
       f"INST={kind} BAD={','.join(bad) or 'none'} MISS={','.join(miss) or 'none'}")
 PY
 )
+NREQ=$(printf '%s' "$SHAPE" | sed -n 's/.*N=\([0-9]*\).*/\1/p')
 case "$SHAPE" in
   IMPORT_FAIL*) bad "concurrency_guard not importable: ${SHAPE#IMPORT_FAIL } (PYTHONPATH drop-in?)" ;;
   OK*)
@@ -302,7 +303,12 @@ case "$SHAPE" in
     else BADD=$(printf '%s' "$SHAPE" | sed -n 's/.*BAD=\([^ ]*\).*/\1/p')
          bad "rejected callback shape(s): $BADD — bare class = boot ValueError crash-loop; loose fn = non-stream 400/500. config_base.yaml must use \"concurrency_guard.proxy_handler_instance\""
     fi
-    if [[ "$SHAPE" == *"MISS=none"* ]]; then ok "guard instance exposes the full surface: all 8 REQUIRED_HOOKS owned by ConcurrencyGuard, not inherited"
+    if [[ "$SHAPE" == *"MISS=none"* ]]; then
+      if [ -n "$NREQ" ]; then
+        ok "guard instance exposes the full surface: all $NREQ REQUIRED_HOOKS owned by ConcurrencyGuard, not inherited"
+      else
+        bad "hook count NOT DERIVED from the SHAPE probe -- cannot claim a full surface (probe drifted?)"
+      fi
     else MISS=$(printf '%s' "$SHAPE" | sed -n 's/.*MISS=\([^ ]*\).*/\1/p')
          bad "guard hook surface incomplete (owner != ConcurrencyGuard): $MISS"
     fi
