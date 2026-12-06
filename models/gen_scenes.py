@@ -84,7 +84,31 @@ ULTRA  = "nvidia_nim/nvidia/nemotron-3-ultra-550b-a55b"
 SUPER  = os.getenv("MYCLAUDE_SUPER_MODEL",
                    "nvidia_nim/nvidia/nemotron-3.5-super-vl-120b-a12b")
 OMNI   = "nvidia_nim/nvidia/nemotron-3-nano-omni-30b-a3b-reasoning"
-KEYS   = [f"NVIDIA_API_KEY_{i}" for i in range(1, 7)]
+# D-149: N is DERIVED, never typed. Order: explicit env, then .env's own
+# contiguous slots, then 6. A typed 7 here is what made a 1-key install
+# impossible: every scene emitted deployments referencing absent keys.
+def _derive_nkeys():
+    v = os.getenv("MYCLAUDE_KEY_COUNT", "").strip()
+    if v.isdigit() and int(v) >= 1:
+        return int(v)
+    path = os.path.join(os.path.dirname(HERE), ".env")
+    idx = set()
+    if os.path.isfile(path):
+        raw = open(path, "rb").read().decode("utf-8-sig", "replace")
+        for line in raw.splitlines():
+            m = re.match(r"\s*NVIDIA_API_KEY_(\d+)\s*=", line)
+            if m:
+                idx.add(int(m.group(1)))
+    if idx:
+        n = max(idx)
+        if idx != set(range(1, n + 1)):
+            raise SystemExit("gen_scenes: .env key slots not contiguous: %s" % sorted(idx))
+        return n
+    return 6
+
+
+NKEYS  = _derive_nkeys()
+KEYS   = [f"NVIDIA_API_KEY_{i}" for i in range(1, NKEYS + 1)]
 PER_KEY, TIMEOUT, V_TIMEOUT = 7, 600, 900
 
 # G-3: the retry split that makes every scene's worst hold 1800s < MAX_HOLD 2400s.
@@ -119,8 +143,8 @@ def entry(alias, model, key, temp, max_tokens, timeout,
 
 
 def chat_scene(alias, offset, title):
-    """Scenes 1-4. ULTRA ONLY (D-117): 2 deployments per key x 6 keys."""
-    hdr = (f"# {title}\n# Alias: {alias} | 12 entries | 6 keys | Ultra ONLY (D-117)\n"
+    """Scenes 1-4. ULTRA ONLY (D-117): 2 deployments per key x NKEYS keys."""
+    hdr = (f"# {title}\n# Alias: {alias} | {2*NKEYS} entries | {NKEYS} keys | Ultra ONLY (D-117)\n"
            f"# D-117: ULTRA in BOTH slots. MYCLAUDE_SUPER_MODEL no longer\n"
            f"# affects scenes 1-4, so no SUPER model is named here -- a header\n"
            f"# that names an absent model reads as a deployment to a grep.\n"
@@ -128,8 +152,8 @@ def chat_scene(alias, offset, title):
            f"# worst hold: {CHAT_RETRIES} retries x {TIMEOUT}s = {CHAT_RETRIES*TIMEOUT}s "
            f"(MAX_HOLD 2400s covers it)\n")
     out = [hdr]
-    for i in range(6):
-        k = KEYS[(offset + i) % 6]
+    for i in range(NKEYS):
+        k = KEYS[(offset + i) % NKEYS]
         # ULTRA is text-only. Marking it vision-capable would be the lie v1 avoided;
         # leaving it unmarked is correct.
         out.append(entry(alias, ULTRA, k, 1.0, 16384, TIMEOUT,
@@ -148,8 +172,8 @@ def chat_scene(alias, offset, title):
 
 
 def vision_scene(alias, title):
-    """Scene 5. nano-omni only, unified alias name, 6 keys x 2."""
-    hdr = (f"# {title}\n# Alias: {alias} | 12 entries | 6 keys x 2 | nano-omni ONLY | unified name\n"
+    """Scene 5. nano-omni only, unified alias name, NKEYS keys x 2."""
+    hdr = (f"# {title}\n# Alias: {alias} | {2*NKEYS} entries | {NKEYS} keys x 2 | nano-omni ONLY | unified name\n"
            f"# omni vision-capable: {OMNI_VL}\n"
            f"# {PER_KEY} max_parallel_requests/deployment => {PER_KEY*2}/key\n"
            f"# worst hold: {VISION_RETRIES} retries x {V_TIMEOUT}s = {VISION_RETRIES*V_TIMEOUT}s "
