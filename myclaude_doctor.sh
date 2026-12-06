@@ -205,26 +205,46 @@ else
   fi
   PERM=$(stat -c '%a' .env 2>/dev/null)
   [ "$PERM" = "600" ] && ok ".env perms 600" || warn ".env perms $PERM — chmod 600 .env"
-  ENVCHK=$(python3 - <<'PY'
-import json
+  # D-148: the key count is DERIVED, never typed. This section hardcoded six
+  # while utils/verify.sh already derives N (D-132) -- two writers of one fact,
+  # and doctor is the LAUNCH GATE: a legitimate 1-key install was failed here
+  # with "only 1/6 keys parsed". MEASURED: a typed range(1,7) reports 5 missing
+  # on a 1-key .env; a derived count reports 0. utils/keys.sh owns the count
+  # and asserts CONTIGUITY, so doctor asks it instead of typing a number.
+  # An unusable count is a FAIL, never a "?" inside an ok call (D-147).
+  NEXP=$(bash utils/keys.sh count 2>/dev/null || true)
+  ENVCHK=$(python3 - "$NEXP" <<'PYENV'
+import json, sys
 raw = open(".env","rb").read().decode("utf-8-sig","replace").replace("\r\n","\n").replace("\r","\n")
 env={}
 for line in raw.splitlines():
     line=line.strip()
     if line and not line.startswith("#") and "=" in line:
         k,v=line.split("=",1); env[k.strip()]=v.strip().strip('"').strip("'")
-missing=[f"NVIDIA_API_KEY_{i}" for i in range(1,7) if not env.get(f"NVIDIA_API_KEY_{i}")]
+try:
+    n=int(sys.argv[1])
+except (ValueError, IndexError):
+    n=0
+missing=[f"NVIDIA_API_KEY_{i}" for i in range(1,n+1) if not env.get(f"NVIDIA_API_KEY_{i}")]
 if not env.get("LITELLM_MASTER_KEY"): missing.append("LITELLM_MASTER_KEY")
 print(json.dumps({"missing":missing,
                   "n_keys":sum(1 for k in env if k.startswith("NVIDIA_API_KEY_")),
+                  "n_expected":n,
                   "master_len":len(env.get("LITELLM_MASTER_KEY",""))}))
-PY
+PYENV
 )
   MISS=$(echo "$ENVCHK" | python3 -c "import json,sys;print(','.join(json.load(sys.stdin)['missing']))")
   NK=$(echo "$ENVCHK"   | python3 -c "import json,sys;print(json.load(sys.stdin)['n_keys'])")
+  NE=$(echo "$ENVCHK"   | python3 -c "import json,sys;print(json.load(sys.stdin)['n_expected'])")
   ML=$(echo "$ENVCHK"   | python3 -c "import json,sys;print(json.load(sys.stdin)['master_len'])")
-  [ -z "$MISS" ] && ok "all 6 NVIDIA keys + master present (master ${ML} chars)" || bad "env missing: $MISS"
-  [ "$NK" -eq 6 ] && ok "6 API keys parsed" || bad "only $NK/6 keys parsed"
+  case "$NE" in
+    ''|*[!0-9]*|0)
+      bad "NVIDIA key count not usable from .env (absent, non-contiguous, or keys.sh failed) -- cannot assert a key surface" ;;
+    *)
+      [ -z "$MISS" ] && ok "all $NE NVIDIA keys + master present (master ${ML} chars)" || bad "env missing: $MISS"
+      [ "$NK" = "$NE" ] && ok "$NE API keys parsed (derived, contiguous)" || bad "parsed $NK keys, expected $NE (derived)"
+      ;;
+  esac
 fi
 [ -f tests/env.sh ] && ok "tests/env.sh present (source before manual curls)" \
                     || warn "tests/env.sh missing — manual \$LITELLM_MASTER_KEY sends an empty key"
@@ -238,7 +258,12 @@ python3 -c "import psutil,PIL,yaml,litellm" 2>/dev/null \
 #   BAD=bare-class(...)  -> proxy crash-loops at boot (ValueError)
 #   BAD=loose-fn(...)    -> BUG A: non-stream 400/500
 #   INST=ConcurrencyGuard + MISS=none + BASE=CustomLogger -> ✅
-SHAPE=$(python3 - <<'PY'
+# D-148: a doctor import is NOT a proxy generation. MEASURED: this import
+# appended 'module loaded ... acquire=120s max_hold=1200s' naming the REPO
+# guard.log, which starts a false generation for guard_forensics and is why
+# ACQUIRE=258 has no clean p95. build_config.sh already does this (D-118).
+# stderr still emits every line, so the 2-handler assertion still holds.
+SHAPE=$(MYCLAUDE_GUARD_LOG=/dev/null python3 - <<'PY'
 import importlib, sys
 try:
     import concurrency_guard as g
