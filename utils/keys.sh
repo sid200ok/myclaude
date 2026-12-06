@@ -98,8 +98,19 @@ has_real_keys() {
 }
 
 global_cap() {
-  sed -n 's/^[[:space:]]*global_max_parallel_requests:[[:space:]]*\([0-9][0-9]*\).*/\1/p' \
-    "$REPO/config_base.yaml" 2>/dev/null | head -1
+  # D-150: the ASSEMBLED config is the cap authority. build_config.sh derives
+  # global_max_parallel_requests = N x 14 into config.yaml, while config_base.yaml
+  # keeps its typed 84. Reading the base alone made `plan` report 84/1 = 84 and
+  # "OVER CAPACITY by 68" at N=1 -- FALSE, because the assembled config said 14.
+  # Two writers of one fact is the D-04/D-05 class; prefer the built truth and
+  # fall back to the base only in a bare clone, where nothing is assembled yet.
+  local f
+  for f in "$REPO/config.yaml" "$REPO/config_base.yaml"; do
+    [ -f "$f" ] || continue
+    sed -n 's/^[[:space:]]*global_max_parallel_requests:[[:space:]]*\([0-9][0-9]*\).*/\1/p' \
+      "$f" 2>/dev/null | head -1
+    return 0
+  done
 }
 scenes_n_aware() {
   [ -f "$REPO/models/gen_scenes.py" ] || return 1
@@ -154,11 +165,51 @@ capacity_report() {
 }
 
 cmd_plan() {
-  local n="${1:-}"
-  [ -n "$n" ] || n="$(env_max 2>/dev/null || echo 6)"
-  case "$n" in ''|*[!0-9]*) die "keys: plan needs a number" ;; esac
+  # D-150: PROJECT the cap, and accept the documented flag. TWO measured
+  # defects. (1) The header documents `plan --keys N` but the dispatcher passed
+  # $1 straight through, so "--keys" hit the numeric guard and died. (2) The
+  # assembled cap belongs to the CURRENT N, not the PROPOSED one: on a 6-key
+  # box `plan 1` reported 84/1 = 84 and "OVER CAPACITY by 68", while the
+  # assembler MEASURABLY writes 14 at N=1. Reading a cap built for another N is
+  # the same wrong-population error in a new place.
+  # The per-key CONTRACT is derived from the assembled pair (cap / assembled N)
+  # and the projected cap is that contract times the proposed N. Nothing typed.
+  local n=""
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --keys)
+        [ "$#" -ge 2 ] || { warn "keys: --keys needs a NUMBER"; exit 2; }
+        case "$2" in --*) warn "keys: --keys needs a NUMBER, got $2"; exit 2 ;; esac
+        n="$2"; shift 2 ;;
+      --*) warn "keys: plan: unknown flag: $1"; exit 2 ;;
+      *) n="$1"; shift ;;
+    esac
+  done
+  [ -n "$n" ] || n="$(env_max 2>/dev/null || true)"
+  case "$n" in ''|*[!0-9]*) die "keys: plan needs a NUMBER (plan N or plan --keys N)" ;; esac
+  [ "$n" -ge 1 ] || die "keys: plan needs N >= 1, got $n"
   say "== keys plan =="
-  capacity_report "$n"
+  local g nc per proj
+  g="$(global_cap)"; nc="$(env_max 2>/dev/null || true)"
+  case "$g" in ''|*[!0-9]*) g="" ;; esac
+  case "$nc" in ''|*[!0-9]*) nc="" ;; esac
+  say "   proposed keys=$n   NVIDIA wall=$WALL/key"
+  if [ -n "$g" ] && [ -n "$nc" ] && [ "$nc" -ge 1 ]; then
+    per=$(( g / nc )); proj=$(( per * n ))
+    say "   assembled: cap=$g at $nc key(s) -> per-key contract $per"
+    say "   projected: cap=$proj at $n key(s) -> $per/key (wall $WALL)"
+    if [ "$per" -gt "$WALL" ]; then
+      say "   OVER CAPACITY by $(( per - WALL )) -- ResourceExhausted territory"
+    else
+      say "   within the wall"
+    fi
+  else
+    # A bare clone has no assembled config, and a config.yaml without the cap
+    # line yields EMPTY rather than falling through to the base. Both are
+    # UNKNOWN, never a fabricated verdict.
+    say "   assembled cap or key count UNKNOWN -- per-key contract not derivable"
+  fi
+  say "   scenes N-aware: $(scenes_n_aware && echo YES || echo NO)   cap N-aware: $(cap_n_aware && echo YES || echo NO)"
   if [ "$n" -ne 6 ] && { ! scenes_n_aware || ! cap_n_aware; }; then
     say "   VERDICT: N=$n would be REFUSED today (scenes/cap still 6-key constants)"
   else
@@ -297,7 +348,7 @@ cmd_collect() {
 case "${1:-help}" in
   count)    shift; cmd_count "$@" ;;
   validate) shift; cmd_validate "$@" ;;
-  plan)     shift; cmd_plan "${1:-}" ;;
+  plan)     shift; cmd_plan "$@" ;;
   collect)  shift; cmd_collect "$@" ;;
   help|-h|--help) sed -n '2,46p' "$0" ;;
   *) warn "keys: unknown command: $1"; exit 2 ;;

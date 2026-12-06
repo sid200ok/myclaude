@@ -161,6 +161,7 @@ Corrections are marked in place; the LATEST marker governs.
 - **D-147** — The clamp is wired at the hook whose contract permits mutation.
 - **D-148** — The launch gate typed six keys, and the poison check counted stdout instead of the log.
 - **D-149** — Four writers typed six; the last one never regenerated the scenes at all.
+- **D-150** — A cap built for one N cannot answer a question about another.
 
 ---
 
@@ -7002,3 +7003,34 @@ F-20 in guard_forensics or one restart so a genuine 258/2400 generation is last;
 the acceptance helper counts STALLED as answer-present, which is UNKNOWN; the
 systemd/nginx install and uninstall acceptance on a throwaway host; and the
 README pass above. DELIVERED: 1..N works end to end -- the collector accepts it, the generator emits it, the assembler folds the hand-written scene, the cap scales, and the assertions derive the inventory.
+---
+## D-150 -- A cap built for one N cannot answer a question about another.
+Measured on the host. plan 1 within-wall=1, plan --keys 3 cap42=1,
+plan (live) cap84=1, build --check rc=0, for-commit rc=0, full rc=0.
+
+1..N IS DELIVERED (D-149). The collector accepts 1, 3 and 6; the assembler built
+24 deployments at N=1 with cap 14, 44 at N=3 with cap 42, and 74 at N=6 with cap
+84 byte-identical to the pushed config. Deployments are 10N + 14 and the cap is
+14N; aliases stay 16 at every N. Every guard still refuses: 0, 99, a missing
+value, a live-count mismatch, and --keys --no-deps.
+
+THEN THE ADVISORY TOOL WAS WRONG TWICE. keys.sh plan reads the global cap to
+decide whether a proposed N is safe. It read config_base.yaml, which keeps a
+typed 84, so at N=1 it reported 84/1 and OVER CAPACITY by 68. Preferring the
+ASSEMBLED config fixed that case and introduced the mirror image: the assembled
+cap belongs to the CURRENT N, so on this 6-key box plan 1 still reported 84/1.
+Both are the same error -- a number from a different population than the
+question. The per-key CONTRACT is now derived from the assembled pair (cap
+divided by the assembled key count) and the projected cap is that contract
+times the proposed N. Nothing is typed, and a bare clone reports UNKNOWN
+rather than a fabricated verdict.
+
+A DOCUMENTED FLAG THAT DIED. The header advertises plan [--keys N] while the
+dispatcher passed only $1, so --keys reached the numeric guard and exited 1.
+cmd_plan now parses flags and the dispatcher forwards "$@". Both forms work.
+
+STILL OPEN: rotate the exposed credentials (owner action, and the gate on going
+public); /v1/models 500 instead of 401; ACQUIRE=258 needs a clean p95, which
+needs F-20 in guard_forensics or one restart; the acceptance helper counts
+STALLED as answer-present, which is UNKNOWN; and the systemd/nginx install and
+uninstall acceptance on a throwaway host. DELIVERED: plan projects the cap for the proposed N and accepts its documented flag.
