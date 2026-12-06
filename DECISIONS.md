@@ -158,6 +158,7 @@ Corrections are marked in place; the LATEST marker governs.
 - **D-144** — A strip that only drops full-line comments is partial immunity, not immunity.
 - **D-145** — A shared call site is an inference, not a measurement of the path you ship.
 - **D-146** — A probe that invents a kwarg, and a check that demands a field the provider drops.
+- **D-147** — The clamp is wired at the hook whose contract permits mutation.
 
 ---
 
@@ -6789,6 +6790,11 @@ going public); /v1/models 500 instead of 401; N!=6 keys; and the systemd/nginx
 install and uninstall acceptance on a throwaway host. PARTIAL: read the probe rows above. Wiring is earned only by a PROVEN router arm; an UNKNOWN arm is not a pass.
 ---
 ## D-146 -- A probe that invents a kwarg, and a check that demands a field the provider drops.
+QUALIFIED BY D-147. This entry describes the push as refused and lists clearing it
+as still open, while its own derived line reads unpushed=0. The retry succeeded on
+the first attempt and the repo has NO rulesets, so the refusal was transient. Both
+claims are withdrawn.
+
 Measured on the host and in a sandbox. clamp selftest rc=0 with 19 checks,
 wiring probe rc=0, router wire budget=128,
 verify --for-commit rc=0, full rc=0 (sudo warm),
@@ -6838,3 +6844,49 @@ and run the dose-response at 256/1024/8192 requiring NON-ZERO answer text, which
 is what picks SHARE; rotate the exposed credentials (owner action, and the gate
 on going public); /v1/models 500 instead of 401; N!=6 keys; and the systemd/nginx
 install and uninstall acceptance on a throwaway host. DELIVERED: the router arm and the clamp contract are measured, and the probe no longer asserts a field the provider drops.
+---
+## D-147 -- The clamp is wired at the hook whose contract permits mutation.
+Measured on the host. clamp selftest rc=0, wiring probe rc=0,
+restart rc=0, verify --for-commit rc=0, full rc=0.
+
+EVERY PRECONDITION WAS MEASURED BEFORE THE EDIT. The deployment hook exists, is
+awaited by the dispatcher, and its return replaces kwargs. The flat carrier reaches
+the outbound body on the SDK path AND the ROUTER path -- the path we ship -- and a
+callback that INHERITS the method is skipped and carried no budget, so the probe
+cannot pass vacuously. The clamp never raises a declared budget, always leaves
+answer room, and REPLACES the nested dict rather than mutating it, because the
+dispatcher's copy of kwargs is shallow.
+
+ACCEPTANCE, by CLIENT max_tokens, answer-present out of three trials:
+before the restart at 256: 0. After: 256=3, 1024=3, 8192=3.
+The criterion is NON-ZERO ANSWER TEXT, not a COMPLETE answer: six paragraphs cannot
+fit in 256 tokens however the budget is split. DELIVERED: the clamp is wired and every client size now emits answer text.
+
+TWO HOOKS, TWO CONTRACTS. async_pre_call_hook keeps INVARIANT BUG C and must not
+write into data. async_pre_call_deployment_hook is the one LiteLLM documents for
+mutation. REQUIRED_HOOKS gained the name so hook_provenance and doctor cover the
+new surface, and status() no longer claims no-payload-mutation. The clamp import
+FAILS OPEN: a missing module leaves the request untouched.
+
+MY OWN DOCTOR FIX HAD A HOLE, closed here. Deriving the count was right, but the
+message used a ?-fallback INSIDE an ok call, so a SHAPE line with no count produced
+a PASS asserting a surface it never counted -- sandbox: 'OK all ? REQUIRED_HOOKS
+owned'. UNKNOWN is never CLEAN. An empty derivation is now a FAIL; the healthy path
+still prints the derived number.
+
+A CANDIDATE THAT MEASUREMENT REFUTED. The commit gate was suspected of poisoning
+guard.log with bare-import defaults, as build_config.sh once did. Two independent
+runs measured delta 0, so the suppression was NOT applied. The mechanism is NOT
+OBSERVED; the plausible reason is that the gate imports the guard from a RELOCATED
+temp tree, so its file handler lands there and is deleted with it. Gating the fix
+on proof is what kept an unearned edit out of the tree.
+
+THE NESTED CARRIER IS DELIVERY-INERT for this provider. Every probe arm showed
+wire_think_present False: nvidia_nim discards the thinking dict. Copy-on-write
+protects the CALLER's dict, which is real and measured, but only reasoning_budget
+is delivered.
+
+STILL OPEN: rotate the exposed credentials (owner action, and the gate on going
+public); /v1/models 500 instead of 401; N!=6 keys, still refused because
+gen_scenes.py and the global cap are 6-key constants; and the systemd/nginx install
+and uninstall acceptance on a throwaway host.
