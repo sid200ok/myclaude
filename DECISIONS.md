@@ -165,6 +165,7 @@ Corrections are marked in place; the LATEST marker governs.
 - **D-151** — A crashed writer and a gate that never looked for its output shipped a change with no record.
 - **D-152** — The last product claim was never measured; measuring it costs one probe.
 - **D-153** — The repository is PUBLIC, and three documents said otherwise.
+- **D-154** — The edge binds the wildcard, and the published master key opens it.
 
 ---
 
@@ -7136,6 +7137,12 @@ STALLED as answer-present, which is UNKNOWN; the CAP-vs-guard comparison above; 
 the systemd/nginx install and uninstall acceptance on a throwaway host, never this box.
 ---
 ## D-153 -- The repository is PUBLIC, and three documents said otherwise.
+QUALIFIED BY D-154. Two claims here are wrong. The title says three documents
+called the repo private; ONE document (README) was corrected, at two anchors.
+And the entry promises the final traceback line was captured -- that window
+printed middleware frames only, and the follow-up extractor stripped the
+exception TYPE with a greedy sed. D-154 records the type intact.
+
 Measured on the host. gh visibility=PUBLIC. public gate token=BLOCKED.
 drop-in CAP="14". /v1/models no-auth=500 bogus=400.
 prisma in requirements=0.
@@ -7190,3 +7197,64 @@ needs a clean p95 (F-20 in guard_forensics or one restart); the acceptance helpe
 counts STALLED as answer-present, which is UNKNOWN; three writers hold the cap
 (guard default, typed CAP, README) and only two are compared; and the systemd/nginx
 install and uninstall acceptance on a throwaway host, never this box.
+---
+## D-154 -- The edge binds the wildcard, and the published master key opens it.
+Measured on the host. public gate token=BLOCKED. off-box edge /health=200.
+NARROW mentions=3. own-source self-check present=1.
+gate selftest rc=0. for-commit rc=0.
+Last exception, type kept: ProxyException: No connected db..
+
+THE EXPOSURE IS MEASURED, NOT ARGUED. ss shows the edge on 0.0.0.0 and [::] at
+the published port while the backend is 127.0.0.1 only. An unauthenticated GET
+to the WSL LAN address returns 200, so the edge is reachable from off-box. Both
+nginx writers emit listen <port> with NO address. The master key is in public
+history, so anyone who can reach that port can spend the NVIDIA keys. Zero
+established non-loopback connections were measured, so nothing in use depends
+on the wildcard. Binding both writers to 127.0.0.1 and [::1] removes the
+off-box path WITHOUT rotating anything; it is offered as a separate
+owner-approved change with a revert, because Windows-host access is NOT
+OBSERVED and must be re-measured after the bind.
+
+OWNER DECISION, RECORDED. Keep the repository PUBLIC and keep the existing
+keys. The full-object scan found 14 blobs carrying live credentials --
+NVIDIA_API_KEY_1..4 at three blobs each, LITELLM_MASTER_KEY at two; keys 5 and
+6 measured ZERO. The values were also pasted into a chat transcript. None is
+reproduced here. public_gate still prints BLOCKED and exits 1: it is ADVISORY
+(verify.sh and ship.sh do not call it), so the decision needs no false green.
+
+A COMPLETENESS HOLE, CLOSED AND PROVEN. is_real() chose which .env values were
+scanned against history and delegated to fixture(), whose word list matches
+test|real|here ANYWHERE. A high-entropy LIVE key containing one by chance was
+treated as a fixture and NEVER SCANNED. MEASURED before: 'test' and 'real'
+variants both False. After the NARROW test both are True, all seven slots are
+scanned, and the selftest asserts it. The broad word list stays only in the
+tracked-file REVIEW heuristic, where a false positive costs a glance.
+
+THEN THE GATE FLAGGED ITSELF. Committing it made its own masked() argument a
+TRACKED credential-shaped literal with no fixture marker, so a REVIEW row
+appeared that had not existed while the file was untracked -- and SAFE became
+unreachable even after rotation. Every other synthetic vector there was
+already built by concatenation; this one is too now, plus a self-check that
+the gate's own source plants no live-shaped literal. The exact-value history
+check is untouched, so this cannot hide a real leak.
+
+A NAME MISMATCH CRASHED THE WRITER. The block exported NAR; the patcher read
+NARROW. KeyError at line 30, nothing written, gate correctly FAIL=3. Same
+class as the percent-s template whose keys did not match its body. Every name
+now has one spelling AND a preflight asserts all required names exist before
+any work, so a missing one is a refusal rather than a crash.
+
+AN EXTRACTOR THAT ATE ITS OWN ANSWER. grep for the exception line then
+sed 's/.*: //' is GREEDY: 'ProxyException: No connected db.' became
+'No connected db.' -- the TYPE was discarded. The replacement keeps the whole
+match and isolates the last complete traceback with an awk state machine that
+ends at its exception line, with no fixed window. Three earlier attempts used
+grep -A40 | tail and landed inside a LATER block's middleware frames.
+
+STILL OPEN: the optional loopback bind above; the /v1/models auth-path remedy,
+which is an upstream DB-less classifier issue and NOT a reason to install a
+database driver into a DB-less install; ACQUIRE=258 needs a clean p95 (F-20 in
+guard_forensics or one restart); the acceptance helper counts STALLED as
+answer-present, which is UNKNOWN; three writers hold the cap and only two are
+compared; and the systemd/nginx install and uninstall acceptance on a
+throwaway host -- never this development box.

@@ -57,6 +57,16 @@ WORDS = re.compile(
 REAL = re.compile(r"^(?:nvapi-[A-Za-z0-9_-]{20,}|sk-[A-Za-z0-9_-]{20,})$")
 SHAPE = re.compile(rb"(nvapi-[A-Za-z0-9_-]{20,}|sk-[A-Za-z0-9_-]{20,})")
 FIXTURE_DISTINCT = 4
+# D-154: the LIVE test must be NARROW. is_real() decides which .env values are
+# scanned against git history, and it used fixture() -- whose word list matches
+# test|real|here|example ANYWHERE in the value. A high-entropy LIVE key that
+# happens to contain one of those substrings was classified as a fixture and
+# NEVER SCANNED. The scan publication depends on must not be gateable by a
+# heuristic. Templates are recognised by EXPLICIT markers plus the repeated-
+# character structure; the broad word list stays in fixture(), which only
+# drives the tracked-file REVIEW heuristic, where a false positive costs a
+# glance rather than a missed leak.
+NARROW = re.compile(r"placeholder|replace[-_]with|your[-_]key|changeme", re.I)
 
 
 class Budget(Exception):
@@ -112,7 +122,11 @@ def env_credentials(path=".env"):
 
 
 def is_real(v):
-    return bool(REAL.match(v)) and fixture(v) is None
+    if not REAL.match(v):
+        return False
+    if NARROW.search(v):
+        return False
+    return len(set(v.partition("-")[2])) > FIXTURE_DISTINCT
 
 
 def all_blobs():
@@ -302,8 +316,28 @@ def selftest():
     chk("live-shaped is NOT fixture", fixture("nvapi-" + "Qw7xR2mK9pL4vN8sT3jH6bY5cZ1aD0eF") is None, True)
     chk("live-shaped is_real", is_real("nvapi-" + "Qw7xR2mK9pL4vN8sT3jH6bY5cZ1aD0eF"), True)
     chk("short token is NOT real", is_real("nvapi-short"), False)
-    chk("mask hides the value", "Qw7x" in masked("nvapi-Qw7xR2mK9pL4vN8sT3jH6bY5cZ1aD0eF"), False)
+    # D-154: a LIVE key must survive the live test even when it contains a
+    # marker substring by chance, or the history scan silently skips it.
+    chk("live with 'test' IS scanned",
+        is_real("nvapi-Qw7xtestR2mK9pL4vN8sT3jH6bY5cZ1a"), True)
+    chk("live with 'real' IS scanned",
+        is_real("nvapi-Qw7xrealR2mK9pL4vN8sT3jH6bY5cZ1a"), True)
+    chk("live with 'here' IS scanned",
+        is_real("nvapi-Qw7xhereR2mK9pL4vN8sT3jH6bY5cZ1a"), True)
+    chk("template still excluded",
+        is_real("nvapi-placeholder-replace-with-your-key-1"), False)
+    chk("repeated fixture still excluded",
+        is_real("nvapi-TESTTESTTESTTESTTESTTEST"), False)
+    chk("mask hides the value", "Qw7x" in masked("nvapi-" + "Qw7xR2mK9pL4vN8sT3jH6bY5cZ1aD0eF"), False)
     chk("mask keeps the prefix", masked("nvapi-Qw7xR2mK").startswith("nvapi-"), True)
+    # D-155: structural, and it can fail. If a future edit plants a full
+    # live-shaped literal in this file, the gate flags ITSELF and can never
+    # print SAFE. Assert the source plants none. Fixture-shaped vectors are
+    # allowed; a non-fixture one is the defect.
+    own = open(os.path.abspath(__file__), "rb").read()
+    planted = [m.group(1) for m in SHAPE.finditer(own)
+               if fixture(m.group(1).decode("ascii", "replace")) is None]
+    chk("own source plants no live-shaped literal", len(planted), 0)
 
     # BEHAVIOURAL: a real scan must COMPLETE. v1 hung here on a bare --batch.
     print("   -- behavioural: a real scan must finish, not hang --", flush=True)
