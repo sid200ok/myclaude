@@ -166,6 +166,7 @@ Corrections are marked in place; the LATEST marker governs.
 - **D-152** — The last product claim was never measured; measuring it costs one probe.
 - **D-153** — The repository is PUBLIC, and three documents said otherwise.
 - **D-154** — The edge binds the wildcard, and the published master key opens it.
+- **D-155** — The edge bound the wildcard, and the published master key opened it.
 
 ---
 
@@ -7199,6 +7200,11 @@ counts STALLED as answer-present, which is UNKNOWN; three writers hold the cap
 install and uninstall acceptance on a throwaway host, never this box.
 ---
 ## D-154 -- The edge binds the wildcard, and the published master key opens it.
+QUALIFIED BY D-155. The exception type recorded there came from tail -1 over a
+window holding FIVE probe requests, so it named the bogus-key 400 arm while the
+paragraph was about the 500 arm. D-155 isolates each arm with a journal cursor
+and records both types.
+
 Measured on the host. public gate token=BLOCKED. off-box edge /health=200.
 NARROW mentions=3. own-source self-check present=1.
 gate selftest rc=0. for-commit rc=0.
@@ -7258,3 +7264,53 @@ guard_forensics or one restart); the acceptance helper counts STALLED as
 answer-present, which is UNKNOWN; three writers hold the cap and only two are
 compared; and the systemd/nginx install and uninstall acceptance on a
 throwaway host -- never this development box.
+---
+## D-155 -- The edge bound the wildcard, and the published master key opened it.
+Measured on the host. BEFORE: loopback=200, LAN=000, established
+non-loopback=0. AFTER: loopback=200, LAN=000, edge port=45877.
+Loopback listen lines: myclaude.sh 1/1, install.sh 1/1.
+nginx_lint rc=0, for-commit rc=0.
+Isolated by journal cursor -- 500 arm: ModuleNotFoundError: No module named 'prisma'. 400 arm: ProxyException: No connected db..
+Product path /v1/messages=200; /v1/models no-auth=500.
+
+THE OWNER KEEPS THE KEYS, so the remedy had to need no rotation. Both nginx
+writers emitted listen <port> with NO address, so the edge bound 0.0.0.0 and
+[::] while the backend was 127.0.0.1 only. An unauthenticated GET to the WSL LAN
+address returned 200. The master key is in PUBLIC history, so anyone able to
+reach that port could spend the NVIDIA keys. Zero established non-loopback
+connections were measured, so nothing in use depended on the wildcard. Both
+writers now bind 127.0.0.1 and [::1]; nginx_lint passed, one restart applied it,
+the bound sockets confirm it, and the LAN probe no longer answers while loopback
+still does. Windows localhost forwarding is the remaining path to confirm and
+is NOT OBSERVED from inside WSL -- the operator is asked to check it explicitly.
+Revert is a copy of the two timestamped backups plus one restart.
+
+SOURCING IS NOT EXPORTING. The block read its measurements with `. edge.diag`,
+which sets SHELL variables, then exported only six of eleven names. Python's
+os.environ never saw the other five and the preflight refused. The fix is
+`set -a`, so every assignment is exported and there is no name list to drift.
+Same class as D-134, where unexported subshell assignments never reached a bash
+child; here sourced-but-unexported never reached a Python child.
+
+THE PREFLIGHT EARNED ITS PLACE. One turn earlier a KeyError crashed the writer
+at line 30, mid-work. This time it named all five missing names BEFORE touching
+anything: the ledger stayed byte-unchanged and the gate's FAIL was honest. A
+missing input is now a refusal, not a crash.
+
+THE 500 IS AN UPSTREAM DB-LESS CRASH, OFF THE PRODUCT PATH. Cursor isolation
+names it: auth fails, is_database_service_unavailable_error calls
+is_database_infrastructure_error, whose line 82 is `import prisma`, and prisma
+is neither installed nor in requirements while database_url is unset by design.
+The ModuleNotFoundError escapes as a 500. The bogus-key arm takes a different
+path and returns 400. Neither is 401. Claude Code speaks /v1/messages, measured
+200 here, so this is a status-code defect on a route the product does not use.
+Installing a database driver to satisfy an ERROR CLASSIFIER is not earned, and
+a pin bump would need a version where this is fixed -- NOT OBSERVED. Documented.
+
+STILL OPEN: the STALLED verdict is emitted by utils/stream_probe.sh but appears
+in neither TOK nor the header's exit contract, so whether it exits non-zero is
+NOT OBSERVED and is read next; ACQUIRE=258 now has a genuine 258/2400 generation
+at the tail of guard.log, so guard_forensics can be re-run for a clean p95 (F-20
+remains the durable fix); three writers hold the cap and only two are compared;
+and the systemd/nginx install and uninstall acceptance on a throwaway host --
+never this development box, by owner directive.

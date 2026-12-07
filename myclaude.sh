@@ -266,8 +266,8 @@ LIMIT_EOF
 
         cat << NGINX_EOF | sudo tee /etc/nginx/sites-available/myclaude >/dev/null
 server {
-    listen $NGINX_PORT;
-    listen [::]:$NGINX_PORT;
+    listen 127.0.0.1:$NGINX_PORT;
+    listen [::1]:$NGINX_PORT;
     server_name localhost _;
 
     add_header X-Content-Type-Options nosniff always;
