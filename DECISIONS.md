@@ -167,6 +167,7 @@ Corrections are marked in place; the LATEST marker governs.
 - **D-153** — The repository is PUBLIC, and three documents said otherwise.
 - **D-154** — The edge binds the wildcard, and the published master key opens it.
 - **D-155** — The edge bound the wildcard, and the published master key opened it.
+- **D-156** — Ask the tool's own negative control, not its source, whether a gate can fail.
 
 ---
 
@@ -7314,3 +7315,38 @@ at the tail of guard.log, so guard_forensics can be re-run for a clean p95 (F-20
 remains the durable fix); three writers hold the cap and only two are compared;
 and the systemd/nginx install and uninstall acceptance on a throwaway host --
 never this development box, by owner directive.
+---
+## D-156 -- Ask the tool's own negative control, not its source, whether a gate can fail.
+Measured on the host. forced-stall exit before=1, after=1,
+fix present=0. guard_forensics rc=1. for-commit rc=0, full rc=0.
+edge loopback=200. README --https mentions=3.
+
+A STALL ALREADY EXITS NON-ZERO, so no edit was earned. The forced-stall run exited 1 before any change. The open item in D-155 was whether the exit ignored STALLED; the tool's own negative control answers it, and the answer is that it does not. Recorded as measured, not patched.
+
+THE METHOD IS THE POINT. Three earlier turns tried to decide this by READING: a
+grep for STALLED, then a grep for the exit line, then a tail. Each printed a
+fragment and none printed the `bad` assignment, so the question stayed open while
+the prose kept asserting. The probe already ships a way to CONSTRUCT the failure
+-- GAP_LIMIT=0 -- so one bounded run answers it behaviourally. Prefer the tool's
+own negative control over another grep.
+
+THE EDGE BIND IS SHIPPED, NOT JUST APPLIED. e174d7f carries loopback in BOTH
+writers, both address families, with nginx_lint and the commit gate green. The
+bound sockets are 127.0.0.1 and [::1]; the LAN probe returns 000 where it returned
+200. The published master key is therefore unusable from off-box without rotating
+anything, which is what the owner's keep-the-keys directive required.
+
+A CONTRADICTION THE BIND CREATED, named not silently resolved. install.sh usage
+and the README advertise --https --domain for a public endpoint, and setup_https
+runs certbot --nginx --redirect. With the edge on loopback a public domain cannot
+reach it and an HTTP-01 challenge cannot succeed. This is a POLICY tension between
+the owner's security choice and a documented feature, not a bug, so it is recorded
+and left for an owner decision: document --https as local-TLS only, or make the
+bind conditional on ENABLE_HTTPS with an explicit warning. Neither is applied here.
+
+STILL OPEN: ACQUIRE=258 has a genuine 258/2400 generation at the tail of guard.log
+now, so its p95 is measurable; guard_forensics was run this turn and its rc is
+recorded above, with F-20 (identify the server generation, pool to EOF) still the
+durable fix. Three writers hold the cap -- guard default, drop-in CAP, README --
+and only two are compared. The --https policy above. And the systemd/nginx install
+and uninstall acceptance on a throwaway host, never this development box.
