@@ -853,12 +853,12 @@ verify_installation() {
             log_success "Anthropic path 200 through the edge (what Claude Code speaks)"
         else
             # D-160: keys are COLLECTED during install, so a non-200 here is a
-        # FAULT, not a waiting state. The old wording told every operator to
-        # add keys that the installer had already collected.
-        log_warn "Anthropic path HTTP '${code:-none}' -- keys WERE collected, so this is a fault."
-        log_warn "  Inspect (no values printed): bash $INSTALL_DIR/utils/env_status.sh"
-        log_warn "  Validate count/shape:        bash $INSTALL_DIR/utils/keys.sh validate"
-        log_warn "  Upstream reachability:       ./venv/bin/python tests/probe_live_endpoints.py --key 1"
+            # FAULT, not a waiting state. The old wording told every operator to
+            # add keys that the installer had already collected.
+            log_warn "Anthropic path HTTP '${code:-none}' -- keys WERE collected, so this is a fault."
+            log_warn "  Inspect (no values printed): bash $INSTALL_DIR/utils/env_status.sh"
+            log_warn "  Validate count/shape:        bash $INSTALL_DIR/utils/keys.sh validate"
+            log_warn "  Upstream reachability:       \$INSTALL_DIR/venv/bin/python \$INSTALL_DIR/tests/probe_live_endpoints.py --key 1"
         fi
     fi
 }
