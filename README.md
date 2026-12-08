@@ -213,6 +213,50 @@ redacts at read, and fails open — a memory layer must never block a prompt.
 ./venv/bin/python utils/recall.py scan      # flag credential-shaped rows, no values
 ```
 
+### Browser automation (obscura first, chromium fallback)
+`utils/browser.sh` is the ONE browser decision, mirroring `utils/python.sh`.
+**Obscura** is a Rust headless engine (Apache-2.0) that speaks the Chrome
+DevTools Protocol, so Puppeteer and Playwright drive it unchanged — which is
+what makes chromium a genuine fallback rather than a circular dependency.
+
+```bash
+bash utils/browser.sh doctor        # what is present, what is resolved, why
+bash utils/browser.sh engine        # obscura | chromium | none
+bash utils/browser.sh resolve       # absolute path to the chosen engine
+bash utils/browser.sh cdp-command   # the exact command to serve CDP
+bash utils/browser.sh selftest      # planted fixtures, no host dependence
+bash utils/fetch_browser.sh obscura --check   # read-only rehearsal
+bash utils/fetch_browser.sh obscura           # pinned tag + sha256, idempotent
+```
+
+**Arrival is a pinned archive, not a clone.** `git clone` of a Rust engine gives
+source; a runnable binary needs `cargo build`. Upstream ships prebuilt Linux
+archives, so `utils/fetch_browser.sh` downloads one, verifies its **sha256
+against the published digest**, and extracts into `vendor/obscura/` — gitignored,
+never committed, nothing in `/usr/local/bin`, no package manager. The archive
+carries **two** executables (`obscura` and `obscura-worker`) that must stay
+co-located for parallel `scrape`; a lone binary is **PARTIAL**, never clean.
+**Both** the fresh-extract and the idempotent path require the binary to actually
+execute here before printing READY. `install.sh` runs this step as the service
+user after permissions; a failure **warns** and never aborts the install.
+
+**Measured on the reference host:** both engines honour the port they are asked
+for — `asked == announced` and `/json/version` answers — so `cdp-command` is a
+real promise. Obscura blocks private IPs by default, and MyClaude's edge is
+loopback, so the resolver emits `--allow-private-network` for you.
+
+**Chromium is the fallback, and the in-repo rule has a limit.** The distro build
+here is **snap-confined** (`/usr/bin/snap`) and cannot be relocated under
+`vendor/`. `MYCLAUDE_BROWSER_IN_REPO_ONLY=1` therefore reports chromium ABSENT
+rather than silently using a system path, and `fetch_browser.sh chromium` exits 3
+instead of guessing a URL. Honouring the directive for chromium needs an
+owner-pinned **portable** artifact.
+
+Obscura is **pre-1.0 and experimental**: no extensions, no persistent profiles,
+no headed mode, and known iframe/accessibility/screenshot fidelity gaps. A
+successful CDP connection is **not** Chrome parity. **Fetch is not enable** —
+nothing here registers an MCP server or starts a daemon.
+
 ### Infrastructure
 - One-command install on Debian/Ubuntu, Fedora/RHEL, Arch/Manjaro, openSUSE, Alpine.
 - **Dynamic ports only.** Ephemeral allocation (`bind(("",0))`) on every start,
@@ -269,7 +313,10 @@ The installer:
 7. Installs logrotate config and the `myclaude` launcher.
 8. Wires the `claude()` wrapper into your shell rc.
 9. Materialises vendored extras from the lock files.
-10. Starts everything, verifies health, then publishes the port state files.
+10. Fetches the in-repo browser engine (obscura, pinned tag + sha256). A failure
+    here **warns** and never aborts the install — the proxy needs no browser.
+    Skip it with `MYCLAUDE_SKIP_BROWSER=true`.
+11. Starts everything, verifies health, then publishes the port state files.
 
 After it finishes:
 1. If you skipped key entry, add them with `bash utils/keys.sh collect`.
@@ -292,6 +339,9 @@ sudo ./install.sh --no-deps       # skip dependency installation
 git clone git@github.com:sid200ok/myclaude.git /opt/myclaude
 sudo /opt/myclaude/install.sh --dir /opt/myclaude --user myclaude
 
+# LOCAL TLS ONLY. Both nginx writers bind 127.0.0.1 / [::1] by owner security
+# decision, so a PUBLIC domain cannot reach the edge and an HTTP-01 challenge
+# will not complete. install.sh warns at this step.
 sudo ./install.sh --https --domain api.example.com
 ```
 
@@ -315,6 +365,11 @@ sudo ./install.sh --https --domain api.example.com
 | `MYCLAUDE_TLS_DOMAIN` | none | TLS domain (required with `--https`) |
 | `MYCLAUDE_AUTO_INSTALL_DEPS` | `true` | Auto-install system dependencies |
 | `MYCLAUDE_ASSUME_YES` | `false` | Continue past a non-empty install dir |
+| `MYCLAUDE_STATE_DIR` | `~/.local/state/myclaude` | Where `.env` backups live (outside the repo) |
+| `MYCLAUDE_BROWSER` | `obscura` | Preferred browser engine: `obscura` or `chromium` |
+| `MYCLAUDE_BROWSER_IN_REPO_ONLY` | `0` | `1` = resolve **both** engines from this repo only |
+| `MYCLAUDE_BROWSER_PORT` | `9222` | CDP port printed by `browser.sh cdp-command` |
+| `MYCLAUDE_SKIP_BROWSER` | `false` | `true` = installer does not fetch the browser engine |
 
 ---
 
@@ -490,6 +545,7 @@ still-live call. `acquire_timeout` must exceed the queueing delay of a legal bur
 | `utils/claude_wrapper.sh` | Sourced from your shell rc. Sets `ANTHROPIC_BASE_URL` to the current edge on every `claude` call, and `OPENAI_BASE_URL` with the required `/v1`. Unsets them when the edge is unhealthy, so a stale port is never used |
 | Auto-mode notice | This gateway **translates** to NIM, so no Anthropic reviewer can produce `safeguard_results`. The wrapper declares `CLAUDE_CODE_AUTO_MODE_SERVER=0` **on the gateway path only**, which removes the classifier-billing notice; all three direct-connection branches unset it again. That variable is documented as temporary and may be removed in a later Claude Code release |
 | `utils/recall.py` | Stdlib-only local memory recall, injected beside each prompt |
+| Browser provider | `utils/browser.sh` resolves **obscura first, chromium fallback** — both speak CDP, so the fallback is a real substitute. It installs nothing and starts nothing; `myclaude start` is untouched because the proxy path needs no browser |
 | GitHub MCP | `github-mcp-server/` vendored (MIT). Registered at user scope via `utils/github_mcp_run.sh`, narrowed with `--tools` + `--read-only`. Token lives in `~/.config/myclaude/github.env` (0600), never in the repo |
 | REA | `ext/rea` (gitignored, pinned by `extras.lock.json`). Used as a CLI via the `reverse_engineer` skill, not as an MCP server |
 | Hallmark | Design skill, pinned by `extras.lock.json`, installed to `~/.claude/skills/hallmark` |
@@ -519,8 +575,10 @@ own. The current tree carries none.
 
 **Discoverability:** this repository is **public** and indexed. Git history
 contains credential material from an earlier era, so the remedy is **rotation**,
-not a visibility flip: `utils/public_gate.py` streams every git object and proves
-no LIVE credential appears in any of them. Run it before announcing the project.
+not a visibility flip: `utils/public_gate.py` streams every git object and reports
+which live credentials appear in history. **Applied mitigation:** both nginx
+writers bind `127.0.0.1` / `[::1]`, so a key found in history is not usable from
+off-box. Run the gate before announcing the project.
 
 **Never commit your `.env`.** It is gitignored, mode `600`, and holds your NVIDIA
 keys plus the local master key. `utils/git_hygiene.sh` classifies REAL vs PLACEHOLDER
@@ -542,7 +600,7 @@ utils/edge_state.sh                   # disk == bound == answering == state file
 **PROVEN:** 1..N keys end to end — the collector accepts 1, 3 and 6; the assembler
 built 24 / 44 / 74 deployments with ceilings 14 / 42 / 84, and N=6 is byte-identical
 to the shipped config. A fresh clone of the pushed tree carries everything the
-installer's acceptance gate needs: **810 tracked files with 49 executable bits**
+installer's acceptance gate needs: **813 tracked files with 52 executable bits**
 intact, and `install.sh --selftest` ran to `[SELFTEST] PASS` from inside that clone.
 `.env` and `venv/` are absent by design — the installer creates them.
 
@@ -553,8 +611,11 @@ every client size tested emitted non-zero answer text.
 **STILL NOT OBSERVED:** a real install on a pristine systemd host, and
 `uninstall.sh`'s destructive path. The selftest exercises the installer's logic
 without root and without touching systemd, nginx or `/etc`; it is not a substitute
-for watching the service stages run. Also open: `/v1/models` returns 500 rather
-than 401 on the auth-failure path, and `ACQUIRE_TIMEOUT=258` has no clean p95 yet.
+for watching the service stages run. MEASURED since: `/v1/models` returns 500 on
+the auth-failure path because LiteLLM's DB-error classifier does `import prisma`
+in a DB-less install (`database_url` unset, prisma not in requirements). Edge and
+backend agree, so nginx is not involved, and Claude Code speaks `/v1/messages`,
+which answers 200. Still open: `ACQUIRE_TIMEOUT=258` has no clean p95 yet.
 
 ---
 
@@ -595,7 +656,7 @@ myclaude/
 │   ├── probe_vision_routing.py   # unguessable-number vision gate
 │   ├── assert_zero_tolerance.py  # streaming + thinking on every path
 │   └── guard_forensics.py        # guard.log generation analysis
-└── utils/                # 21 shell tools
+└── utils/                # 23 shell tools
     ├── keys.sh           # ONE writer for key count, collection, validation, plan
     ├── recall.py         # local memory recall (stdlib only)
     ├── python.sh         # ONE interpreter decision (no user-site shadowing)
@@ -608,6 +669,8 @@ myclaude/
     ├── probe_image_input.sh  # unguessable rendered-number image gate
     ├── claude_wrapper.sh # sourced from your rc; selects the live edge
     ├── git_hygiene.sh    # push gate (REAL vs PLACEHOLDER classifier)
+    ├── browser.sh        # ONE browser decision: obscura first, chromium fallback
+    ├── fetch_browser.sh  # ONE writer for engine arrival (pinned tag + sha256)
     ├── env_status.sh     # .env diagnosis without printing secrets
     └── vendor.sh, backup.sh, status.sh, mem_gate.sh, …
 ```
@@ -623,7 +686,7 @@ myclaude/
 | File permissions | `.env` = 600, install directory = 750, owned by the service user |
 | Key handling | Hidden input (`read -rs`), never in argv, stdout or shell history; `.env` created 0600 before any content; backups outside the repo; live keys never overwritten |
 | Memory recall | Refuses credential-shaped and imperative content at write, redacts at read, stores outside git |
-| TLS | TLS 1.2/1.3, modern ciphers, HSTS, OCSP stapling when enabled via `--https --domain` |
+| TLS | TLS 1.2/1.3, modern ciphers, HSTS, OCSP stapling via `--https --domain`. **LOCAL only**: the edge binds loopback, so a public domain cannot reach it |
 | Secrets | API keys never logged; master key auto-generated; `.env` protected |
 
 ---
@@ -726,37 +789,37 @@ copyleft, with terms that differ from MIT.
 
 | Repository | Kind | Licence |
 |---|---|---|
-| [anthropic-skills](https://github.com/anthropic-skills) | skills | NONE |
-| [awesome-claude-plugins](https://github.com/awesome-claude-plugins) | plugin | NONE |
-| [caveman](https://github.com/caveman) | skills | Apache-2.0 |
-| [ccusage](https://github.com/ccusage) | cli | MIT |
-| [chisle](https://github.com/chisle) | skills | MIT |
-| [chrome-devtools-mcp](https://github.com/chrome-devtools-mcp) | mcp | Apache-2.0 |
-| [claude-code-router](https://github.com/claude-code-router) | cli | MIT |
-| [claude-code-templates](https://github.com/claude-code-templates) | cli | MIT |
-| [claude-mem](https://github.com/claude-mem) | plugin | Apache-2.0 |
-| [claude-octopus](https://github.com/claude-octopus) | plugin | MIT |
-| [claude-plugins-official](https://github.com/claude-plugins-official) | plugin | Apache-2.0 |
-| [claude-squad](https://github.com/claude-squad) | cli | AGPL-3.0 |
-| [context7](https://github.com/context7) | mcp | MIT |
-| [design-extract](https://github.com/design-extract) | skills | MIT |
-| [ecc](https://github.com/ecc) | skills | MIT |
-| [elephant-goldfish](https://github.com/elephant-goldfish) | plugin | Apache-2.0 |
-| [floorplan](https://github.com/floorplan) | skills | MIT |
-| [karpathy-skills](https://github.com/karpathy-skills) | skills | NONE |
-| [mattpocock-skills](https://github.com/mattpocock-skills) | skills | MIT |
-| [oh-my-claudecode](https://github.com/oh-my-claudecode) | plugin | MIT |
-| [paperclip](https://github.com/paperclip) | source | MIT |
-| [playwright-mcp](https://github.com/playwright-mcp) | mcp | Apache-2.0 |
-| [ponytail](https://github.com/ponytail) | skills | MIT |
-| [rtk](https://github.com/rtk) | cli | Apache-2.0 |
-| [serena](https://github.com/serena) | mcp | NOASSERTION |
-| [spec-kit](https://github.com/spec-kit) | plugin | MIT |
-| [superpowers](https://github.com/superpowers) | plugin | MIT |
-| [tdd-guard](https://github.com/tdd-guard) | plugin | MIT |
-| [trailofbits-skills](https://github.com/trailofbits-skills) | skills | CC-BY-SA-4.0 |
-| [ui-ux-pro-max](https://github.com/ui-ux-pro-max) | skills | MIT |
-| [wshobson-agents](https://github.com/wshobson-agents) | skills | MIT |
+| [anthropics/skills](https://github.com/anthropics/skills) | skills | see upstream LICENSE |
+| [ComposioHQ/awesome-claude-plugins](https://github.com/ComposioHQ/awesome-claude-plugins) | plugin | see upstream LICENSE |
+| [JuliusBrussee/caveman](https://github.com/JuliusBrussee/caveman) | skills | Apache-2.0 |
+| [ccusage/ccusage](https://github.com/ccusage/ccusage) | cli | MIT |
+| [JayPokale/Chisle](https://github.com/JayPokale/Chisle) | skills | MIT |
+| [ChromeDevTools/chrome-devtools-mcp](https://github.com/ChromeDevTools/chrome-devtools-mcp) | mcp | Apache-2.0 |
+| [musistudio/claude-code-router](https://github.com/musistudio/claude-code-router) | cli | MIT |
+| [davila7/claude-code-templates](https://github.com/davila7/claude-code-templates) | cli | MIT |
+| [thedotmack/claude-mem](https://github.com/thedotmack/claude-mem) | plugin | Apache-2.0 |
+| [nyldn/claude-octopus](https://github.com/nyldn/claude-octopus) | plugin | MIT |
+| [anthropics/claude-plugins-official](https://github.com/anthropics/claude-plugins-official) | plugin | Apache-2.0 |
+| [smtg-ai/claude-squad](https://github.com/smtg-ai/claude-squad) | cli | AGPL-3.0 |
+| [upstash/context7](https://github.com/upstash/context7) | mcp | MIT |
+| [Manavarya09/design-extract](https://github.com/Manavarya09/design-extract) | skills | MIT |
+| [affaan-m/ECC](https://github.com/affaan-m/ECC) | skills | MIT |
+| [google/elephant-goldfish-model](https://github.com/google/elephant-goldfish-model) | plugin | Apache-2.0 |
+| [haydenschmitty/floorplan](https://github.com/haydenschmitty/floorplan) | skills | MIT |
+| [multica-ai/andrej-karpathy-skills](https://github.com/multica-ai/andrej-karpathy-skills) | skills | see upstream LICENSE |
+| [mattpocock/skills](https://github.com/mattpocock/skills) | skills | MIT |
+| [Yeachan-Heo/oh-my-claudecode](https://github.com/Yeachan-Heo/oh-my-claudecode) | plugin | MIT |
+| [paperclipai/paperclip](https://github.com/paperclipai/paperclip) | source | MIT |
+| [microsoft/playwright-mcp](https://github.com/microsoft/playwright-mcp) | mcp | Apache-2.0 |
+| [DietrichGebert/ponytail](https://github.com/DietrichGebert/ponytail) | skills | MIT |
+| [rtk-ai/rtk](https://github.com/rtk-ai/rtk) | cli | Apache-2.0 |
+| [oraios/serena](https://github.com/oraios/serena) | mcp | see upstream LICENSE |
+| [github/spec-kit](https://github.com/github/spec-kit) | plugin | MIT |
+| [obra/superpowers](https://github.com/obra/superpowers) | plugin | MIT |
+| [nizos/tdd-guard](https://github.com/nizos/tdd-guard) | plugin | MIT |
+| [trailofbits/skills](https://github.com/trailofbits/skills) | skills | CC-BY-SA-4.0 |
+| [nextlevelbuilder/ui-ux-pro-max-skill](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill) | skills | MIT |
+| [wshobson/agents](https://github.com/wshobson/agents) | skills | MIT |
 
 ### Also bundled or referenced
 

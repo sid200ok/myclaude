@@ -172,6 +172,7 @@ Corrections are marked in place; the LATEST marker governs.
 - **D-158** — A test that sets a name the code never reads passes for the wrong reason.
 - **D-159** — The browser provider: one arrival writer, and an anchor the probe already refuted.
 - **D-160** — The check that guards the installer could not fail, and one fact had three writers.
+- **D-161** — A substring anchor left a hybrid indent, and 31 public links pointed nowhere.
 
 ---
 
@@ -7555,3 +7556,51 @@ owner-pinned portable chromium; the --https versus loopback policy decision;
 ACQUIRE=258's p95, blocked because guard.log holds no generation while the archives
 hold them all (F-20); and the systemd/nginx install and uninstall acceptance on a
 throwaway host, never this development box. DELIVERED: the acceptance gate can fail, every writer of the key contract in install.sh tells the truth, and READY is earned on both fetch paths.
+---
+## D-161 -- A substring anchor left a hybrid indent, and 31 public links pointed nowhere.
+Measured on the host. install selftest rc=0, relative advice=0, distinct block indents=1,
+README dead links=0, licence sentinels=0, obscura documented=YES,
+untracked=0, for-commit rc=0.
+
+AN ANCHOR THAT MATCHED MID-LINE. The D-160 patch replaced an 8-space literal
+against a line carrying 12. str.count returned 1 because 8 spaces is a SUBSTRING
+of 12, so the first replacement line kept the original 4 leading spaces and every
+following line got 8 -- a hybrid indent inside one else-branch. bash -n and
+--selftest both PASSED, because bash ignores indentation: a parser is not a style
+gate, and a green gate did not mean a clean span. The indent is now DERIVED from
+the sibling log_success line and applied to the whole range; one distinct value.
+
+OPERATOR ADVICE MUST NOT ASSUME A CWD. The new fault diagnostic told the operator
+to run ./venv/bin/python tests/probe_live_endpoints.py, which resolves only from
+INSTALL_DIR. The message is printed to a shell that may be anywhere. The two lines
+above it were already absolute; this one is now too.
+
+THE DISPLAY SHOWED THE WRONG SPAN, NOT A WRONG FILE. sed -n '/if code == 200/,/fi/p'
+matches THREE times inside verify_installation, and tail -14 then ran into main().
+The file was correct -- cat -n proved it -- but the evidence presented was not.
+Structural extraction of the function body with awk is the fix, and it is the
+technique this repo already uses for main() and install_systemd_service().
+
+THIRTY-ONE DEAD LINKS IN A PUBLIC README. The vendor table was generated from the
+lock's DICT KEY, producing https://github.com/anthropic-skills and thirty more like
+it. The lock carries the truth in a different field: repo. Every row is now derived
+from that field and the row count is asserted equal to the lock's item count, so a
+future addition cannot slip through unlinked. Four rows also rendered NONE and
+NOASSERTION as if they were licences; those are GitHub API sentinels for 'no licence
+detected' and 'not a recognised SPDX id', and printing NONE reads as 'no
+restrictions'. They now read 'see upstream LICENSE'.
+
+A DERIVED DOCUMENT MUST BE DERIVED AFTER THE CHANGE IT DESCRIBES. An earlier README
+pass computed correct numbers and went stale in the same session because new files
+shipped afterwards. This pass runs after browser.sh and fetch_browser.sh are tracked
+and adds NO new tracked file, so utils, tests, tracked and exec cannot drift between
+measurement and publication. The installer step list, the TLS row and the --https
+example now carry the loopback caveat the code already enforces, the browser
+provider is documented for the first time, and the /v1/models entry records the
+MEASURED cause -- LiteLLM's DB-error classifier imports prisma in a DB-less install
+-- rather than leaving it as an unexplained status code.
+
+STILL OPEN: an owner-pinned portable chromium; the --https versus loopback policy
+decision; ACQUIRE=258's p95, blocked because guard.log holds no generation while the
+archives hold them all (F-20); and the systemd/nginx install and uninstall
+acceptance on a throwaway host, never this development box. DELIVERED: the installer span is uniform and its advice absolute, and the public README's links, counts and browser provider match the tree.
