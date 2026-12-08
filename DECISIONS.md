@@ -170,6 +170,7 @@ Corrections are marked in place; the LATEST marker governs.
 - **D-156** — Ask the tool's own negative control, not its source, whether a gate can fail.
 - **D-157** — A clone is source, not an engine; and the archive ships two binaries.
 - **D-158** — A test that sets a name the code never reads passes for the wrong reason.
+- **D-159** — The browser provider: one arrival writer, and an anchor the probe already refuted.
 
 ---
 
@@ -7416,6 +7417,11 @@ by rotation rather than by a foreign generation; and the systemd/nginx install
 and uninstall acceptance on a throwaway host, never this development box. NOT DELIVERED -- read the measured rows.
 ---
 ## D-158 -- A test that sets a name the code never reads passes for the wrong reason.
+QUALIFIED BY D-159. The STILL OPEN line here asks whether obscura honours
+--port. Measured: both engines bind the port they are asked for and answer
+/json/version. That question is closed, and browser.sh's four D-159 citations
+now have an entry to point at.
+
 Measured on the host and in a sandbox. selftest rc=0, doctor rc=0,
 engine=obscura, engine under in-repo-only=obscura, bad-preference resolve=2
 engine=2, obscura orphans=0, guard.log generations=0, for-commit rc=1.
@@ -7467,3 +7473,49 @@ proxy path; whether obscura honours --port; the --https versus loopback policy;
 ACQUIRE=258's p95, still blocked because guard.log holds no generation while the
 archives hold them all (F-20); and the systemd/nginx install and uninstall
 acceptance on a throwaway host, never this development box. NOT DELIVERED -- read the measured rows.
+---
+## D-159 -- The browser provider: one arrival writer, and an anchor the probe already refuted.
+Measured on the host. install selftest rc=0, browser-fn=1, ordering row=1,
+env-sudo=1, version guard=1, fetch rc=0, chromium rc=3,
+resolver selftest rc=0, build --check rc=0, for-commit rc=0.
+
+THE PROBE PRINTED THE ANSWER AND I READ PAST IT. Step 1 reported extras-fn=2 under
+a heading that said each anchor must be 1. install_extras() { occurs TWICE as a
+literal: the definition, and the selftest's own grep argument. A whole-file count
+can therefore never be 1, and the writer refused. The anchor is now STRUCTURAL --
+a column-0 line match -- which the indented, quoted grep cannot satisfy. This is
+the self-match class this ledger records repeatedly; the new failure was ignoring
+a measurement I had just taken, not the anchor itself.
+
+A BLOCK THAT NEEDED HAND-REPAIR. The refused version carried a stray non-ASCII
+glyph in an English comment and instructed the operator to fix it before pasting.
+A copy-paste block must be paste-complete. It never landed only because the writer
+refused first. Removed; nothing in this commit requires a manual edit.
+
+SUDO VAR=VALUE IS POLICY-GATED. The refused block used sudo -u USER -H VAR=val cmd.
+sudo accepts VAR=value arguments only when SETENV is permitted and otherwise
+refuses the whole command, so a fresh install could have failed at this step for a
+reason unrelated to the browser. install_extras passes no env vars and never hit
+it. The call now uses env explicitly, which sets them unconditionally.
+
+READY MUST NOT BE PRINTABLE FOR A DEAD BINARY. fetch_browser printed the version
+with || echo UNKNOWN and then FETCH_BROWSER=READY, so a wrong-arch or
+glibc-incompatible extract was a false green. The fresh-extract path now requires
+the version string and refuses otherwise; the idempotent SKIP path trusts a pin
+that was verified when it landed.
+
+THE ORDERING GATE COVERS THE NEW STEP. Adding install_browser between
+install_extras and start_services would have been TOLERATED by the old assertion,
+because it filters only three names. Both the alternation and the expected string
+now include install_browser, so a future reordering fails the selftest.
+
+CHROMIUM IS REFUSED HONESTLY. The distro build resolves to /usr/bin/snap and cannot
+live under vendor/. fetch_browser chromium reports NOT OBSERVED and exits 3 rather
+than inventing a tarball URL. utils/browser.sh still uses PATH chromium as the
+fallback, and MYCLAUDE_BROWSER_IN_REPO_ONLY=1 makes the in-repo policy explicit.
+
+STILL OPEN: the README pass, which must be derived AFTER these files are tracked
+so its counts cannot drift in the same commit; an owner-pinned portable chromium;
+the --https versus loopback policy decision (a warning now ships, the bind is
+unchanged); ACQUIRE=258's p95; and the systemd/nginx install and uninstall
+acceptance on a throwaway host, never this development box. DELIVERED: the browser provider has ONE arrival writer, install.sh calls it as the service user, and the ordering gate covers the new step.
