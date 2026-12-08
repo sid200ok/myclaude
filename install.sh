@@ -153,6 +153,39 @@ parse_args() {
     done
 }
 
+check_https_feasibility() {
+    # D-164: refuse EARLY, not after systemd and nginx are written. MEASURED from
+    # these bytes: setup_https runs certbot --nginx UNGUARDED under set -euo
+    # pipefail, so a public-domain --https install aborts THERE and leaves the
+    # launcher, the shell wrapper, permissions, the service start and the state
+    # files unrun -- a half-configured machine. The D-160 warning described the
+    # failure without preventing it.
+    #
+    # D-164: extract to the NEXT FUNCTION DEFINITION, never to the first
+    # column-0 brace. install_nginx_config contains TWO heredocs whose map{} and
+    # server{} closing braces sit at column 0. A brace-exit awk stops at the map
+    # brace, BEFORE the listen lines -- MEASURED: that body had no 'listen' at
+    # all, which read a real half-install as NOT PROVEN and would have made this
+    # very gate decoration. A shell function definition cannot appear inside
+    # those heredocs, so the next-definition boundary is safe.
+    [[ "$ENABLE_HTTPS" == "true" ]] || return 0
+    local self body
+    self="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/$(basename -- "${BASH_SOURCE[0]}")"
+    body="$(awk '/^install_nginx_config\(\) \{/{f=1;next} f&&/^[a-z_][a-z_0-9]*\(\) \{/{exit} f{print}' "$self")"
+    if printf '%s\n' "$body" | grep -qF 'listen 127.0.0.1:' \
+       && printf '%s\n' "$body" | grep -qF 'listen [::1]:'; then
+        log_error "--https cannot work while the nginx edge binds loopback."
+        log_error "  certbot's HTTP-01 challenge needs a publicly reachable port; a"
+        log_error "  loopback edge is unreachable from the internet, so certbot would"
+        log_error "  fail AFTER systemd and nginx were written -- a half-install."
+        log_error "  NOTHING has been changed. Options:"
+        log_error "    * install without --https (the edge is local by owner decision)"
+        log_error "    * make the bind conditional first, then re-run with --https"
+        exit 2
+    fi
+    return 0
+}
+
 check_root() {
     if [[ $EUID -ne 0 ]]; then
         log_error "This script must be run as root (use sudo)"
@@ -985,6 +1018,24 @@ selftest() {
       | tr -d ' ' | paste -sd, - | grep -q '^set_permissions,install_extras,install_browser,start_services$' \
       && _ok "post-permission steps ordered" || _bad "post-permission steps out of order"
     grep -q 'chmod 600 "$INSTALL_DIR/.env"' "$self" && _ok ".env mode 600" || _bad ".env mode"
+    # D-164: three rows, each able to fail. The third is the ANTI-DECORATION
+    # check: if a future edit reverts the extractor to brace-exit, the body it
+    # reads stops at the map heredoc and this row FAILS instead of the gate
+    # silently never firing.
+    local ngx_body
+    grep -qE '^check_https_feasibility\(\) \{$' "$self" \
+        && _ok "https feasibility gate defined" || _bad "https feasibility gate missing"
+    awk '/^main\(\) \{/{f=1} f{print} f&&/^\}/{exit}' "$self" \
+      | grep -E '^[[:space:]]+(check_https_feasibility|install_dependencies|install_systemd_service)$' \
+      | tr -d ' ' | paste -sd, - \
+      | grep -q '^check_https_feasibility,install_dependencies,install_systemd_service$' \
+      && _ok "https gate precedes every write" || _bad "https gate ordering"
+    ngx_body="$(awk '/^install_nginx_config\(\) \{/{f=1;next} f&&/^[a-z_][a-z_0-9]*\(\) \{/{exit} f{print}' "$self")"
+    if printf '%s\n' "$ngx_body" | grep -qF 'listen 127.0.0.1:'; then
+        _ok "nginx body extraction reaches the listen lines"
+    else
+        _bad "nginx body TRUNCATED before listen (heredoc brace exit?)"
+    fi
     # D-162: operator advice must EXPAND. A literal $INSTALL_DIR is unusable in
     # the reader's shell because that variable is internal to this script and
     # never exported. Scoped to the function body so the pattern argument of
@@ -1139,6 +1190,7 @@ selftest() {
 main() {
     parse_args "$@"
     check_root
+    check_https_feasibility
     check_existing_installation
     install_dependencies
     create_directories
