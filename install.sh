@@ -99,6 +99,12 @@ Environment Variables:
   MYCLAUDE_ENABLE_HTTPS  Enable HTTPS (true/false)
   MYCLAUDE_TLS_DOMAIN    TLS domain name
   MYCLAUDE_AUTO_INSTALL_DEPS  Auto install dependencies (true/false)
+  MYCLAUDE_KEY_COUNT     Number of NVIDIA keys (1-16). Omit to be asked.
+  MYCLAUDE_KEY_FILE      One key per line; skips all prompting
+  MYCLAUDE_ASSUME_YES    Continue past a non-empty install dir (true/false)
+  MYCLAUDE_STATE_DIR     Where .env backups live (outside the repo)
+  MYCLAUDE_BROWSER       Preferred browser engine: obscura|chromium
+  MYCLAUDE_SKIP_BROWSER  true = do not fetch the in-repo browser engine
 
 Note: This script automatically installs dependencies, discovers free ports,
       configures services, and starts everything. After installation,
@@ -642,6 +648,10 @@ setup_https() {
         exit 1
     fi
 
+    log_warn "The nginx edge binds 127.0.0.1 / [::1] by owner security decision."
+    log_warn "A PUBLIC domain cannot reach a loopback edge, so an HTTP-01 challenge"
+    log_warn "for $TLS_DOMAIN will not complete. --https is LOCAL TLS only until"
+    log_warn "the bind is made conditional. See DECISIONS.md (loopback edge)."
     log_info "Setting up HTTPS with Let's Encrypt for $TLS_DOMAIN..."
 
     if ! command -v certbot >/dev/null 2>&1; then
@@ -741,6 +751,36 @@ set_permissions() {
     chmod 755 "$INSTALL_DIR/myclaude.sh"
     chmod 755 "$INSTALL_DIR/build_config.sh"
     log_success "Permissions set"
+}
+
+install_browser() {
+    # D-159: the browser engine is a PROVIDER for Claude Code and the test
+    # harness, never a dependency of the proxy path. A failure here WARNS; it
+    # does not abort an otherwise-good install. In-repo only, pinned by tag and
+    # sha256, gitignored -- no package manager, nothing in /usr/local/bin.
+    # Runs AFTER set_permissions and AS SERVICE_USER, exactly like install_extras.
+    if [[ "${MYCLAUDE_SKIP_BROWSER:-false}" == "true" ]]; then
+        log_info "Skipping the in-repo browser engine (MYCLAUDE_SKIP_BROWSER=true)"
+        return 0
+    fi
+    if [[ ! -x "$INSTALL_DIR/utils/fetch_browser.sh" ]]; then
+        log_warn "utils/fetch_browser.sh missing; run it manually after install"
+        return 0
+    fi
+    log_info "Provisioning the in-repo browser engine as $SERVICE_USER (obscura)..."
+    local rc=0
+    # env, NOT sudo VAR=value: sudo permits VAR=value arguments only when SETENV
+    # is allowed, and otherwise refuses the whole command. install_extras passes
+    # no env vars so it never hit this; this step does.
+    sudo -u "$SERVICE_USER" -H env MYCLAUDE_DIR="$INSTALL_DIR" MYCLAUDE_BROWSER="${MYCLAUDE_BROWSER:-obscura}" bash "$INSTALL_DIR/utils/fetch_browser.sh" obscura || rc=$?
+    case "$rc" in
+        0) log_success "Browser engine ready (obscura, in-repo, pinned)" ;;
+        3) log_warn "Browser engine PARTIAL or UNKNOWN; run: bash $INSTALL_DIR/utils/fetch_browser.sh obscura" ;;
+        *) log_warn "Browser engine not provisioned (rc=$rc); the proxy is unaffected" ;;
+    esac
+    log_info "Chromium fallback: utils/browser.sh resolves it from PATH. The distro"
+    log_info "  build here is snap-confined and cannot live in-repo; a portable"
+    log_info "  artifact must be owner-pinned. See: bash utils/browser.sh doctor"
 }
 
 install_extras() {
@@ -863,7 +903,10 @@ print_summary() {
     fi
     echo
     echo -e "${YELLOW}NEXT STEPS (REQUIRED):${NC}"
-    echo "  1. Edit $INSTALL_DIR/.env and replace placeholder NVIDIA API keys with your actual keys"
+    echo "  1. Keys were collected during install (hidden input); live keys are"
+    echo "     preserved byte-for-byte. Inspect without printing a value:"
+    echo "       bash $INSTALL_DIR/utils/env_status.sh"
+    echo "     Add or change keys later: bash $INSTALL_DIR/utils/keys.sh collect"
     echo "  2. Get keys from: https://build.nvidia.com/"
     echo "  3. Run: myclaude start   (NOT systemctl restart: that bypasses port allocation)"
     echo "  4. Test with: myclaude"
@@ -926,8 +969,8 @@ selftest() {
     # M3: grep -z does NOT make \n in a pattern a newline -- that test could
     # never pass. Read main()'s body and check the three calls in order.
     awk '/^main\(\) \{/{f=1} f{print} f&&/^\}/{exit}' "$self" \
-      | grep -E '^[[:space:]]+(set_permissions|install_extras|start_services)$' \
-      | tr -d ' ' | paste -sd, - | grep -q '^set_permissions,install_extras,start_services$' \
+      | grep -E '^[[:space:]]+(set_permissions|install_extras|install_browser|start_services)$' \
+      | tr -d ' ' | paste -sd, - | grep -q '^set_permissions,install_extras,install_browser,start_services$' \
       && _ok "extras ordered after permissions" || _bad "extras ordering"
     grep -q 'chmod 600 "$INSTALL_DIR/.env"' "$self" && _ok ".env mode 600" || _bad ".env mode"
 
@@ -1087,6 +1130,7 @@ main() {
     install_launcher
     set_permissions
     install_extras
+    install_browser
     start_services
     verify_installation
     publish_state_files
