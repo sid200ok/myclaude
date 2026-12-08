@@ -84,9 +84,20 @@ if [ -f "$D/PIN.json" ] && [ -x "$D/obscura" ] && [ -x "$D/obscura-worker" ]; th
   PT="$(sed -n 's/.*"tag": *"\([^"]*\)".*/\1/p' "$D/PIN.json" | head -1)"
   PS="$(sed -n 's/.*"sha256": *"\([^"]*\)".*/\1/p' "$D/PIN.json" | head -1)"
   if [ "$PT" = "$TAG" ] && { [ -z "$DIG" ] || [ "$PS" = "$DIG" ]; }; then
-    say "   already at $TAG, both binaries present -- SKIP"
-    say "FETCH_BROWSER=READY"
-    exit 0
+    # D-160: earn READY on this path too. A pin records which bytes landed;
+    # it does not prove they still execute here.
+    SV="$(timeout 20 "$D/obscura" --version 2>&1 | head -1 || true)"
+    case "$SV" in
+      *obscura*)
+        say "   already at $TAG, both binaries present, version: $SV -- SKIP"
+        say "FETCH_BROWSER=READY"
+        exit 0 ;;
+      *)
+        err "fetch_browser: pinned bytes do not execute here: ${SV:-no output}"
+        err "   Remedy: rm -rf $D then re-run to re-fetch the pinned archive."
+        say "FETCH_BROWSER=FAILED"
+        exit 1 ;;
+    esac
   fi
 fi
 if [ "$CHECK" -eq 1 ]; then

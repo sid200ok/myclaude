@@ -171,6 +171,7 @@ Corrections are marked in place; the LATEST marker governs.
 - **D-157** — A clone is source, not an engine; and the archive ships two binaries.
 - **D-158** — A test that sets a name the code never reads passes for the wrong reason.
 - **D-159** — The browser provider: one arrival writer, and an anchor the probe already refuted.
+- **D-160** — The check that guards the installer could not fail, and one fact had three writers.
 
 ---
 
@@ -7519,3 +7520,38 @@ so its counts cannot drift in the same commit; an owner-pinned portable chromium
 the --https versus loopback policy decision (a warning now ships, the bind is
 unchanged); ACQUIRE=258's p95; and the systemd/nginx install and uninstall
 acceptance on a throwaway host, never this development box. DELIVERED: the browser provider has ONE arrival writer, install.sh calls it as the service user, and the ordering gate covers the new step.
+---
+## D-160 -- The check that guards the installer could not fail, and one fact had three writers.
+Measured on the host. install selftest rc=0, install_browser row=1, order row=1,
+stale key wording=0, vacuous grep=0, fetch rc=0, chromium rc=3,
+resolver selftest rc=0, build --check rc=0, for-commit rc=0.
+
+A DECORATION INSIDE THE ACCEPTANCE GATE. selftest asserted install_extras defined
+with grep -q 'install_extras() {' "$self". $self IS install.sh, and that very line
+carries the string it searches for. MEASURED with a definition-removed copy: the
+whole-file grep still MATCHED while a column-0 anchored grep returned NO. This is
+the repo's own rule -- a guard rail that cannot fail is decoration -- violated by
+the check that guards the installer. Both existence checks are now structural,
+install_browser gains one it never had, and the ordering assertion covers four
+calls rather than tolerating the new one. The _bad label now matches the _ok label.
+
+ONE FACT, THREE WRITERS, TWO FIXED LAST TURN. usage() and print_summary() were
+corrected to say keys are COLLECTED during install. verify_installation() still
+called a non-200 on the Anthropic path 'expected until real NVIDIA keys are in
+.env' -- so every fresh installer whose keys HAD been collected was told to wait
+for a state that no longer exists, instead of being pointed at a fault. It now
+names the fault and the three read-only diagnostics. usage() also states that
+--https is LOCAL only, matching the warning setup_https already emits.
+
+READY WAS ONLY EARNED ON ONE PATH. fetch_browser refused a non-executing binary
+after a fresh extract but the idempotent SKIP path trusted PIN.json alone, so a
+replaced or wrong-arch binary with an intact pin still printed READY. A pin records
+WHICH bytes landed, not that they still execute HERE. Both paths now require a
+version string, and chromium still exits 3 rather than guessing a tarball URL.
+
+STILL OPEN: the README pass, which is HELD by owner instruction until install.sh
+is correct and must be derived AFTER this commit so its counts cannot drift; an
+owner-pinned portable chromium; the --https versus loopback policy decision;
+ACQUIRE=258's p95, blocked because guard.log holds no generation while the archives
+hold them all (F-20); and the systemd/nginx install and uninstall acceptance on a
+throwaway host, never this development box. DELIVERED: the acceptance gate can fail, every writer of the key contract in install.sh tells the truth, and READY is earned on both fetch paths.

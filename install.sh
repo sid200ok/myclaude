@@ -86,7 +86,7 @@ MyClaude One-Command Installation System
 Options:
   --dir DIR              Installation directory (default: \$HOME/myclaude)
   --user USER            Service user (default: current user)
-  --https                Enable HTTPS/TLS
+  --https                Enable HTTPS/TLS (LOCAL only: the edge binds loopback)
   --domain DOMAIN        TLS domain name (required with --https)
   --keys N               Number of NVIDIA API keys (1-16). Omit to be asked.
   --no-deps              Skip automatic dependency installation
@@ -106,9 +106,11 @@ Environment Variables:
   MYCLAUDE_BROWSER       Preferred browser engine: obscura|chromium
   MYCLAUDE_SKIP_BROWSER  true = do not fetch the in-repo browser engine
 
-Note: This script automatically installs dependencies, discovers free ports,
-      configures services, and starts everything. After installation,
-      you need to add your NVIDIA API keys to $INSTALL_DIR/.env
+Note: This script installs dependencies, discovers free ports, configures
+      services, COLLECTS your NVIDIA API keys with hidden input (1-16), and
+      starts everything. Live keys already in $INSTALL_DIR/.env are preserved
+      byte-for-byte. Inspect them without printing a value:
+        bash $INSTALL_DIR/utils/env_status.sh
 
 Examples:
   $0                                    # One-command install (with deps)
@@ -850,7 +852,13 @@ verify_installation() {
         if [[ "$code" == "200" ]]; then
             log_success "Anthropic path 200 through the edge (what Claude Code speaks)"
         else
-            log_warn "Anthropic path HTTP '${code:-none}' -- expected until real NVIDIA keys are in .env"
+            # D-160: keys are COLLECTED during install, so a non-200 here is a
+        # FAULT, not a waiting state. The old wording told every operator to
+        # add keys that the installer had already collected.
+        log_warn "Anthropic path HTTP '${code:-none}' -- keys WERE collected, so this is a fault."
+        log_warn "  Inspect (no values printed): bash $INSTALL_DIR/utils/env_status.sh"
+        log_warn "  Validate count/shape:        bash $INSTALL_DIR/utils/keys.sh validate"
+        log_warn "  Upstream reachability:       ./venv/bin/python tests/probe_live_endpoints.py --key 1"
         fi
     fi
 }
@@ -965,13 +973,17 @@ selftest() {
     printf '%s\n' "$sysd_body" | grep -qE '^[[:space:]]*Environment=' \
         && _bad "inline drop-in still rendered in install_systemd_service" \
         || _ok "no inline drop-in values"
-    grep -q 'install_extras() {' "$self" && _ok "install_extras defined" || _bad "install_extras missing"
+    # D-160: STRUCTURAL existence checks. A whole-file grep for
+    # 'install_extras() {' matches THIS LINE's own argument, so it passed even
+    # with the function deleted -- a guard rail that cannot fail is decoration.
+    grep -qE '^install_extras\(\) \{$' "$self" && _ok "install_extras defined" || _bad "install_extras missing"
+    grep -qE '^install_browser\(\) \{$' "$self" && _ok "install_browser defined" || _bad "install_browser missing"
     # M3: grep -z does NOT make \n in a pattern a newline -- that test could
     # never pass. Read main()'s body and check the three calls in order.
     awk '/^main\(\) \{/{f=1} f{print} f&&/^\}/{exit}' "$self" \
       | grep -E '^[[:space:]]+(set_permissions|install_extras|install_browser|start_services)$' \
       | tr -d ' ' | paste -sd, - | grep -q '^set_permissions,install_extras,install_browser,start_services$' \
-      && _ok "extras ordered after permissions" || _bad "extras ordering"
+      && _ok "post-permission steps ordered" || _bad "post-permission steps out of order"
     grep -q 'chmod 600 "$INSTALL_DIR/.env"' "$self" && _ok ".env mode 600" || _bad ".env mode"
 
     # 2. .env preservation: the three-case control, on temp dirs only
