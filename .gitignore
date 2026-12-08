@@ -131,3 +131,4 @@ guard.log*
 # on git add -A and a clone would receive an empty directory.
 paperclip/
 vendor/
+vendor/obscura/

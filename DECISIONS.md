@@ -168,6 +168,8 @@ Corrections are marked in place; the LATEST marker governs.
 - **D-154** — The edge binds the wildcard, and the published master key opens it.
 - **D-155** — The edge bound the wildcard, and the published master key opened it.
 - **D-156** — Ask the tool's own negative control, not its source, whether a gate can fail.
+- **D-157** — A clone is source, not an engine; and the archive ships two binaries.
+- **D-158** — A test that sets a name the code never reads passes for the wrong reason.
 
 ---
 
@@ -7317,6 +7319,12 @@ and the systemd/nginx install and uninstall acceptance on a throwaway host --
 never this development box, by owner directive.
 ---
 ## D-156 -- Ask the tool's own negative control, not its source, whether a gate can fail.
+QUALIFIED BY D-157. This entry says a genuine 258/2400 generation sits at the
+tail of guard.log, so the ACQUIRE p95 is measurable. MEASURED: guard.log holds
+no 'module loaded' line at all -- it rotated -- and guard_forensics found the
+generation only in the archives. The claim is withdrawn; the p95 is still
+NOT OBSERVED and F-20 remains the fix.
+
 Measured on the host. forced-stall exit before=1, after=1,
 fix present=0. guard_forensics rc=1. for-commit rc=0, full rc=0.
 edge loopback=200. README --https mentions=3.
@@ -7350,3 +7358,112 @@ recorded above, with F-20 (identify the server generation, pool to EOF) still th
 durable fix. Three writers hold the cap -- guard default, drop-in CAP, README --
 and only two are compared. The --https policy above. And the systemd/nginx install
 and uninstall acceptance on a throwaway host, never this development box.
+---
+## D-157 -- A clone is source, not an engine; and the archive ships two binaries.
+QUALIFIED BY D-158. Two claims here are wrong. It says snap does not run under
+WSL2 by default; MEASURED snapd is active and the snap chromium returns a
+version. And it holds the chromium wiring "pending measurement" -- that
+measurement now exists, and it shows a snap CANNOT be relocated into the repo.
+
+Measured on the host and from upstream. browser selftest rc=1, doctor rc=0,
+resolved engine=obscura, obscura version=obscura 0.2.8, worker present=1,
+pinned tag=v0.2.8. guard.log generations=0. for-commit rc=0.
+
+THE REQUEST WAS obscura-by-default WITH A CHROMIUM FALLBACK, both under the repo
+root. The fallback is coherent: Obscura speaks the Chrome DevTools Protocol and
+works with Puppeteer and Playwright, so chromium is a real substitute rather than
+a circular dependency. Three premises in the request were wrong and are corrected.
+
+A CLONE IS SOURCE. Obscura is a Rust engine; the repository is Cargo.toml plus
+crates. A runnable binary needs cargo build --release -p obscura-cli --bins
+--features render, about five minutes because V8 compiles from source, and the
+stealth variant additionally needs cmake, clang, libclang and llvm. That is the
+D-89 class exactly: a dependency that installs cleanly and is never callable.
+Upstream ships prebuilt Linux archives, so arrival is a PINNED ARCHIVE with a
+sha256, verified against the upstream digest when one is published. No system
+install of obscura is needed at all: the archive is self-contained and targets
+glibc 2.35+, which satisfies the in-repo-only directive without a package manager.
+
+THE ARCHIVE SHIPS TWO EXECUTABLES. obscura AND obscura-worker, which upstream
+requires co-located for the parallel scrape command. A resolver that put only
+obscura on PATH would silently break scraping, so the DIRECTORY is the unit and
+doctor reports a lone binary as PARTIAL, exit 3, never as clean. A selftest
+negative control constructs exactly that case.
+
+THE SSRF GATE INTERACTS WITH THE BIND WE JUST SHIPPED. Obscura blocks private
+and internal addresses by default; e174d7f bound the edge to 127.0.0.1. So a
+fetch of our own edge fails unless --allow-private-network is passed. The
+resolver emits that flag for the CDP command rather than leaving the operator
+to discover it as a bug.
+
+DEFAULT MEANS PREFERENCE, NOT ACTIVATION. Obscura is pre-1.0 and adapters label
+the provider experimental, with iframe, accessibility-naming and screenshot
+fidelity gaps, and state that a successful CDP connection does not establish
+Chrome parity. This repo's own rule is that fetch is not enable. So the resolver
+prefers obscura and falls back to chromium, while activation stays an explicit
+decision. Nothing here starts a browser, and myclaude start is untouched: the
+proxy path has no browser use case.
+
+CHROMIUM PACKAGING IS NOT ONE NAME. Ubuntu's chromium-browser is a snap
+transitional package and snap does not run under WSL2 by default; Debian ships a
+real deb; the RPM and Arch families differ again. That is D-88's measured class,
+so the resolver probes EXECUTABLES and never types a package name, and the
+install.sh wiring is HELD until the per-family availability is measured.
+
+STILL OPEN: install.sh integration for the chromium fallback, held pending that
+measurement; the --https versus loopback policy; ACQUIRE=258's p95, now blocked
+by rotation rather than by a foreign generation; and the systemd/nginx install
+and uninstall acceptance on a throwaway host, never this development box. NOT DELIVERED -- read the measured rows.
+---
+## D-158 -- A test that sets a name the code never reads passes for the wrong reason.
+Measured on the host and in a sandbox. selftest rc=0, doctor rc=0,
+engine=obscura, engine under in-repo-only=obscura, bad-preference resolve=2
+engine=2, obscura orphans=0, guard.log generations=0, for-commit rc=1.
+
+THE SELFTEST NEVER CONSULTED ITS FIXTURE. OBSCURA_HOME was derived ONCE at script
+start; the functions read that global. The selftest set MYCLAUDE_OBSCURA_DIR inside
+a subshell and called the function directly, so the override reached nothing. Three
+checks failed for that one reason -- and the FIRST PASSED VACUOUSLY: 'lone obscura
+is PARTIAL' returned 1 because vendor/obscura was absent at that moment, not because
+the fixture was read. After the fetch the same check would flip. That is the
+ambient-dependent gate again, and D-134's captured-at-start value. MEASURED A/B:
+a subshell setting OVERRIDE=x still prints the start-time default; a CHILD
+invocation honours it. Every setting is now a call-time accessor and the selftest
+invokes the real entry point as a child, with one check asserting the resolved
+path IS the fixture path so a vacuous pass is unrepresentable.
+
+THEN THE STRONGER TEST CAUGHT MY OWN CONTRACT BUG. resolve() returns 2 for a bad
+preference, but the entry point wrapped it as `p="$(resolve ...)" || { warn; exit 1; }`,
+which catches ANY non-zero. Usage-error 2 became runtime-failure 1, so the header's
+documented `2 usage` was unreachable from the CLI. Sandbox: the old wrapper exits 1,
+a wrapper that captures $? exits 2. All three entry points now propagate the code,
+and the selftest asserts 2 on each. This is the first time a gate I wrote caught a
+defect I introduced in the same turn -- the anti-vacuity work paid for itself.
+
+THE FALLBACK CHECK WAS AMBIENT TOO. 'obscura absent -> chromium fallback' passed
+only because this host has a snap chromium; on a box without one it would FAIL.
+A false FAIL rather than a false PASS, but the same dependence. The selftest now
+PLANTS a chromium fixture in a temp repo and asserts the resolved path is that
+fixture, so the fallback is proven without relying on the host.
+
+A CDP MEASUREMENT THAT COULD NOT SUCCEED, and one that is still open. The chromium
+probe passed --remote-debugging-port=0, which tells chromium to choose its own port,
+then probed a DIFFERENT port -- cdp=NO was guaranteed by the probe, not by the
+engine. The obscura probe asked for 47405 and the engine announced 46809, so
+whether this build honours `serve --port` is NOT OBSERVED; an orphan from the
+earlier port-0 probe is a candidate cause. Probes now use a real port, parse the
+engine's OWN ws:// announcement, and kill the process GROUP so no orphan survives.
+Until that is measured, cdp-command is a REQUEST and doctor says so.
+
+THE SNAP CLAIM IS REFUTED BY THIS BOX. D-157 said snap does not run under WSL2 by
+default. MEASURED: snapd active, the binary returns Chromium 157, and readlink
+resolves it to /usr/bin/snap. It works here; what cannot work is relocating it
+under vendor/. Honouring the in-repo directive for chromium needs a portable
+tarball pinned by sha256, exactly as obscura arrived.
+
+STILL OPEN: an in-repo portable chromium (owner decision, then a pinned fetch);
+install.sh wiring for the browser provider, which must not add a daemon to the
+proxy path; whether obscura honours --port; the --https versus loopback policy;
+ACQUIRE=258's p95, still blocked because guard.log holds no generation while the
+archives hold them all (F-20); and the systemd/nginx install and uninstall
+acceptance on a throwaway host, never this development box. NOT DELIVERED -- read the measured rows.
