@@ -175,6 +175,7 @@ Corrections are marked in place; the LATEST marker governs.
 - **D-161** — A substring anchor left a hybrid indent, and 31 public links pointed nowhere.
 - **D-162** — An escape is not a path, and the gate counted a population the fix itself grows.
 - **D-163** — A warning is not a guard: --https aborted after the writes, not before them.
+- **D-164** — A heredoc brace truncated the proof, and the same bug would have made the gate decoration.
 
 ---
 
@@ -7661,6 +7662,12 @@ archives hold them all (F-20); and the systemd/nginx install and uninstall
 acceptance on a throwaway host, never this development box. DELIVERED: the advice expands to a real path, and a scoped check fails if a future edit re-escapes it.
 ---
 ## D-163 -- A warning is not a guard: --https aborted after the writes, not before them.
+QUALIFIED BY D-164. This entry says a product premise did not hold. Every product
+premise DID hold; the extractor was broken. It stopped at the map heredoc's
+column-0 brace inside install_nginx_config, before the listen lines, so the
+loopback flags read False and a real half-install was recorded as NOT PROVEN.
+The commit subject also promised a refusal that did not land.
+
 Measured from the bytes. set -euo pipefail=1, certbot lines=1, guarded=0,
 setup_https at step 12, steps that would not run=8,
 nginx writer loopback v4=0 v6=0, half-install proven=0.
@@ -7689,3 +7696,47 @@ decision (this gate refuses safely, it does not choose the policy); ACQUIRE=258'
 p95, blocked because guard.log holds no generation while the archives hold them all
 (F-20); three writers hold the cap and only two are compared; and the systemd/nginx
 install and uninstall acceptance on a throwaway host, never this development box.
+---
+## D-164 -- A heredoc brace truncated the proof, and the same bug would have made the gate decoration.
+Measured from the bytes. set -euo pipefail=1, certbot lines=1, guarded=0,
+setup_https at step 12 of 20, steps that would not run=8,
+loopback v4=1 v6=1 (next-function extractor), half-install proven=1.
+After: selftest rc=0, gate defined=1, anti-decoration row=1, order=YES, for-commit rc=0.
+
+THE EXTRACTOR ENDED AT A HEREDOC BRACE. install_nginx_config opens with the
+LIMIT_EOF heredoc, whose map block closes with a brace at COLUMN ZERO. A
+non-greedy match to the first column-0 brace therefore stops there -- BEFORE the
+listen directives in the second heredoc. Both loopback flags read False, PROVEN
+became 0, and the patch was skipped. Every product premise held: set -e is on,
+certbot is unguarded, and 8 steps would not run (install_launcher,set_permissions,install_extras,install_browser,start_services,verify_installation,publish_state_files,print_summary).
+The half-install is real. Extraction now runs to the NEXT FUNCTION DEFINITION,
+which cannot appear inside an nginx heredoc.
+
+THE SAME BUG SAT IN THE PROPOSED GATE. Its awk used f&&/^\}/{exit}, so it would
+have read the same truncated body, never seen loopback, and NEVER FIRED -- a
+guard rail that cannot fail, shipped as a guard rail. Caught before it landed.
+The gate now uses the next-definition boundary, and a third selftest row asserts
+the extracted body actually REACHES the listen lines, so a future revert to
+brace-exit fails the gate instead of silently disabling it.
+
+THE REFUSAL NOW PRECEDES EVERY WRITE. check_https_feasibility runs immediately
+after check_root, before check_existing_installation prompts and before any
+package is installed, and exits 2 with the two remedies. The bind is DERIVED
+from install_nginx_config's own bytes, so if the owner later makes it
+conditional on ENABLE_HTTPS this gate stops firing on its own -- no second
+writer of the policy to drift. Selftest asserts the gate exists, that it
+precedes install_dependencies and install_systemd_service, and that the
+extractor reaches the bind. Negative controls: removing the call breaks the
+ordering row; brace-exit extraction breaks the third row.
+
+A COMMIT SUBJECT THAT DESCRIBED AN UNMADE CHANGE. 73bbbbe was titled 'refuse
+--https before any write' and staged only DECISIONS.md. A reader scanning git log
+would believe the refusal existed. The subject of THIS commit names what it
+actually changes, and the marker above corrects the record.
+
+STILL OPEN: an owner-pinned portable chromium; the --https versus loopback policy
+decision (the gate refuses safely, it does not choose the policy); ACQUIRE=258's
+p95, blocked because guard.log holds no generation while the archives hold them
+all (F-20); three writers hold the cap and only two are compared; and the
+systemd/nginx install and uninstall acceptance on a throwaway host, never this
+development box.
