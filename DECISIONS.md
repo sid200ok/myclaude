@@ -173,6 +173,7 @@ Corrections are marked in place; the LATEST marker governs.
 - **D-159** — The browser provider: one arrival writer, and an anchor the probe already refuted.
 - **D-160** — The check that guards the installer could not fail, and one fact had three writers.
 - **D-161** — A substring anchor left a hybrid indent, and 31 public links pointed nowhere.
+- **D-162** — An escape is not a path, and the gate counted a population the fix itself grows.
 
 ---
 
@@ -7558,6 +7559,12 @@ hold them all (F-20); and the systemd/nginx install and uninstall acceptance on 
 throwaway host, never this development box. DELIVERED: the acceptance gate can fail, every writer of the key contract in install.sh tells the truth, and READY is earned on both fetch paths.
 ---
 ## D-161 -- A substring anchor left a hybrid indent, and 31 public links pointed nowhere.
+QUALIFIED BY D-162. This entry says the reachability advice is now absolute like
+its two siblings. It was not: the patch wrote \$INSTALL_DIR, which bash renders
+as a LITERAL dollar sign, so the operator was handed an unexpanded variable that
+is never set in their shell. D-162 unescapes it and proves the expansion by
+execution.
+
 Measured on the host. install selftest rc=0, relative advice=0, distinct block indents=1,
 README dead links=0, licence sentinels=0, obscura documented=YES,
 untracked=0, for-commit rc=0.
@@ -7604,3 +7611,50 @@ STILL OPEN: an owner-pinned portable chromium; the --https versus loopback polic
 decision; ACQUIRE=258's p95, blocked because guard.log holds no generation while the
 archives hold them all (F-20); and the systemd/nginx install and uninstall
 acceptance on a throwaway host, never this development box. DELIVERED: the installer span is uniform and its advice absolute, and the public README's links, counts and browser provider match the tree.
+---
+## D-162 -- An escape is not a path, and the gate counted a population the fix itself grows.
+Measured on the host. install selftest rc=0, advice expands=YES,
+escaped refs: whole-file=2, inside verify_installation()=0, on the advice line=0,
+elsewhere=2, negative control=1, for-commit rc=0.
+
+THE FIX MADE THE ADVICE UNUSABLE, AND THE SECOND FIX MADE IT RIGHT. D-161 replaced
+a relative command with \$INSTALL_DIR/venv/bin/python. Inside a double-quoted bash
+string \$ yields a LITERAL dollar, so the operator read $INSTALL_DIR/venv/bin/python
+-- and INSTALL_DIR is an install.sh internal that is never exported (measured: 0
+export lines, UNSET in the shell). It expanded to nothing and the command became
+/venv/bin/python. MEASURED by executing the advice and its sibling with log_warn
+stubbed and INSTALL_DIR set: the sibling printed a real path, the advice did not.
+Unescaped, the advice now prints the same real path. The relative form was at
+least runnable from the repo; the literal form was runnable nowhere.
+
+EIGHTEENTH IMPOSSIBLE TARGET, AND I WROTE THE WARNING BEFORE FALLING INTO IT. The
+invariant is about ADVICE LINES inside verify_installation(), and the in-file check
+implements exactly that with awk. The outer gate then counted the WHOLE FILE, whose
+population the fix itself grows: the new check carries grep -qF '\$INSTALL_DIR' as
+its own pattern argument. Whole-file went 1 pre-existing to 2 after the patch, so
+zero was unreachable BECAUSE of the fix. The patcher comment said in as many words
+that a whole-file grep would match the check's own argument -- and the next step
+did precisely that. The gate now counts the scoped population, with the same
+negative control the in-file check uses.
+
+I READ PAST MY OWN MEASUREMENT TWICE IN TWO TURNS. The probe printed 'escaped
+occurrences: 3 (want 2 before, 0 after)' -- three whole-file against two on the
+advice line, an arithmetic contradiction inside one row. The previous turn printed
+extras-fn=2 under a heading that said each anchor must be 1. The instrument was
+right both times; the failure was proceeding without reconciling the number.
+
+A WRONG METRIC PRODUCED A WRONG RECORD. This entry's first version computed its
+verdict from the whole-file count and wrote NOT DELIVERED while the expansion probe,
+the selftest and the negative control all proved the fix. Uncommitted, so it is
+REWRITTEN from the scoped measurement rather than annotated.
+
+THE REMAINING REFS ARE NAMED, NOT ASSERTED AWAY. One is the scoped check's own grep
+pattern, which is required for the check to exist. Any other was enumerated with its
+enclosing function before this entry was written: escaping in HELP text is deliberate
+(the usage block already does it for \$HOME/myclaude), while escaping in an ADVICE
+line is the defect. The gate asserts only the population where the invariant holds.
+
+STILL OPEN: an owner-pinned portable chromium; the --https versus loopback policy
+decision; ACQUIRE=258's p95, blocked because guard.log holds no generation while the
+archives hold them all (F-20); and the systemd/nginx install and uninstall
+acceptance on a throwaway host, never this development box. DELIVERED: the advice expands to a real path, and a scoped check fails if a future edit re-escapes it.

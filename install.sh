@@ -858,7 +858,7 @@ verify_installation() {
             log_warn "Anthropic path HTTP '${code:-none}' -- keys WERE collected, so this is a fault."
             log_warn "  Inspect (no values printed): bash $INSTALL_DIR/utils/env_status.sh"
             log_warn "  Validate count/shape:        bash $INSTALL_DIR/utils/keys.sh validate"
-            log_warn "  Upstream reachability:       \$INSTALL_DIR/venv/bin/python \$INSTALL_DIR/tests/probe_live_endpoints.py --key 1"
+            log_warn "  Upstream reachability:       $INSTALL_DIR/venv/bin/python $INSTALL_DIR/tests/probe_live_endpoints.py --key 1"
         fi
     fi
 }
@@ -985,6 +985,17 @@ selftest() {
       | tr -d ' ' | paste -sd, - | grep -q '^set_permissions,install_extras,install_browser,start_services$' \
       && _ok "post-permission steps ordered" || _bad "post-permission steps out of order"
     grep -q 'chmod 600 "$INSTALL_DIR/.env"' "$self" && _ok ".env mode 600" || _bad ".env mode"
+    # D-162: operator advice must EXPAND. A literal $INSTALL_DIR is unusable in
+    # the reader's shell because that variable is internal to this script and
+    # never exported. Scoped to the function body so the pattern argument of
+    # this very check cannot satisfy it.
+    local vi_body
+    vi_body="$(awk '/^verify_installation\(\) \{/{f=1} f{print} f&&/^\}/{exit}' "$self")"
+    if printf '%s\n' "$vi_body" | grep -qF '\$INSTALL_DIR'; then
+        _bad "operator advice prints an unexpanded INSTALL_DIR"
+    else
+        _ok "operator advice expands INSTALL_DIR"
+    fi
 
     # 2. .env preservation: the three-case control, on temp dirs only
     local c d before after kept nkeys kfile ki grc
