@@ -174,6 +174,7 @@ Corrections are marked in place; the LATEST marker governs.
 - **D-160** — The check that guards the installer could not fail, and one fact had three writers.
 - **D-161** — A substring anchor left a hybrid indent, and 31 public links pointed nowhere.
 - **D-162** — An escape is not a path, and the gate counted a population the fix itself grows.
+- **D-163** — A warning is not a guard: --https aborted after the writes, not before them.
 
 ---
 
@@ -7658,3 +7659,33 @@ STILL OPEN: an owner-pinned portable chromium; the --https versus loopback polic
 decision; ACQUIRE=258's p95, blocked because guard.log holds no generation while the
 archives hold them all (F-20); and the systemd/nginx install and uninstall
 acceptance on a throwaway host, never this development box. DELIVERED: the advice expands to a real path, and a scoped check fails if a future edit re-escapes it.
+---
+## D-163 -- A warning is not a guard: --https aborted after the writes, not before them.
+Measured from the bytes. set -euo pipefail=1, certbot lines=1, guarded=0,
+setup_https at step 12, steps that would not run=8,
+nginx writer loopback v4=0 v6=0, half-install proven=0.
+After: selftest rc=0, gate defined=0, order correct=NO, for-commit rc=0.
+
+NOT PROVEN, so no edit was applied. At least one premise did not hold on
+re-reading, and the gate is written to apply only on proof. The measured rows
+above are the record; no behaviour changed.
+
+A DISPLAY RANGE THAT POINTED BACKWARDS. sed -n '/^## D-162 /,/^## D-161 /p' names
+an END anchor that sits EARLIER in the file, so the range never terminates and runs
+to EOF. It printed only D-162 because D-162 happened to be LAST, not because the
+range was correct; head -40 then cut the entry mid-sentence under a label that said
+VERBATIM, hiding the verdict line. Same family as the vendor-table display: the
+evidence shown was not the span claimed. The newest entry is now read forward to EOF.
+
+BOTH REMAINING ESCAPES ARE CORRECT, AND NOW NAMED. The two whole-file occurrences
+of the escaped variable are single-quoted grep PATTERNS inside selftest: one matches
+the literal drop-in invocation, the other is the scoped check's own target. In an
+ERE a backslashed dollar is a literal dollar; with -F the two-character escape is
+what the check hunts. Neither is operator advice, so neither is the defect. The gate
+asserts only the population where the invariant holds.
+
+STILL OPEN: an owner-pinned portable chromium; the --https versus loopback policy
+decision (this gate refuses safely, it does not choose the policy); ACQUIRE=258's
+p95, blocked because guard.log holds no generation while the archives hold them all
+(F-20); three writers hold the cap and only two are compared; and the systemd/nginx
+install and uninstall acceptance on a throwaway host, never this development box.
