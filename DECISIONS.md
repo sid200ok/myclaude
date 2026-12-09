@@ -176,6 +176,7 @@ Corrections are marked in place; the LATEST marker governs.
 - **D-162** — An escape is not a path, and the gate counted a population the fix itself grows.
 - **D-163** — A warning is not a guard: --https aborted after the writes, not before them.
 - **D-164** — A heredoc brace truncated the proof, and the same bug would have made the gate decoration.
+- **D-165** — A negative control that rewrites the checker asks a different question.
 
 ---
 
@@ -7740,3 +7741,34 @@ p95, blocked because guard.log holds no generation while the archives hold them
 all (F-20); three writers hold the cap and only two are compared; and the
 systemd/nginx install and uninstall acceptance on a throwaway host, never this
 development box.
+---
+## D-165 -- A negative control that rewrites the checker asks a different question.
+Measured by execution. gate: loopback+https rc=2, plain rc=0 silent, range-only wildcard rc=0.
+setup_https unreachable warnings before=4 after=0, one-writer row=1,
+both nginx writers loopback v4=1 v6=1, selftest rc=0, for-commit rc=0.
+
+THE CONTROL MUTATED THE CHECKER. The wildcard arm did base.replace on the WHOLE
+file, and check_https_feasibility carries the literals grep -qF 'listen 127.0.0.1:'
+and 'listen [::1]:' in its own body. The replace rewrote those patterns too, so the
+gate grepped for 'listen ' and matched the wildcard body -- rc=2 was the gate
+answering the question it was actually given. Mutating ONLY install_nginx_config's
+line range leaves the checker intact and returns 0, which proves the bind is
+DERIVED and the gate is not decoration. A control must change the subject, never
+the instrument.
+
+TWO WRITERS OF ONE POLICY, AND THEY DISAGREED. The gate EXITS 2. setup_https still
+carried four log_warn lines saying --https is LOCAL TLS only until the bind is made
+conditional -- proceed with a caveat. With the gate first in main() those lines are
+UNREACHABLE whenever the edge is loopback, and if the bind ever becomes conditional
+the gate passes and the caveat would be wrong. Removed; a selftest row asserts
+setup_https carries no loopback warning, so the contradiction cannot return.
+
+DOCUMENTS DESCRIBED A WARNING THAT IS NOW A REFUSAL. README said 'install.sh warns
+at this step' and the TLS row said LOCAL only; usage() said the same. All three now
+state that --https exits 2 before any write, which is what the code does.
+
+STILL OPEN: an owner-pinned portable chromium; the --https versus loopback policy
+decision (the gate refuses safely, it does not choose the policy); ACQUIRE=258's
+p95, blocked because guard.log holds no generation while the archives hold them all
+(F-20); three writers hold the cap and only two are compared; and the systemd/nginx
+install and uninstall acceptance on a throwaway host, never this development box. DELIVERED: one https policy with one writer, a negative control that mutates only the checked range, and documents that describe the refusal.
