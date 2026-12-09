@@ -82,6 +82,10 @@ router_settings:
     claude-fable-5-2-5: claude-opus-5
     claude-opus-5-5-1m: claude-opus-5
     claude-sonnet-5-5-1m: claude-opus-5
+    # D-166: NVIDIA's setup template tells users to export this raw id as
+    # ANTHROPIC_MODEL. Serve it as an ALIAS of the 12/12 nano-omni vision
+    # group. Do NOT export it globally -- that pins every session to 30B.
+    nvidia/nemotron-3-nano-omni-30b-a3b-reasoning: claude-3-5-sonnet-20241022-vision
   routing_strategy: "simple-shuffle"
   allowed_fails: 2
   cooldown_time: 30
@@ -127,4 +131,5 @@ router_settings:
     - claude-fable-5-2-5: ["claude-3-5-sonnet-20241022-vision", "claude-opus-5-1m", "claude-sonnet-5", "claude-sonnet-5-1m", "claude-haiku-5"]
     - claude-opus-5-5-1m: ["claude-3-5-sonnet-20241022-vision", "claude-opus-5-1m", "claude-sonnet-5", "claude-sonnet-5-1m", "claude-haiku-5"]
     - claude-sonnet-5-5-1m: ["claude-3-5-sonnet-20241022-vision", "claude-opus-5-1m", "claude-sonnet-5", "claude-sonnet-5-1m", "claude-haiku-5"]
+    - nvidia/nemotron-3-nano-omni-30b-a3b-reasoning: ["claude-3-5-sonnet-20241022-vision"]
 model_list:
