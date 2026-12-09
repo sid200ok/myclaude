@@ -86,7 +86,7 @@ MyClaude One-Command Installation System
 Options:
   --dir DIR              Installation directory (default: \$HOME/myclaude)
   --user USER            Service user (default: current user)
-  --https                Enable HTTPS/TLS (LOCAL only: the edge binds loopback)
+  --https                Enable HTTPS/TLS. REFUSED (exit 2) while the edge binds loopback
   --domain DOMAIN        TLS domain name (required with --https)
   --keys N               Number of NVIDIA API keys (1-16). Omit to be asked.
   --no-deps              Skip automatic dependency installation
@@ -683,10 +683,13 @@ setup_https() {
         exit 1
     fi
 
-    log_warn "The nginx edge binds 127.0.0.1 / [::1] by owner security decision."
-    log_warn "A PUBLIC domain cannot reach a loopback edge, so an HTTP-01 challenge"
-    log_warn "for $TLS_DOMAIN will not complete. --https is LOCAL TLS only until"
-    log_warn "the bind is made conditional. See DECISIONS.md (loopback edge)."
+    # D-165: ONE policy, ONE writer. check_https_feasibility REFUSES --https
+    # before any write while the edge binds loopback, and it runs first in
+    # main(). The four log_warn lines that lived here said "LOCAL TLS only
+    # until the bind is made conditional" -- i.e. proceed with a caveat --
+    # which contradicted the refusal and was UNREACHABLE whenever the gate
+    # fires. If the bind ever becomes conditional the gate passes and this
+    # warning would be wrong. The gate is the policy; nothing here re-states it.
     log_info "Setting up HTTPS with Let's Encrypt for $TLS_DOMAIN..."
 
     if ! command -v certbot >/dev/null 2>&1; then
@@ -1035,6 +1038,15 @@ selftest() {
         _ok "nginx body extraction reaches the listen lines"
     else
         _bad "nginx body TRUNCATED before listen (heredoc brace exit?)"
+    fi
+    # D-165: the refusal is the ONLY https policy. A caveat left in setup_https
+    # would contradict it, so assert that function carries no loopback warning.
+    local sh_body
+    sh_body="$(awk '/^setup_https\(\) \{/{f=1;next} f&&/^[a-z_][a-z_0-9]*\(\) \{/{exit} f{print}' "$self")"
+    if printf '%s\n' "$sh_body" | grep -q 'log_warn.*loopback'; then
+        _bad "setup_https still carries a loopback caveat (two policies)"
+    else
+        _ok "https policy has one writer"
     fi
     # D-162: operator advice must EXPAND. A literal $INSTALL_DIR is unusable in
     # the reader's shell because that variable is internal to this script and

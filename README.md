@@ -341,7 +341,9 @@ sudo /opt/myclaude/install.sh --dir /opt/myclaude --user myclaude
 
 # LOCAL TLS ONLY. Both nginx writers bind 127.0.0.1 / [::1] by owner security
 # decision, so a PUBLIC domain cannot reach the edge and an HTTP-01 challenge
-# will not complete. install.sh warns at this step.
+# will not complete. install.sh REFUSES --https with exit 2 before any write.
+# REFUSED with exit 2 while the edge binds loopback -- nothing is written.
+# Make the bind conditional first if you need a public TLS endpoint.
 sudo ./install.sh --https --domain api.example.com
 ```
 
@@ -686,7 +688,7 @@ myclaude/
 | File permissions | `.env` = 600, install directory = 750, owned by the service user |
 | Key handling | Hidden input (`read -rs`), never in argv, stdout or shell history; `.env` created 0600 before any content; backups outside the repo; live keys never overwritten |
 | Memory recall | Refuses credential-shaped and imperative content at write, redacts at read, stores outside git |
-| TLS | TLS 1.2/1.3, modern ciphers, HSTS, OCSP stapling via `--https --domain`. **LOCAL only**: the edge binds loopback, so a public domain cannot reach it |
+| TLS | TLS 1.2/1.3, modern ciphers, HSTS, OCSP stapling via `--https --domain`. **REFUSED**: `--https` exits 2 before any write while the edge binds loopback |
 | Secrets | API keys never logged; master key auto-generated; `.env` protected |
 
 ---
