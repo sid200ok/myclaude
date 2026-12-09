@@ -178,6 +178,7 @@ Corrections are marked in place; the LATEST marker governs.
 - **D-164** — A heredoc brace truncated the proof, and the same bug would have made the gate decoration.
 - **D-165** — A negative control that rewrites the checker asks a different question.
 - **D-166** — A raw provider id is an ALIAS; a second router is a second writer.
+- **D-167** — A tool in an ignored directory is not shipped, and a table rewrite that stops at the first newline is an insert.
 
 ---
 
@@ -7775,6 +7776,12 @@ p95, blocked because guard.log holds no generation while the archives hold them 
 install and uninstall acceptance on a throwaway host, never this development box. DELIVERED: one https policy with one writer, a negative control that mutates only the checked range, and documents that describe the refusal.
 ---
 ## D-166 -- A raw provider id is an ALIAS; a second router is a second writer.
+QUALIFIED BY D-167. Two claims here are wrong. The attic inspector was never
+shipped: attic/ is gitignored, git add refused it, and the commit staged three
+other files while its subject claimed the router change. And the catalogue is
+LISTED, not entitled -- a live POST to cosmos-reason2-8b returns 404 with an
+account-scoped refusal, so NO cosmos model is callable on these keys.
+
 Measured on the host. raw-id alias in config.yaml=claude-3-5-sonnet-20241022-vision, build --check rc=0,
 inspector selfcheck rc=0, claude-seo pin=MATCH, for-commit rc=0.
 
@@ -7825,3 +7832,59 @@ owner-pinned portable chromium; an entitled video-generation model; the
 --https versus loopback policy; ACQUIRE=258's p95, now readable because a
 genuine 258/2400 generation is last; and the install/uninstall acceptance on a
 throwaway host, never this development box. DELIVERED: the raw provider id is served and proven through the edge, claude-seo is pinned in-repo, and the attic router is a derived inspector.
+---
+## D-167 -- A tool in an ignored directory is not shipped, and a table rewrite that stops at the first newline is an insert.
+Measured on the host. inspector selfcheck rc=0, build --check rc=0,
+cosmos-reason2-8b live POST=404, README table vs lock=MATCH, tracked=814, exec=52,
+for-commit rc=0.
+
+THE INSPECTOR NEVER SHIPPED. attic/ is excluded at .gitignore:78, ls-files reported
+zero, check-ignore named the rule, and git add --dry-run REFUSED. Git cannot
+re-include a file whose parent DIRECTORY is excluded -- PROVEN in a throwaway repo:
+'attic/' plus '!attic/x.py' stays IGNORED, while 'attic/**' plus the same negation
+RE-INCLUDES. A negation was never the fix. attic is also the wrong home by this
+repo's own contract: retired code, never on the live path. The tool now lives at
+utils/route_inspector.py, tracked and self-checking; the retired original is
+restored into attic from its backup, local-only, for provenance.
+
+A COMMIT SUBJECT THAT DESCRIBED AN UNMADE CHANGE, SECOND INSTANCE. 6f5f359 said
+'attic router becomes a derived inspector' and staged only DECISIONS.md,
+config_base.yaml and vendor.lock.json. 73bbbbe did the same for --https. The
+subject of THIS commit names what it actually stages.
+
+A TABLE REWRITE THAT STOPPED AT THE FIRST NEWLINE. The regeneration computed the
+end of the table with r.index('\n', a), which is the newline ending the FIRST data
+row. It therefore INSERTED 32 derived rows and left the previous 30 in place: 62
+rows, 30 duplicated labels. The print said 'regenerated' while the operation was an
+insert -- the label asserted more than the code did. Sandbox on that exact
+construct produced 6 rows where 4 were wanted, tail preserved. The span is now a
+LINE SCAN over the contiguous row block, and the writer asserts on the resulting
+bytes: one row per lock item, no duplicates, and no row surviving past the span.
+The gate is SCOPED to the region under the unique vendor header, not the whole
+file -- the same population lesson this ledger keeps recording.
+
+LISTED IS NOT ENTITLED. /v1/models advertises nvidia/cosmos-reason2-8b, but a live
+POST returns HTTP 404 with a JSON account-scoped 'Not found' -- a different shape
+from the plain-text '404 page not found' the cosmos3-nano route returned. The
+catalogue lists a model the account cannot call. ZERO cosmos models are usable
+here: neither generation nor understanding. D-166's word 'entitled' is withdrawn.
+Video capability needs an account action, not code.
+
+TWO SERIALIZERS FOR ONE LOCK. utils/vendor.sh vl_set writes indent=2,
+ensure_ascii=False, unsorted, and stamps updated_utc. The registration wrote
+sort_keys=True: 672 changed lines for one added item, and the next vendor pin would
+re-sort it back. MEASURED CORRECTION to the first version of this entry: updated_utc
+was ABSENT in the base, not stale -- the rebuild ADDS it, which is what vl_set does.
+Rebuilt from the PRE-CHANGE blob (commit derived from git log, never typed): 16
+added lines, 1 removed, pre-existing items byte-equal, serialization identical.
+
+THE RAW-ID FALLBACK FIX SHIPS IN THIS COMMIT. The provider id's fallback row
+mirrored only its own alias target, so a failed first hop had nowhere different to
+go. It now mirrors the vision chain, DERIVED from that row rather than typed, YAML
+round-tripped, built, restarted ONCE and proven through the edge: 200 with non-zero
+answer text. It was live but unpushed until now; a fresh clone gets the same behaviour.
+
+STILL OPEN: an owner-pinned portable chromium; an entitled video model (account
+action); the --https versus loopback policy; ACQUIRE=258's p95, readable now that a
+genuine 258/2400 generation is last; and the install/uninstall acceptance on a
+throwaway host, never this development box. DELIVERED: the inspector is tracked and runs, the lock has one serializer, the raw-id fallback fix ships in this commit, and the README table equals the lock.
