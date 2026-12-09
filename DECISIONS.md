@@ -177,6 +177,7 @@ Corrections are marked in place; the LATEST marker governs.
 - **D-163** — A warning is not a guard: --https aborted after the writes, not before them.
 - **D-164** — A heredoc brace truncated the proof, and the same bug would have made the gate decoration.
 - **D-165** — A negative control that rewrites the checker asks a different question.
+- **D-166** — A raw provider id is an ALIAS; a second router is a second writer.
 
 ---
 
@@ -7772,3 +7773,55 @@ decision (the gate refuses safely, it does not choose the policy); ACQUIRE=258's
 p95, blocked because guard.log holds no generation while the archives hold them all
 (F-20); three writers hold the cap and only two are compared; and the systemd/nginx
 install and uninstall acceptance on a throwaway host, never this development box. DELIVERED: one https policy with one writer, a negative control that mutates only the checked range, and documents that describe the refusal.
+---
+## D-166 -- A raw provider id is an ALIAS; a second router is a second writer.
+Measured on the host. raw-id alias in config.yaml=claude-3-5-sonnet-20241022-vision, build --check rc=0,
+inspector selfcheck rc=0, claude-seo pin=MATCH, for-commit rc=0.
+
+THE ENDPOINT ASK, DONE THE STRUCTURAL WAY. NVIDIA's template tells users to
+export ANTHROPIC_MODEL=nvidia/nemotron-3-nano-omni-30b-a3b-reasoning. That raw
+provider id was not a served group, so the first message 400ed. It is now an
+ALIAS of the 12/12 nano-omni vision group, with its own fallback row because
+D-116 MEASURED that fallback lookup uses the CLIENT-SENT name. Proven through
+the edge: HTTP 200 with non-zero answer text. Usage is PER SESSION
+(claude --model <raw id>), never a global export, which would pin every session
+to a 30B model. No new secret file was created: the owner directive is to use
+the keys already in .env, inside this repo.
+
+THE ANCHOR WAS TYPED AT SIX SPACES AGAINST A FOUR-SPACE LINE. Step 1 printed
+n=0 and the block still ran build_config, restarted, probed 400 and reverted
+with a SECOND restart -- two interruptions on a refused patch. The corrected
+block derives the line and its indent, and set -e plus an explicit rc check
+means a refusal now stops before any build or restart. Measured by contrast.
+
+VIDEO GENERATION IS NOT AVAILABLE ON THESE KEYS, and that is a measurement.
+POST to ai.api.nvidia.com/v1/cosmos/nvidia/cosmos3-nano returned HTTP 404 with
+19 bytes of PLAIN TEXT ('404 page not found'), which is a route that does not
+exist -- not a JSON entitlement refusal. The entitled catalogue lists 33 ids
+and exactly ONE cosmos model, cosmos-reason2-8b, a video-UNDERSTANDING
+reasoner. No generator is shipped that would 404 on every call. Generation
+needs an entitled id first; that is an account action, not a code change.
+
+THE ATTIC ROUTER COULD NOT EVEN INSTANTIATE. ModelConfig was called with
+reasoning_budget, a field the dataclass never declared: TypeError, rc=1. And
+14 of its 18 hardcoded model names are absent from config.yaml, retired by
+live POST. Making it 'functional' by reviving it would create a SECOND router
+alongside model_group_alias + fallbacks + simple-shuffle -- the two-writers
+class this ledger keeps paying for. It is replaced by a READ-ONLY inspector
+that derives its entire inventory from config.yaml, keeps the original task
+patterns, opens no socket, reads no key and writes nothing. A self-check fails
+if a hardcoded provider prefix ever returns, and asserts every candidate it
+names is a live group. It stays in attic, off the live path.
+
+CLAUDE-SEO IS PINNED, NOT ENABLED. Registered from DERIVED gh facts (tag,
+commit, licence, size, default branch) into the schema an existing item
+defines, then fetched into vendor/claude-seo, gitignored. enabled=false: fetch
+is not enable, and a plugin's manifest and hooks are an explicit decision.
+
+STILL OPEN: the raw id's fallback targets the group its own alias resolves to,
+so whether a second hop reaches the vision WORKERS is NOT OBSERVED -- mirroring
+the vision chain would remove the doubt, and it needs one restart; an
+owner-pinned portable chromium; an entitled video-generation model; the
+--https versus loopback policy; ACQUIRE=258's p95, now readable because a
+genuine 258/2400 generation is last; and the install/uninstall acceptance on a
+throwaway host, never this development box. DELIVERED: the raw provider id is served and proven through the edge, claude-seo is pinned in-repo, and the attic router is a derived inspector.
