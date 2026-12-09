@@ -131,5 +131,5 @@ router_settings:
     - claude-fable-5-2-5: ["claude-3-5-sonnet-20241022-vision", "claude-opus-5-1m", "claude-sonnet-5", "claude-sonnet-5-1m", "claude-haiku-5"]
     - claude-opus-5-5-1m: ["claude-3-5-sonnet-20241022-vision", "claude-opus-5-1m", "claude-sonnet-5", "claude-sonnet-5-1m", "claude-haiku-5"]
     - claude-sonnet-5-5-1m: ["claude-3-5-sonnet-20241022-vision", "claude-opus-5-1m", "claude-sonnet-5", "claude-sonnet-5-1m", "claude-haiku-5"]
-    - nvidia/nemotron-3-nano-omni-30b-a3b-reasoning: ["claude-3-5-sonnet-20241022-vision"]
+    - nvidia/nemotron-3-nano-omni-30b-a3b-reasoning: ["myclaude-worker-vision-supervl", "myclaude-worker-vision-nano-omni"]
 model_list:

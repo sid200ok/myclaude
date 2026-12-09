@@ -602,7 +602,7 @@ utils/edge_state.sh                   # disk == bound == answering == state file
 **PROVEN:** 1..N keys end to end — the collector accepts 1, 3 and 6; the assembler
 built 24 / 44 / 74 deployments with ceilings 14 / 42 / 84, and N=6 is byte-identical
 to the shipped config. A fresh clone of the pushed tree carries everything the
-installer's acceptance gate needs: **813 tracked files with 52 executable bits**
+installer's acceptance gate needs: **814 tracked files with 52 executable bits**
 intact, and `install.sh --selftest` ran to `[SELFTEST] PASS` from inside that clone.
 `.env` and `venv/` are absent by design — the installer creates them.
 
@@ -642,7 +642,7 @@ myclaude/
 ├── litellm.service.template
 ├── logrotate-myclaude
 ├── requirements*.txt     # runtime, dev, and full lock
-├── attic/                # retired code, kept for provenance, never on the live path
+├── attic/                # GITIGNORED, local-only: retired code kept for provenance
 ├── models/
 │   ├── gen_scenes.py     # derives NKEYS; generates scenes 1-5; self-checks
 │   ├── scene_1_default.yaml … scene_5_vision.yaml   # GENERATED
@@ -651,7 +651,7 @@ myclaude/
 ├── github-mcp-server/    # vendored (MIT). Source committed; bin/ is not
 ├── github-mcp.lock.json  # release tag + binary sha256 pin
 ├── extras.lock.json      # Hallmark + REA pins (gitignored nested repos)
-├── vendor.lock.json      # registry: 31 third-party pins (derived, never typed)
+├── vendor.lock.json      # registry: 32 third-party pins (derived, never typed)
 ├── paperclip/ vendor/ ext/   # GITIGNORED checkouts; fetch materialises them
 ├── tests/                # 11 python probes and gates
 │   ├── probe_clamp_wiring.py     # does the cap reach the wire, on every path?
@@ -673,6 +673,7 @@ myclaude/
     ├── git_hygiene.sh    # push gate (REAL vs PLACEHOLDER classifier)
     ├── browser.sh        # ONE browser decision: obscura first, chromium fallback
     ├── fetch_browser.sh  # ONE writer for engine arrival (pinned tag + sha256)
+    ├── route_inspector.py # READ-ONLY: which live group a message maps to
     ├── env_status.sh     # .env diagnosis without printing secrets
     └── vendor.sh, backup.sh, status.sh, mem_gate.sh, …
 ```
@@ -791,36 +792,37 @@ copyleft, with terms that differ from MIT.
 
 | Repository | Kind | Licence |
 |---|---|---|
-| [anthropics/skills](https://github.com/anthropics/skills) | skills | see upstream LICENSE |
-| [ComposioHQ/awesome-claude-plugins](https://github.com/ComposioHQ/awesome-claude-plugins) | plugin | see upstream LICENSE |
-| [JuliusBrussee/caveman](https://github.com/JuliusBrussee/caveman) | skills | Apache-2.0 |
-| [ccusage/ccusage](https://github.com/ccusage/ccusage) | cli | MIT |
-| [JayPokale/Chisle](https://github.com/JayPokale/Chisle) | skills | MIT |
+| [AgriciDaniel/claude-seo](https://github.com/AgriciDaniel/claude-seo) | plugin | MIT |
 | [ChromeDevTools/chrome-devtools-mcp](https://github.com/ChromeDevTools/chrome-devtools-mcp) | mcp | Apache-2.0 |
-| [musistudio/claude-code-router](https://github.com/musistudio/claude-code-router) | cli | MIT |
-| [davila7/claude-code-templates](https://github.com/davila7/claude-code-templates) | cli | MIT |
-| [thedotmack/claude-mem](https://github.com/thedotmack/claude-mem) | plugin | Apache-2.0 |
-| [nyldn/claude-octopus](https://github.com/nyldn/claude-octopus) | plugin | MIT |
-| [anthropics/claude-plugins-official](https://github.com/anthropics/claude-plugins-official) | plugin | Apache-2.0 |
-| [smtg-ai/claude-squad](https://github.com/smtg-ai/claude-squad) | cli | AGPL-3.0 |
-| [upstash/context7](https://github.com/upstash/context7) | mcp | MIT |
+| [ComposioHQ/awesome-claude-plugins](https://github.com/ComposioHQ/awesome-claude-plugins) | plugin | see upstream LICENSE |
+| [DietrichGebert/ponytail](https://github.com/DietrichGebert/ponytail) | skills | MIT |
+| [JayPokale/Chisle](https://github.com/JayPokale/Chisle) | skills | MIT |
+| [JuliusBrussee/caveman](https://github.com/JuliusBrussee/caveman) | skills | Apache-2.0 |
 | [Manavarya09/design-extract](https://github.com/Manavarya09/design-extract) | skills | MIT |
+| [Yeachan-Heo/oh-my-claudecode](https://github.com/Yeachan-Heo/oh-my-claudecode) | plugin | MIT |
 | [affaan-m/ECC](https://github.com/affaan-m/ECC) | skills | MIT |
+| [anthropics/claude-plugins-official](https://github.com/anthropics/claude-plugins-official) | plugin | Apache-2.0 |
+| [anthropics/skills](https://github.com/anthropics/skills) | skills | see upstream LICENSE |
+| [ccusage/ccusage](https://github.com/ccusage/ccusage) | cli | MIT |
+| [davila7/claude-code-templates](https://github.com/davila7/claude-code-templates) | cli | MIT |
+| [github/spec-kit](https://github.com/github/spec-kit) | plugin | MIT |
 | [google/elephant-goldfish-model](https://github.com/google/elephant-goldfish-model) | plugin | Apache-2.0 |
 | [haydenschmitty/floorplan](https://github.com/haydenschmitty/floorplan) | skills | MIT |
-| [multica-ai/andrej-karpathy-skills](https://github.com/multica-ai/andrej-karpathy-skills) | skills | see upstream LICENSE |
 | [mattpocock/skills](https://github.com/mattpocock/skills) | skills | MIT |
-| [Yeachan-Heo/oh-my-claudecode](https://github.com/Yeachan-Heo/oh-my-claudecode) | plugin | MIT |
-| [paperclipai/paperclip](https://github.com/paperclipai/paperclip) | source | MIT |
 | [microsoft/playwright-mcp](https://github.com/microsoft/playwright-mcp) | mcp | Apache-2.0 |
-| [DietrichGebert/ponytail](https://github.com/DietrichGebert/ponytail) | skills | MIT |
-| [rtk-ai/rtk](https://github.com/rtk-ai/rtk) | cli | Apache-2.0 |
-| [oraios/serena](https://github.com/oraios/serena) | mcp | see upstream LICENSE |
-| [github/spec-kit](https://github.com/github/spec-kit) | plugin | MIT |
-| [obra/superpowers](https://github.com/obra/superpowers) | plugin | MIT |
-| [nizos/tdd-guard](https://github.com/nizos/tdd-guard) | plugin | MIT |
-| [trailofbits/skills](https://github.com/trailofbits/skills) | skills | CC-BY-SA-4.0 |
+| [multica-ai/andrej-karpathy-skills](https://github.com/multica-ai/andrej-karpathy-skills) | skills | see upstream LICENSE |
+| [musistudio/claude-code-router](https://github.com/musistudio/claude-code-router) | cli | MIT |
 | [nextlevelbuilder/ui-ux-pro-max-skill](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill) | skills | MIT |
+| [nizos/tdd-guard](https://github.com/nizos/tdd-guard) | plugin | MIT |
+| [nyldn/claude-octopus](https://github.com/nyldn/claude-octopus) | plugin | MIT |
+| [obra/superpowers](https://github.com/obra/superpowers) | plugin | MIT |
+| [oraios/serena](https://github.com/oraios/serena) | mcp | see upstream LICENSE |
+| [paperclipai/paperclip](https://github.com/paperclipai/paperclip) | source | MIT |
+| [rtk-ai/rtk](https://github.com/rtk-ai/rtk) | cli | Apache-2.0 |
+| [smtg-ai/claude-squad](https://github.com/smtg-ai/claude-squad) | cli | AGPL-3.0 |
+| [thedotmack/claude-mem](https://github.com/thedotmack/claude-mem) | plugin | Apache-2.0 |
+| [trailofbits/skills](https://github.com/trailofbits/skills) | skills | CC-BY-SA-4.0 |
+| [upstash/context7](https://github.com/upstash/context7) | mcp | MIT |
 | [wshobson/agents](https://github.com/wshobson/agents) | skills | MIT |
 
 ### Also bundled or referenced
