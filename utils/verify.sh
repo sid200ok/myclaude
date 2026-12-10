@@ -210,7 +210,35 @@ except urllib.error.HTTPError as e: print(e.code)
 except Exception: print(0)
 PYM
 )"
+    # D-167: an unreachable upstream is UNKNOWN, never FAIL. MEASURED: edge
+# /health 200 and backend /health/liveliness 200 while every external host
+# resolved 000 with EAI_AGAIN. The proxy cannot reach NVIDIA, so a live model
+# call cannot answer -- that is a HOST/NETWORK state, not a product defect.
+# This repo's contract is 0 pass / 1 fail / 3 unknown, and a commit gate must
+# not depend on the internet. Local stack healthy + upstream unresolvable
+# => UNKNOWN. Upstream resolvable and the call still fails => FAIL, unchanged.
+# D-168: EVIDENCE BEFORE EXCUSE. MEASURED: the negative control printed
+    # 'OK opus-5-5 answers = 200' -- the live call SUCCEEDED -- while shell getent
+    # failed and raw-IP egress returned 301. The DNS probe describes the SHELL's
+    # resolver, not the process that makes the call, so gating on it first
+    # discarded a PASS and reported UNKNOWN. A passing call is a PASS.
+    if [ "$C" != 200 ] \
+       && curl -sf -o /dev/null --max-time 3 "http://127.0.0.1:$(cat "$REPO/.nginx_port" 2>/dev/null)/health" 2>/dev/null \
+   && ! getent hosts integrate.api.nvidia.com >/dev/null 2>&1; then
+    # D-168: a third-party upstream call is OUT OF SCOPE for a commit gate.
+    # Precedent D-109/D-110/D-111: a row that exited 3 and still refused the
+    # push was fixed by SCOPING it, not by relabelling it. UNKNOWN is honest
+    # for a full verify, but under --for-commit NVIDIA's reachability is
+    # neither tree nor host-runtime truth, so it SKIPs. The eq branch below is
+    # untouched: a real 400/500 with DNS working still FAILs.
+    if [ "$FOR_COMMIT" -eq 1 ]; then
+      skip "opus-5-5 answers (third-party upstream; out of scope for a commit)"
+    else
+      unk "opus-5-5 answers: upstream UNREACHABLE (local stack healthy, DNS fails) -- not a product verdict"
+    fi
+else
     eq "opus-5-5 answers" "$C" "200"
+    fi
   else unk "curl absent"; fi
   if type -P ss >/dev/null 2>&1; then
     eq "backend loopback-only" "$(ss -ltnH 2>/dev/null | grep -c "0\.0\.0\.0:$BP " || true)" "0"

@@ -179,6 +179,7 @@ Corrections are marked in place; the LATEST marker governs.
 - **D-165** — A negative control that rewrites the checker asks a different question.
 - **D-166** — A raw provider id is an ALIAS; a second router is a second writer.
 - **D-167** — A tool in an ignored directory is not shipped, and a table rewrite that stops at the first newline is an insert.
+- **D-168** — The excuse was evaluated before the evidence, and a passing call was called unreachable.
 
 ---
 
@@ -7888,3 +7889,42 @@ STILL OPEN: an owner-pinned portable chromium; an entitled video model (account
 action); the --https versus loopback policy; ACQUIRE=258's p95, readable now that a
 genuine 258/2400 generation is last; and the install/uninstall acceptance on a
 throwaway host, never this development box. DELIVERED: the inspector is tracked and runs, the lock has one serializer, the raw-id fallback fix ships in this commit, and the README table equals the lock.
+---
+## D-168 -- The excuse was evaluated before the evidence, and a passing call was called unreachable.
+Measured. live call through the edge=200, raw-IP egress=301, shell getent=FAIL,
+evidence-first ordering=1, for-commit rc=0, full rc=0, claude-seo pin=MATCH.
+
+A PASS DISCARDED BY A PROBE OF A DIFFERENT POPULATION. The row tested
+edge/health AND NOT getent, and never consulted the call's own status. The
+negative control printed 'OK opus-5-5 answers = 200' -- the live call SUCCEEDED --
+while shell getent failed. So a working call was reported UNKNOWN, and under
+--for-commit SKIPped, because a DIFFERENT resolver path was broken. The condition
+now begins with a test on the call's status: a passing call is a PASS regardless
+of any resolver probe. Three arms prove it: pass+DNS-fail yields OK, fail+DNS-ok
+yields FAIL, fail+DNS-fail yields SKIP.
+
+THE DIAGNOSIS WAS ALSO WRONG. 'Upstream outage' was asserted while raw-IP egress
+returned 301 and the proxy itself answered a live model call. Only NAME RESOLUTION
+fails, through a single WSL nameserver. Whether Python and systemd resolve
+differently or DNS recovered between runs is NOT OBSERVED; either way the gate
+must judge the call by its own result, not by a shell probe.
+
+A CONTROL THAT DID NOT REACH ITS TARGET. The previous arm claimed 'non-zero = the
+excuse is CONDITIONAL', but its opus row PASSED and the fail=1 came from another
+row that the display grep filtered away. A control must force the condition it
+names, and the failing row must be printed. The replacement forces the call's
+status directly and reports each arm's row verdict.
+
+CODE CITED AN ENTRY THAT DID NOT EXIST, THIRD INSTANCE. verify.sh carried D-168
+while the ledger ended at D-167, exactly as install.sh cited D-137 against a
+D-136 ledger and browser.sh cited D-159 against D-158. This entry closes it.
+
+CLAUDE-SEO IS FETCHED AND PINNED, NOT PENDING. Its checkout HEAD equals the pinned
+commit and enabled is false. The earlier claim that no pin could be derived was
+wrong: the pin exists; only the GitHub API was unreachable for a REFRESH. Fetch is
+not enable, and its scripts need third-party SEO credentials, not NVIDIA keys.
+
+STILL OPEN: NVIDIA entitlement for cosmos3-nano (upstream, cited); DNS resolution
+on this host; an owner-pinned portable chromium; ACQUIRE=258's p95 (F-20); README
+coverage for nvidia_video.py, which must be derived AFTER it is tracked; and the
+systemd/nginx install and uninstall acceptance on a throwaway host.
