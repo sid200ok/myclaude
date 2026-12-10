@@ -185,6 +185,7 @@ Corrections are marked in place; the LATEST marker governs.
 - **D-171** — I added anti-self-match checks and then measured them with a self-matching grep.
 - **D-172** — A provider tool that hid its own finding, and a filter that could not answer its question.
 - **D-173** — A document that argued with itself, and a count coupled to an unrun test.
+- **D-174** — bin/python3 is a symlink, and -type f cannot see one.
 
 ---
 
@@ -8164,3 +8165,45 @@ extractors that still reach their targets; and the install/uninstall acceptance 
 a throwaway host, never this development box.
 
 DELIVERED: the schema success path is falsifiable, the README states one rotation policy and one TLS caveat, and its counts and clone verdict come from one measurement.
+---
+## D-174 -- bin/python3 is a symlink, and -type f cannot see one.
+Measured. fetch rc=0, interpreter=3.13.18, bin/python3 symlink=YES,
+vendor/python313 ignored=YES, tracked under it=0,
+openjarvis status rc=1, interpreter row present=1, for-commit rc=0.
+
+A CORRECT ARCHIVE WAS REFUSED BY THE DISCOVERY FILTER. The tag, asset and digest
+were derived via gh; the download matched the published sha256; tar exited 0.
+Then find -type f -path '*/bin/python3' returned NOTHING and the fetcher refused.
+These install_only archives ship bin/python3 as a SYMLINK to python3.13, and
+-type f EXCLUDES symlinks. Discovery now accepts files AND symlinks, requires
+exactly one candidate, and PRINTS the candidates on refusal -- the previous
+refusal stated a conclusion with no listing, the D-136 discarded-diagnosis class.
+cp -a preserves the link and -x follows it, so the copied tree is checked by
+EXECUTING it and by requiring a usable pip, not by inspecting a file type.
+
+A PIPELINE'S EXIT CODE IS ITS LAST COMMAND'S. The probe wrote
+`bash openjarvis.sh status | sed ... || SR=$?`, which records SED's status --
+always 0 -- so it printed 'status rc=0' beside the tool's own OPENJARVIS=PREREQ
+token and a label asserting 1. Output is now captured FIRST and the code taken
+from the tool; the token is read rather than a pipeline rc.
+
+OPTION (c) REMOVES THREE PREREQUISITES, NOT FOUR. The owner chose OpenJarvis's
+inference-litellm extra pointed at MyClaude's own edge, reusing the keys already
+in .env. That eliminates Ollama, the starter-model download and the Rust build.
+It does NOT eliminate Requires-Python <3.14,>=3.10, and this host runs 3.14 only.
+The proxy venv cannot be reused: it carries the pinned litellm 1.100.0 runtime.
+
+PORTABLE, NOT FAST. The baseline x86_64-unknown-linux-gnu target is chosen over
+the v2/v3/v4 variants, which require newer CPU instructions and crash on older
+machines. The glibc floor is 2.17 against 2.43 here. Upstream builds against
+libedit rather than readline and disables _gdbm to avoid a GPL dependency, which
+matters for a redistributable artifact. In-repo, gitignored, no package manager.
+
+STILL OPEN: the OpenJarvis venv and package install from this interpreter, then
+its config schema read from the installed package; the README licence legend
+still explains 'unclassified' while the table says 'see upstream LICENSE', and
+its counts must be re-derived AFTER this commit adds a tracked file; an
+owner-pinned portable chromium; NVIDIA entitlement for cosmos3-nano;
+ACQUIRE=258 p95 (F-20); and the install/uninstall acceptance on a throwaway host.
+
+DELIVERED: a pinned portable interpreter arrives in-repo, digest-verified, and the OpenJarvis interpreter prerequisite is cleared.
