@@ -222,7 +222,14 @@ PYM
     # failed and raw-IP egress returned 301. The DNS probe describes the SHELL's
     # resolver, not the process that makes the call, so gating on it first
     # discarded a PASS and reported UNKNOWN. A passing call is a PASS.
-    if [ "$C" != 200 ] \
+    # D-170: a CLIENT-FAULT status is a PRODUCT verdict, never a network symptom.
+    # MEASURED: with C=400 and DNS forced to fail the row reported SKIP, so a real
+    # schema fault was excused. 400/401/403/404/422/429 are produced by the stack
+    # from the REQUEST -- name resolution cannot cause them. The emitter prints 0
+    # when it cannot reach the edge at all (derived from its own heredoc), and a
+    # 5xx can be an upstream symptom, so those remain excusable.
+    case "$C" in 400|401|403|404|422|429) _CF=1 ;; *) _CF=0 ;; esac
+    if [ "$_CF" -eq 0 ] && [ "$C" != 200 ] \
        && curl -sf -o /dev/null --max-time 3 "http://127.0.0.1:$(cat "$REPO/.nginx_port" 2>/dev/null)/health" 2>/dev/null \
    && ! getent hosts integrate.api.nvidia.com >/dev/null 2>&1; then
     # D-168: a third-party upstream call is OUT OF SCOPE for a commit gate.
