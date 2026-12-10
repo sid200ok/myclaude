@@ -202,6 +202,23 @@ cmd_selftest(){
   rc=0; MYCLAUDE_DIR="$T/emptyrepo" OPENJARVIS_HOME="$T/emptyoj" \
         bash "$SELF" schema >/dev/null 2>&1 || rc=$?
   chk "schema without venv -> 3" "$rc" "3"
+
+  # D-173: the SUCCESS path must ALSO return 3, and until now nothing tested it.
+  # The earlier probe used an awk anchor with a space before the brace, but this
+  # file writes cmd_schema(){ with NO space, so it matched nothing and reported
+  # 0 -- and the outer gate never asserted that number. Plant a real importable
+  # fixture module and a venv python that puts it on PYTHONPATH, so the import
+  # SUCCEEDS and the exit code under test is the code, not the fixture.
+  local REALPY; REALPY="$(repo)/venv/bin/python"
+  [ -x "$REALPY" ] || REALPY="$(type -P python3 2>/dev/null || echo /usr/bin/python3)"
+  mkdir -p "$T/ojok/.venv/bin" "$T/mod"
+  printf '__version__ = "0.0.0-fixture"\n' > "$T/mod/openjarvis.py"
+  { printf '#!/bin/sh\n'; printf 'PYTHONPATH="%s" exec "%s" "$@"\n' "$T/mod" "$REALPY"; } \
+    > "$T/ojok/.venv/bin/python"
+  chmod 755 "$T/ojok/.venv/bin/python"
+  rc=0; tok="$(OPENJARVIS_HOME="$T/ojok" bash "$SELF" schema 2>&1 | sed -n 's/^OPENJARVIS=//p')" || rc=$?
+  chk "schema import OK -> PARTIAL token" "$tok" "SCHEMA-PARTIAL"
+  chk "schema import OK -> rc 3" "$rc" "3"
   rm -rf -- "$T"
   say "OPENJARVIS_SELFTEST=$([ "$f" = 0 ] && echo PASS || echo FAIL)"
   return "$([ "$f" = 0 ] && echo 0 || echo 1)"
