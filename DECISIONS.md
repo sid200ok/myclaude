@@ -180,6 +180,7 @@ Corrections are marked in place; the LATEST marker governs.
 - **D-166** — A raw provider id is an ALIAS; a second router is a second writer.
 - **D-167** — A tool in an ignored directory is not shipped, and a table rewrite that stops at the first newline is an insert.
 - **D-168** — The excuse was evaluated before the evidence, and a passing call was called unreachable.
+- **D-169** — A control that leaves one knob to the host measures the host, not the code.
 
 ---
 
@@ -7891,6 +7892,11 @@ genuine 258/2400 generation is last; and the install/uninstall acceptance on a
 throwaway host, never this development box. DELIVERED: the inspector is tracked and runs, the lock has one serializer, the raw-id fallback fix ships in this commit, and the README table equals the lock.
 ---
 ## D-168 -- The excuse was evaluated before the evidence, and a passing call was called unreachable.
+QUALIFIED BY D-169. This entry says three arms prove the ordering. They did not
+run: the relocated copies were invoked WITHOUT MYCLAUDE_DIR, so REPO resolved to
+the temp parent and every row failed on relocation. The arms are re-run with the
+repo pinned in D-169, and the mismatch count is recorded there.
+
 Measured. live call through the edge=200, raw-IP egress=301, shell getent=FAIL,
 evidence-first ordering=1, for-commit rc=0, full rc=0, claude-seo pin=MATCH.
 
@@ -7928,3 +7934,50 @@ STILL OPEN: NVIDIA entitlement for cosmos3-nano (upstream, cited); DNS resolutio
 on this host; an owner-pinned portable chromium; ACQUIRE=258's p95 (F-20); README
 coverage for nvidia_video.py, which must be derived AFTER it is tracked; and the
 systemd/nginx install and uninstall acceptance on a throwaway host.
+---
+## D-169 -- A control that leaves one knob to the host measures the host, not the code.
+Measured. arms mismatch=0, integrate DNS=RESOLVES, C=400 observation=SKIP,
+for-commit rc=0, host python=3.14, nvidia_video tracked=1.
+
+THE DISCRIMINATING ARM WAS AMBIENT. Arms A and B forced both the call's status and
+the resolver; arm C forced only the status and ASSUMED getent would fail. It is the
+only arm that exercises the SKIP branch -- B would report FAIL even if the excuse
+branch were deleted. DNS RECOVERED between turns, so the third clause went false and
+C took the eq path. The product behaved correctly; the expectation was stale. Every
+arm now forces getent explicitly, and B and C differ ONLY in that override, which
+proves the override is load-bearing rather than decorative. A fourth arm asserts the
+full-scope UNKNOWN branch, so both halves of the excuse are covered.
+
+A RELOCATED CONTROL MUST ALSO PIN THE REPO. The earlier run copied verify.sh to /tmp
+without MYCLAUDE_DIR, so REPO resolved to the temp parent and every row failed on
+relocation -- identity, branch, remote, utils/python.sh, install.sh, myclaude.sh --
+and section 4 never ran. Both knobs and the repo are now pinned. Fifth instance of a
+control that did not reach the condition it named.
+
+A VERDICT DERIVED FROM AN AMBIENT ROW. This entry's first version wrote NOT DELIVERED
+while the real verify passed and the push had succeeded. Uncommitted, so it is
+REWRITTEN from the forced control rather than annotated.
+
+A RESIDUAL HOLE, MEASURED AND LEFT OPEN. The excuse fires on ANY non-200 while DNS
+fails, including 400 and 401, which are schema and auth faults rather than network
+faults. Observation with C=400 and DNS forced to fail returned SKIP. A real
+400 during a resolver outage would therefore be excused. Narrowing the excuse to
+transport-shaped failures is a separate, measured change; it is named here, not
+patched inside a control fix.
+
+TWO LABELS CORRECTED. ssh to GitHub exits 1 AFTER a successful authentication because
+it refuses shell access; the greeting string is the evidence, not the exit code. And
+gh reported license=null for OpenJarvis while PyPI and the repository both state
+Apache-2.0 -- null is GitHub's classifier sentinel, not an absence of licence, the
+same class as the NONE/NOASSERTION rows already corrected in the README.
+
+OPENJARVIS REMAINS BLOCKED BY A VERSION CONSTRAINT. Published metadata requires
+Python <3.14, >=3.10; this host has 3.14 only, with 3.10-3.13, uv, ollama and
+cargo all absent. Its installer creates a 3.11 venv, installs Ollama system-wide,
+starts ollama serve, pulls a ~1.5 GB model and installs Rust. OPENJARVIS_HOME can
+point inside the repo; those cannot. HELD for an owner runtime decision.
+
+STILL OPEN: narrow the DNS excuse to transport-shaped failures; the OpenJarvis runtime
+decision; an owner-pinned portable chromium; NVIDIA entitlement for cosmos3-nano;
+ACQUIRE=258's p95 (F-20); README coverage for nvidia_video.py; and the systemd/nginx
+install and uninstall acceptance on a throwaway host. DELIVERED: every arm forces both knobs, the ordering is proven in both scopes, and the pending commit is pushed.
