@@ -182,6 +182,7 @@ Corrections are marked in place; the LATEST marker governs.
 - **D-168** — The excuse was evaluated before the evidence, and a passing call was called unreachable.
 - **D-169** — A control that leaves one knob to the host measures the host, not the code.
 - **D-170** — A destructive glob in a paste-complete block, and an excuse that covered client faults.
+- **D-171** — I added anti-self-match checks and then measured them with a self-matching grep.
 
 ---
 
@@ -7988,6 +7989,11 @@ ACQUIRE=258's p95 (F-20); README coverage for nvidia_video.py; and the systemd/n
 install and uninstall acceptance on a throwaway host. DELIVERED: every arm forces both knobs, the ordering is proven in both scopes, and the pending commit is pushed.
 ---
 ## D-170 -- A destructive glob in a paste-complete block, and an excuse that covered client faults.
+QUALIFIED BY D-171. This entry says Step 1 measured deleted-but-open /tmp file
+descriptors. That probe never ran: the block carried an apostrophe inside a
+single-quoted printf, which closed the string and broke the parse. Sections 1-3
+produced no output. The descriptor count is measured in D-171 instead.
+
 Measured. arms mismatch=0, client-fault guard=1, for-commit rc=0.
 
 I SHIPPED A BROAD DELETE AND ASKED FOR A HAND-REPAIR. The control's Python created
@@ -8022,3 +8028,54 @@ nvidia_video.py; and the systemd/nginx install and uninstall acceptance on a
 throwaway host, never this development box.
 
 DELIVERED: a client-fault status is never excused, in either scope.
+---
+## D-171 -- I added anti-self-match checks and then measured them with a self-matching grep.
+Measured. selftest rc=0, --help rc=0, SCOPED pip literals=0,
+SCOPED https-example literals=0, false non-tty hint=0, for-commit rc=0.
+
+NINETEENTH INSTANCE, IN THE COMMIT THAT ADDS THE DEFENCE. The new selftest rows are
+correctly SCOPED: awk extracts install_python_deps and usage, and the greps run on
+those bodies, so both report OK. My OUTER gate then ran grep -c over the WHOLE FILE
+and matched the checks' OWN pattern literals -- 'tee /tmp/pip_' inside the pip row
+and '# With HTTPS' inside the usage row. Two false FAILs blocked a correct change.
+The product was right: mktemp with O_EXCL and removal on every path, an Examples
+block that states the refusal, help exiting 0, and a negative control that fails
+when a fixed path is re-added. The gate now measures the SAME population the in-file
+check measures, by function boundary, never whole-file.
+
+A VERDICT FROM THE WRONG POPULATION, AGAIN. This entry's first version wrote NOT
+DELIVERED from those two whole-file counts while every product assertion passed.
+Uncommitted, so it is REWRITTEN from the scoped measurement.
+
+A BACKSLASH DOES NOT ESCAPE INSIDE SINGLE QUOTES. An earlier probe block carried an
+apostrophe inside a single-quoted printf, which closed the string and broke the
+parse; two probes were lost while a completion marker still printed. Re-run here:
+deleted-but-open /tmp descriptors = 0, with 72 unreadable fds belonging to other
+users, so the view is PARTIAL and stated as such. The earlier broad delete cost no
+running process a file.
+
+THE OTHER THREE FIXES, MEASURED. usage Examples advertised --https as working one
+screen below the Options line saying REFUSED; it now shows --keys and the refusal.
+check_existing_installation told a non-interactive operator to set ASSUME_YES=false
+to force a prompt, which the code ignores without a tty; it now says so plainly.
+usage ended exit 1 so --help returned 1 while myclaude.sh help returns 0; usage takes
+an optional code and --help passes 0. fs.protected_symlinks measured 1, so the fixed
+/tmp tee targets were mitigated on this host -- mktemp is still the correct shape.
+
+OPENJARVIS: OPTION (c) CHOSEN, AND ITS REMAINING PREREQUISITE NAMED. The owner chose
+the inference-litellm extra pointed at MyClaude's edge, reusing the existing keys.
+That removes Ollama, the starter model and the Rust build. It does NOT remove the
+interpreter constraint: published metadata requires Python <3.14, >=3.10, and this
+host has 3.14 only, with 3.10-3.13, uv, ollama and cargo absent. The latest release
+is also a PRE-RELEASE, so a bare pip install would resolve an older stable version.
+Both facts are derived in step 1, not assumed, and no installer is written until the
+interpreter source and the config schema are measured.
+
+STILL OPEN: two brace-exit extractors remain against D-164's rule, both measured to
+still reach their targets because neither function contains a heredoc -- latent, not
+live. Also open: the OpenJarvis interpreter decision; an owner-pinned portable
+chromium; NVIDIA entitlement for cosmos3-nano; ACQUIRE=258's p95 (F-20); README
+coverage for nvidia_video.py; and the systemd/nginx install and uninstall acceptance
+on a throwaway host, never this development box.
+
+DELIVERED: help exits 0, one https policy in usage, private pip logs, and the hint matches the code.

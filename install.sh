@@ -116,9 +116,10 @@ Examples:
   $0                                    # One-command install (with deps)
   $0 --no-deps                          # Skip dependency install (if already done)
   $0 --dir /opt/myclaude --user myclaude
-  $0 --https --domain api.example.com   # With HTTPS
+  $0 --keys 3                           # three keys, hidden input
+  # --https is REFUSED (exit 2) while the edge binds loopback -- see above.
 EOF
-    exit 1
+    exit "${1:-1}"
 }
 
 parse_args() {
@@ -147,7 +148,7 @@ parse_args() {
       [[ "$2" == --* ]] && { log_error "--keys needs a NUMBER, got $2"; exit 2; }
       KEY_COUNT="$2"; shift 2 ;;
     --no-deps) AUTO_INSTALL_DEPS="false"; shift ;;
-            --help) usage ;;
+            --help) usage 0 ;;
             *) log_error "Unknown option: $1"; usage ;;
         esac
     done
@@ -319,7 +320,7 @@ check_existing_installation() {
             return 0
         fi
         if [[ ! -t 0 ]]; then
-            log_info "non-interactive stdin -- continuing (set MYCLAUDE_ASSUME_YES=false to force a prompt)"
+            log_info "non-interactive stdin -- continuing; no prompt is possible without a tty"
             return 0
         fi
         read -rp "Continue anyway? (y/N) " -n 1
@@ -468,29 +469,34 @@ install_python_deps() {
         exit 1
     fi
 
+    # D-171: PRIVATE, UNPREDICTABLE log path. The old tee targets were fixed
+    # names in /tmp, written by a ROOT-run installer and never removed. mktemp
+    # uses O_EXCL and mode 600, so a pre-created symlink cannot redirect it.
+    local _piplog
+    _piplog="$(mktemp "${TMPDIR:-/tmp}/mc-pip.XXXXXX")" || {
+        log_error "cannot create a private pip log"; exit 1; }
+
     log_info "Upgrading pip..."
-    if ! timeout 1000 "$INSTALL_DIR/venv/bin/pip" install --upgrade pip 2>&1 | tee /tmp/pip_upgrade.txt; then
+    if ! timeout 1000 "$INSTALL_DIR/venv/bin/pip" install --upgrade pip 2>&1 | tee "$_piplog"; then
         log_error "pip upgrade failed"
-        cat /tmp/pip_upgrade.txt
+        cat "$_piplog"
+        rm -f -- "$_piplog"
         exit 1
     fi
     log_success "pip upgraded"
 
     log_info "Installing Python dependencies... (this may take 1-3 minutes)"
-    if timeout 1000 "$INSTALL_DIR/venv/bin/pip" install -r "$INSTALL_DIR/requirements.txt" 2>&1 | tee /tmp/pip_output.txt; then
+    if timeout 1000 "$INSTALL_DIR/venv/bin/pip" install -r "$INSTALL_DIR/requirements.txt" 2>&1 | tee "$_piplog"; then
         log_success "Python dependencies installed"
     else
         log_error "Python dependencies installation failed"
-        cat /tmp/pip_output.txt
+        cat "$_piplog"
+        rm -f -- "$_piplog"
         exit 1
     fi
+    rm -f -- "$_piplog"
 }
 
-# Backups of .env contain LIVE KEYS. Writing them inside the repo (a) spreads
-# secret copies through the tree and (b) trips the push gate: its worktree grep
-# excludes basename .env but NOT .env.bak.*. Keep them outside git, readable by
-# the service user (install.sh runs as root, so $HOME would be /root).
-# MYCLAUDE_STATE_DIR lets --selftest redirect this into its scratch dir.
 backup_env_outside_repo() {
     local d="${MYCLAUDE_STATE_DIR:-${ORIGINAL_HOME}/.local/state/myclaude}" ts
     ts="$(date +%s)"
@@ -1048,6 +1054,28 @@ selftest() {
     else
         _ok "https policy has one writer"
     fi
+    # D-171: three rows, each able to fail.
+    local ip_body us_body
+    ip_body="$(awk '/^install_python_deps\(\) \{/{f=1;next} f&&/^[a-z_][a-z_0-9]*\(\) \{/{exit} f{print}' "$self")"
+    if printf '%s\n' "$ip_body" | grep -qF 'tee /tmp/pip_'; then
+        _bad "pip logs use a predictable /tmp path"
+    else
+        _ok "pip logs use a private mktemp path"
+    fi
+    us_body="$(awk '/^usage\(\) \{/{f=1;next} f&&/^[a-z_][a-z_0-9]*\(\) \{/{exit} f{print}' "$self")"
+    if printf '%s\n' "$us_body" | grep -qF '# With HTTPS'; then
+        _bad "usage example still advertises --https as working"
+    else
+        _ok "usage example matches the https refusal"
+    fi
+    local _hrc=0
+    bash "$self" --help >/dev/null 2>&1 || _hrc=$?
+    if [ "$_hrc" -eq 0 ]; then
+        _ok "install.sh --help exits 0"
+    else
+        _bad "install.sh --help exits $_hrc"
+    fi
+
     # D-162: operator advice must EXPAND. A literal $INSTALL_DIR is unusable in
     # the reader's shell because that variable is internal to this script and
     # never exported. Scoped to the function body so the pattern argument of
