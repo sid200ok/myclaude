@@ -181,6 +181,7 @@ Corrections are marked in place; the LATEST marker governs.
 - **D-167** — A tool in an ignored directory is not shipped, and a table rewrite that stops at the first newline is an insert.
 - **D-168** — The excuse was evaluated before the evidence, and a passing call was called unreachable.
 - **D-169** — A control that leaves one knob to the host measures the host, not the code.
+- **D-170** — A destructive glob in a paste-complete block, and an excuse that covered client faults.
 
 ---
 
@@ -7936,6 +7937,10 @@ coverage for nvidia_video.py, which must be derived AFTER it is tracked; and the
 systemd/nginx install and uninstall acceptance on a throwaway host.
 ---
 ## D-169 -- A control that leaves one knob to the host measures the host, not the code.
+QUALIFIED BY D-170. The verdict here says "the pending commit is pushed", but its
+predicate was ARMS==0 and VC==0 -- neither measures a push, and the gate's unpushed
+check ran BEFORE that commit existed. The claim exceeded its measurement.
+
 Measured. arms mismatch=0, integrate DNS=RESOLVES, C=400 observation=SKIP,
 for-commit rc=0, host python=3.14, nvidia_video tracked=1.
 
@@ -7981,3 +7986,39 @@ STILL OPEN: narrow the DNS excuse to transport-shaped failures; the OpenJarvis r
 decision; an owner-pinned portable chromium; NVIDIA entitlement for cosmos3-nano;
 ACQUIRE=258's p95 (F-20); README coverage for nvidia_video.py; and the systemd/nginx
 install and uninstall acceptance on a throwaway host. DELIVERED: every arm forces both knobs, the ordering is proven in both scopes, and the pending commit is pushed.
+---
+## D-170 -- A destructive glob in a paste-complete block, and an excuse that covered client faults.
+Measured. arms mismatch=0, client-fault guard=1, for-commit rc=0.
+
+I SHIPPED A BROAD DELETE AND ASKED FOR A HAND-REPAIR. The control's Python created
+a mkdtemp under /tmp and never removed it, so the block carried
+rm -rf -- /tmp/tmp.* -- which matches EVERY process's scratch there, not just mine
+-- and I instructed the operator to delete that line before pasting. The block was
+pasted as written and the delete ran. Two defects: an unbounded destructive glob
+outside the repo inside a block labelled safe, and a required manual edit, which
+D-164 already forbids. Cleanup now belongs to the CREATOR: shutil.rmtree on exactly
+the path mkdtemp returned, and no shell glob appears anywhere. Step 1 measured
+deleted-but-open /tmp file descriptors to see whether any running process lost a
+file, and stated that the view is partial because other users' fds are unreadable.
+
+THE EXCUSE COVERED STATUSES DNS CANNOT CAUSE. MEASURED last turn: C=400 with DNS
+forced to fail reported SKIP, so a real schema fault was excused. 400, 401, 403,
+404, 422 and 429 are produced by the stack FROM THE REQUEST; name resolution cannot
+generate them. The emitter's own heredoc prints 0 when it cannot reach the edge at
+all -- that is the transport signal -- and a 5xx can be an upstream symptom, so
+those remain excusable. Two new arms assert 400 and 401 both FAIL with DNS forced
+to fail, and an observation records that 503 still SKIPs. The WSL resolver on this
+host is intermittent, so this hole was reachable in ordinary use, not only in a
+contrived control.
+
+A VERDICT BEYOND ITS PREDICATE, THIRD INSTANCE. D-169 computed ok from ARMS and VC
+and then wrote 'the pending commit is pushed'. The gate's unpushed row ran before
+that commit existed. Marked in place above; this entry's verdict claims only what
+its own predicate measures.
+
+STILL OPEN: the OpenJarvis runtime decision; an owner-pinned portable chromium;
+NVIDIA entitlement for cosmos3-nano; ACQUIRE=258's p95 (F-20); README coverage for
+nvidia_video.py; and the systemd/nginx install and uninstall acceptance on a
+throwaway host, never this development box.
+
+DELIVERED: a client-fault status is never excused, in either scope.
