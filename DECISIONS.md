@@ -183,6 +183,7 @@ Corrections are marked in place; the LATEST marker governs.
 - **D-169** — A control that leaves one knob to the host measures the host, not the code.
 - **D-170** — A destructive glob in a paste-complete block, and an excuse that covered client faults.
 - **D-171** — I added anti-self-match checks and then measured them with a self-matching grep.
+- **D-172** — A provider tool that hid its own finding, and a filter that could not answer its question.
 
 ---
 
@@ -8079,3 +8080,44 @@ coverage for nvidia_video.py; and the systemd/nginx install and uninstall accept
 on a throwaway host, never this development box.
 
 DELIVERED: help exits 0, one https policy in usage, private pip logs, and the hint matches the code.
+---
+## D-172 -- A provider tool that hid its own finding, and a filter that could not answer its question.
+Measured. selftest rc=0, status rc=1, precedence arms=2,
+schema exit-3 sites=0, for-commit rc=0.
+
+A DEFINITE FINDING DOWNGRADED TO CANNOT-DECIDE. cmd_status set rc=1 when no
+interpreter existed, then set rc=3 UNCONDITIONALLY when .nginx_port was
+unreadable. With both true it printed UNKNOWN and returned 3, hiding a hard
+prerequisite. verify.sh already settles this convention -- FAIL outranks UNKNOWN
+-- so the provider now uses two flags with PREREQ > UNKNOWN > READY. A planted
+arm forces BOTH conditions, and a second arm plants a full READY state so the
+answer cannot be a constant.
+
+A PARTIAL RESULT EXITED READY. cmd_schema ended its success heredoc in print(),
+so it returned 0 -- the documented ready code -- while the token said
+SCHEMA-PARTIAL and the text said to go read the package config module. It now
+returns 3 until a full schema is actually dumped.
+
+A SUBSTRING FILTER IS NOT PEP 440. The header asserted that the newest release
+is a PRE-RELEASE, while the probe that printed it filtered with
+not any(c in v for c in (dev, rc, a, b)). That listed 1.0.4 as stable and could
+not answer the question either way. The class is now derived with
+packaging.version by a releases subcommand, which reports UNKNOWN when the
+library or the network is unavailable. Nothing in the file asserts a class it
+did not measure.
+
+THE TOOL WAS WRITTEN AND NEVER SHIPPED. It existed only on this box, the same
+delivery gap D-167 recorded for the inspector. It is tracked by THIS commit.
+
+OPENJARVIS REMAINS BLOCKED ON AN INTERPRETER. requires_python is <3.14,>=3.10;
+this host has 3.14 only, with 3.10-3.13, uv, ollama and cargo absent. Option (c)
+removes Ollama, the model download and Rust, but not that constraint. The proxy
+venv must not be reused: it carries the pinned litellm 1.100.0 runtime.
+
+STILL OPEN: the interpreter decision; README coverage for openjarvis.sh,
+nvidia_video.py and public_gate.py, whose counts must be derived AFTER this
+commit; a duplicated TLS caveat in the README Options block; an owner-pinned
+portable chromium; NVIDIA entitlement for cosmos3-nano; ACQUIRE=258 p95 (F-20);
+and the install/uninstall acceptance on a throwaway host, never this box.
+
+DELIVERED: a definite prerequisite outranks an unknown, a partial schema no longer exits ready, and the release class is measured rather than asserted.

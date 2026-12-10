@@ -1,0 +1,217 @@
+#!/usr/bin/env bash
+# =============================================================================
+# utils/openjarvis.sh -- OpenJarvis provider status. Installs nothing, starts
+# nothing, prints no secret. Mirrors utils/browser.sh.
+#
+# OWNER DECISION: option (c). Point the inference-litellm extra at MyClaude's
+# OWN edge and reuse the keys already in .env. No Ollama, no local model
+# download, no Rust build, no second credential.
+#
+# MEASURED FROM UPSTREAM (PyPI JSON), not assumed:
+#   requires_python = <3.14,>=3.10   extra = inference-litellm   Apache-2.0
+# This host has 3.14 only, so a SEPARATE interpreter is a hard prerequisite.
+# The proxy venv must NOT be reused: it carries the pinned litellm 1.100.0
+# runtime, and two writers of one interpreter is the D-04/D-05 class.
+#
+# D-172: THREE VERDICT DEFECTS, each fixed here.
+#   (1) PRECEDENCE. rc=3 (edge unknown) OVERWROTE rc=1 (prerequisite missing),
+#       so a definite finding was reported as "cannot decide". verify.sh already
+#       settles the convention: FAIL outranks UNKNOWN. Two flags now, precedence
+#       PREREQ(1) > UNKNOWN(3) > READY(0), with a planted arm forcing BOTH.
+#   (2) SCHEMA EXITED 0 while printing SCHEMA-PARTIAL. The success heredoc ended
+#       in print(), so an INCOMPLETE result returned the documented ready code.
+#       It now returns 3 until a full schema is actually dumped.
+#   (3) A SUBSTRING FILTER IS NOT PEP 440. The header used to assert that the
+#       newest release is a PRE-RELEASE while the probe that printed it used
+#       `not any(c in v for c in ("dev","rc","a","b"))`. That cannot answer the
+#       question. `releases` below classifies with packaging.version and reports
+#       UNKNOWN when it cannot. Nothing here asserts a class it did not measure.
+#
+# NOT OBSERVED: the config.toml schema for the litellm engine. It is dumped from
+# the INSTALLED package by `schema`, never invented.
+#
+# EXIT 0 ready | 1 prerequisite missing | 2 usage | 3 UNKNOWN or partial
+# =============================================================================
+set -uo pipefail
+SELF="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/$(basename -- "${BASH_SOURCE[0]}")"
+say(){ printf '%s\n' "$*"; }
+warn(){ printf '%s\n' "$*" >&2; }
+
+repo(){ printf '%s' "${MYCLAUDE_DIR:-${MYCLAUDE_INSTALL_DIR:-$(cd -- "$(dirname -- "$SELF")/.." && pwd)}}"; }
+oj_home(){ printf '%s' "${OPENJARVIS_HOME:-$(repo)/vendor/openjarvis}"; }
+
+py_candidates(){
+  local c h r; h="$(oj_home)"; r="$(repo)"
+  for c in "$h/.venv/bin/python" "$r/vendor/python313/bin/python3" \
+           "$HOME/.local/share/uv/python"/*/bin/python3; do
+    [ -x "$c" ] && printf '%s\n' "$c"
+  done
+  for v in 3.13 3.12 3.11 3.10; do type -P "python$v" 2>/dev/null; done
+}
+
+py_ok(){
+  local p="$1" v
+  v="$(timeout 10 "$p" -c 'import sys;print("%d.%d"%sys.version_info[:2])' 2>/dev/null | tail -1)" || return 1
+  case "$v" in 3.10|3.11|3.12|3.13) printf '%s' "$v"; return 0 ;; *) return 1 ;; esac
+}
+
+edge_url(){
+  local p; p="$(cat "$(repo)/.nginx_port" 2>/dev/null || true)"
+  case "$p" in ''|*[!0-9]*) return 1 ;; esac
+  printf 'http://127.0.0.1:%s/v1' "$p"
+}
+
+key_state(){
+  grep -qE '^LITELLM_MASTER_KEY=.+' "$(repo)/.env" 2>/dev/null && echo configured || echo ABSENT
+}
+
+cmd_status(){
+  local prereq=0 unknown=0 p v url found="" h; h="$(oj_home)"
+  say "== openjarvis status (read-only; installs nothing, starts nothing) =="
+  say "   repo         : $(repo)"
+  say "   OJ home      : $h   (OPENJARVIS_HOME)"
+  say "   requires     : Python >=3.10,<3.14 (measured from PyPI metadata)"
+  while IFS= read -r p; do
+    [ -n "$p" ] || continue
+    if v="$(py_ok "$p")"; then found="$p"; say "   interpreter  : $p  ($v)"; break; fi
+  done < <(py_candidates)
+  if [ -z "$found" ]; then
+    say "   interpreter  : NONE in >=3.10,<3.14 -- HARD PREREQUISITE"
+    say "      The proxy venv is 3.14 and must NOT be reused. Options:"
+    say "        * an in-repo pinned standalone CPython tarball under vendor/"
+    say "        * uv python install 3.13 (lands outside the repo)"
+    say "        * a distro python3.13 package"
+    prereq=1
+  fi
+  if [ -x "$h/.venv/bin/jarvis" ]; then
+    say "   jarvis       : PRESENT at $h/.venv/bin/jarvis"
+  else
+    say "   jarvis       : ABSENT (not installed into $h/.venv)"
+    prereq=1
+  fi
+  if url="$(edge_url)"; then
+    say "   model base   : $url   <- MyClaude edge, OpenAI-compatible"
+  else
+    say "   model base   : UNKNOWN (.nginx_port not published)"; unknown=1
+  fi
+  say "   api key      : $(key_state)   (LITELLM_MASTER_KEY, value never shown)"
+  say "   models       : claude-opus-5-5 / claude-sonnet-5-5 / claude-haiku-5-5"
+  say "   upstream     : NVIDIA NIM via the existing .env keys -- no new credential"
+  say "   NOTE: the litellm engine config schema is NOT OBSERVED. Run schema"
+  say "         once a jarvis venv exists; it is read from the package."
+  # D-172: a DEFINITE finding outranks an UNKNOWN, as in verify.sh.
+  if [ "$prereq" -eq 1 ]; then say "OPENJARVIS=PREREQ"; return 1; fi
+  if [ "$unknown" -eq 1 ]; then say "OPENJARVIS=UNKNOWN"; return 3; fi
+  say "OPENJARVIS=READY"; return 0
+}
+
+cmd_releases(){
+  local py="$(repo)/venv/bin/python"
+  [ -x "$py" ] || py="$(type -P python3 2>/dev/null || echo /usr/bin/python3)"
+  "$py" - <<'PY'
+import json, sys, urllib.request
+try:
+    from packaging.version import Version
+except Exception:
+    print("   UNKNOWN: packaging is not importable; PEP 440 class not derivable")
+    print("OPENJARVIS=UNKNOWN"); sys.exit(3)
+try:
+    with urllib.request.urlopen("https://pypi.org/pypi/openjarvis/json", timeout=25) as r:
+        d = json.load(r)
+except Exception as e:
+    print("   UNKNOWN: %s: %s" % (type(e).__name__, str(e)[:110]))
+    print("OPENJARVIS=UNKNOWN"); sys.exit(3)
+latest = d["info"]["version"]
+finals = []
+for v, files in d["releases"].items():
+    if not files or any(x.get("yanked") for x in files):
+        continue
+    try:
+        pv = Version(v)
+    except Exception:
+        continue
+    if not pv.is_prerelease and not pv.is_devrelease:
+        finals.append(pv)
+finals.sort()
+print("   requires_python : %s" % d["info"].get("requires_python"))
+print("   latest          : %s  is_prerelease=%s" % (latest, Version(latest).is_prerelease))
+print("   newest FINAL    : %s" % (finals[-1] if finals else "NONE"))
+print("   extras          : %s" % [e for e in (d["info"].get("provides_extra") or []) if "litellm" in e])
+print("   Pin the version EXPLICITLY; do not rely on a bare resolve.")
+print("OPENJARVIS=RELEASES")
+PY
+}
+
+cmd_schema(){
+  local py; py="$(oj_home)/.venv/bin/python"
+  if [ ! -x "$py" ]; then
+    warn "openjarvis: no venv at $(oj_home)/.venv -- schema is NOT OBSERVED"
+    say "OPENJARVIS=UNKNOWN"; return 3
+  fi
+  # D-172: a PARTIAL dump is not READY. This returns 3 until the package's own
+  # config module is read in full; exiting 0 here was a false green.
+  "$py" - <<'PY'
+import importlib, sys
+try:
+    m = importlib.import_module("openjarvis")
+except Exception as e:
+    print("   UNKNOWN: cannot import openjarvis: %s: %s" % (type(e).__name__, str(e)[:120]))
+    print("OPENJARVIS=UNKNOWN"); sys.exit(3)
+print("   version : %s" % getattr(m, "__version__", "UNKNOWN"))
+print("   path    : %s" % getattr(m, "__file__", "UNKNOWN"))
+names = [n for n in dir(m) if "config" in n.lower() or "engine" in n.lower()]
+print("   config/engine symbols: %s" % (names or "none at top level"))
+print("   NEXT: read the package config module; do not invent TOML keys.")
+print("OPENJARVIS=SCHEMA-PARTIAL")
+sys.exit(3)
+PY
+}
+
+cmd_selftest(){
+  local f=0 T rc tok
+  chk(){ if [ "$2" = "$3" ]; then printf '   OK   %-40s %s\n' "$1" "$2";
+         else printf '   FAIL %-40s %s (want %s)\n' "$1" "$2" "$3"; f=$((f+1)); fi; }
+  say "== openjarvis selftest (planted fixtures, child invocations) =="
+  T="$(TMPDIR=/tmp mktemp -d)"
+  mkdir -p "$T/emptyrepo" "$T/emptyoj" "$T/repo" "$T/oj/.venv/bin"
+  printf '#!/bin/sh\necho 3.14\n' > "$T/p314"; chmod 755 "$T/p314"
+  printf '#!/bin/sh\necho 3.13\n' > "$T/p313"; chmod 755 "$T/p313"
+  printf '#!/bin/sh\nexit 1\n'    > "$T/pbad"; chmod 755 "$T/pbad"
+  py_ok "$T/p314" >/dev/null 2>&1; chk "3.14 is REJECTED" "$?" "1"
+  chk "3.13 is ACCEPTED" "$(py_ok "$T/p313" || echo NO)" "3.13"
+  py_ok "$T/pbad" >/dev/null 2>&1; chk "non-executing candidate rejected" "$?" "1"
+  chk "key state is a word, not a value" "$(key_state | grep -cE '^(configured|ABSENT)$')" "1"
+
+  # D-172 PRECEDENCE: no interpreter AND no published port. The definite
+  # finding must win; the old code returned UNKNOWN and hid it.
+  rc=0; tok="$(MYCLAUDE_DIR="$T/emptyrepo" OPENJARVIS_HOME="$T/emptyoj" \
+               bash "$SELF" status 2>&1 | sed -n 's/^OPENJARVIS=//p')" || rc=$?
+  chk "prereq outranks unknown (token)" "$tok" "PREREQ"
+  chk "prereq outranks unknown (rc)" "$rc" "1"
+
+  # POSITIVE CONTROL: READY must be reachable, so PREREQ is not a fixed answer.
+  printf '#!/bin/sh\necho 3.13\n' > "$T/oj/.venv/bin/python"; chmod 755 "$T/oj/.venv/bin/python"
+  printf '#!/bin/sh\nexit 0\n'    > "$T/oj/.venv/bin/jarvis";  chmod 755 "$T/oj/.venv/bin/jarvis"
+  printf '45000\n' > "$T/repo/.nginx_port"
+  printf 'LITELLM_MASTER_KEY=fixture-not-a-real-key\n' > "$T/repo/.env"
+  rc=0; tok="$(MYCLAUDE_DIR="$T/repo" OPENJARVIS_HOME="$T/oj" \
+               bash "$SELF" status 2>&1 | sed -n 's/^OPENJARVIS=//p')" || rc=$?
+  chk "planted full state -> READY" "$tok" "READY"
+  chk "planted full state -> rc 0" "$rc" "0"
+
+  rc=0; MYCLAUDE_DIR="$T/emptyrepo" OPENJARVIS_HOME="$T/emptyoj" \
+        bash "$SELF" schema >/dev/null 2>&1 || rc=$?
+  chk "schema without venv -> 3" "$rc" "3"
+  rm -rf -- "$T"
+  say "OPENJARVIS_SELFTEST=$([ "$f" = 0 ] && echo PASS || echo FAIL)"
+  return "$([ "$f" = 0 ] && echo 0 || echo 1)"
+}
+
+case "${1:-status}" in
+  status)   shift; cmd_status "$@" ;;
+  releases) shift; cmd_releases "$@" ;;
+  schema)   shift; cmd_schema "$@" ;;
+  selftest) shift; cmd_selftest "$@" ;;
+  -h|--help) sed -n '2,32p' "$0" ;;
+  *) warn "openjarvis: unknown command: $1"; exit 2 ;;
+esac
