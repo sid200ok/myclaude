@@ -277,6 +277,14 @@ proxy venv must **not** be reused — it carries the pinned `litellm 1.100.0`
 runtime. Until an interpreter is chosen, `status` reports **PREREQ** and installs
 nothing.
 
+The interpreter arrives the same way obscura does: `bash utils/fetch_python.sh`
+derives the tag, asset and **sha256** from `astral-sh/python-build-standalone`,
+verifies the digest, and extracts a baseline `x86_64-unknown-linux-gnu`
+`install_only` build into `vendor/python313/` — gitignored, no package manager,
+nothing outside the repo. `--check` rehearses it without writing. `bin/python3`
+there is a **symlink**, so discovery accepts links and proves the tree by
+running it and requiring a usable `pip`.
+
 A **definite** finding outranks an unknown: with no interpreter *and* no
 published port the verdict is `PREREQ`, not `UNKNOWN`. A partial schema dump
 returns **3**, never the ready code — asserted on the import-success path too,
@@ -629,7 +637,7 @@ utils/edge_state.sh                   # disk == bound == answering == state file
 **PROVEN:** 1..N keys end to end — the collector accepts 1, 3 and 6; the assembler
 built 24 / 44 / 74 deployments with ceilings 14 / 42 / 84, and N=6 is byte-identical
 to the shipped config. A fresh clone of the pushed tree carries everything the
-installer's acceptance gate needs: **816 tracked files with 54 executable bits**
+installer's acceptance gate needs: **817 tracked files with 55 executable bits**
 intact, and `install.sh --selftest` ran to `[SELFTEST] PASS` from inside that
 clone — re-measured at this commit, not carried forward.
 `.env` and `venv/` are absent by design — the installer creates them.
@@ -686,7 +694,7 @@ myclaude/
 │   ├── probe_vision_routing.py   # unguessable-number vision gate
 │   ├── assert_zero_tolerance.py  # streaming + thinking on every path
 │   └── guard_forensics.py        # guard.log generation analysis
-└── utils/                # 24 shell tools
+└── utils/                # 25 shell tools
     ├── keys.sh           # ONE writer for key count, collection, validation, plan
     ├── recall.py         # local memory recall (stdlib only)
     ├── python.sh         # ONE interpreter decision (no user-site shadowing)
@@ -702,6 +710,7 @@ myclaude/
     ├── browser.sh        # ONE browser decision: obscura first, chromium fallback
     ├── fetch_browser.sh  # ONE writer for engine arrival (pinned tag + sha256)
     ├── route_inspector.py # READ-ONLY: which live group a message maps to
+    ├── fetch_python.sh   # ONE writer for a pinned portable CPython (in-repo)
     ├── openjarvis.sh     # OpenJarvis provider status (MyClaude is its endpoint)
     ├── nvidia_video.py   # Cosmos3-Nano client AND entitlement classifier
     ├── public_gate.py    # streams every git object; reports live creds in history
@@ -816,9 +825,9 @@ MyClaude is glue. The capability comes from these projects and providers.
 Every entry below is pinned by commit in `vendor.lock.json` — this table is
 **generated from that file**, not typed. **Fetch is not enable**: these are
 gitignored checkouts, never vendored into MyClaude's history, and each keeps its
-own licence. `unclassified` means GitHub's licence classifier did not match a
+own licence. `see upstream LICENSE` means GitHub's classifier did not match a
 template — read the upstream LICENSE before enabling or redistributing. Note that
-`claude-squad` is **AGPL-3.0** and `trailofbits/skills` is **CC-BY-SA-4.0**: both are
+`smtg-ai/claude-squad` is **AGPL-3.0** and `trailofbits/skills` is **CC-BY-SA-4.0**: both are
 copyleft, with terms that differ from MIT.
 
 | Repository | Kind | Licence |

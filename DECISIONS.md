@@ -186,6 +186,7 @@ Corrections are marked in place; the LATEST marker governs.
 - **D-172** — A provider tool that hid its own finding, and a filter that could not answer its question.
 - **D-173** — A document that argued with itself, and a count coupled to an unrun test.
 - **D-174** — bin/python3 is a symlink, and -type f cannot see one.
+- **D-175** — A legend that explained a word the table had stopped using.
 
 ---
 
@@ -8207,3 +8208,27 @@ owner-pinned portable chromium; NVIDIA entitlement for cosmos3-nano;
 ACQUIRE=258 p95 (F-20); and the install/uninstall acceptance on a throwaway host.
 
 DELIVERED: a pinned portable interpreter arrives in-repo, digest-verified, and the OpenJarvis interpreter prerequisite is cleared.
+---
+## D-175 -- A legend that explained a word the table had stopped using.
+Measured. utils_sh=25, tests_py=11, tracked=817, exec=55.
+
+THE SENTINEL REWRITE LEFT ITS LEGEND BEHIND. Replacing NONE and NOASSERTION with
+'see upstream LICENSE' was correct, but the prose above the table still explained
+`unclassified` -- a token that then appeared ONLY in that sentence. A reader
+looking for it in the table finds nothing, and the phrase that IS there was
+unexplained. Same class as the rotation contradiction and the duplicated TLS
+caveat: a second writer of one fact, left stale by the first writer's fix. The
+neighbouring copyleft note also named claude-squad while the row label had become
+smtg-ai/claude-squad; both now match the table.
+
+COUNTS DERIVED AFTER TRACKING. fetch_python.sh became a tracked file in the
+previous commit, so utils, tracked and exec all moved. This pass re-derives them
+from the tree AFTER that commit and adds no new tracked file, so they cannot drift
+between measurement and publication. The OpenJarvis section now names the
+interpreter fetcher and the symlink fact, so the prerequisite has a documented
+remedy rather than a list of options.
+
+STILL OPEN: the OpenJarvis venv and package install from vendor/python313, then
+its config schema read from the installed package; an owner-pinned portable
+chromium; NVIDIA entitlement for cosmos3-nano; ACQUIRE=258 p95 (F-20); and the
+install/uninstall acceptance on a throwaway host, never this development box.
