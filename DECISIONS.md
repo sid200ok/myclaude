@@ -184,6 +184,7 @@ Corrections are marked in place; the LATEST marker governs.
 - **D-170** — A destructive glob in a paste-complete block, and an excuse that covered client faults.
 - **D-171** — I added anti-self-match checks and then measured them with a self-matching grep.
 - **D-172** — A provider tool that hid its own finding, and a filter that could not answer its question.
+- **D-173** — A document that argued with itself, and a count coupled to an unrun test.
 
 ---
 
@@ -8121,3 +8122,45 @@ portable chromium; NVIDIA entitlement for cosmos3-nano; ACQUIRE=258 p95 (F-20);
 and the install/uninstall acceptance on a throwaway host, never this box.
 
 DELIVERED: a definite prerequisite outranks an unknown, a partial schema no longer exits ready, and the release class is measured rather than asserted.
+---
+## D-173 -- A document that argued with itself, and a count coupled to an unrun test.
+Measured. openjarvis selftest rc=0, success-path arm=1, rotation contradiction=0,
+duplicated caveat=0, tree entry=1, untracked=0, for-commit rc=0.
+Fresh clone of HEAD: tracked=816, exec=54, install --selftest rc=0.
+Worktree: utils=24, tracked=816, exec=54.
+
+THE README HELD TWO OPPOSITE ROTATION POLICIES. The Discoverability paragraph
+said the remedy for history exposure IS rotation; the Configuration section says
+the owner directive FORBIDS rotation and revocation and the remedy is distribution
+control. One document, two writers, opposite answers -- and the first contradicted
+the owner's explicit instruction. The applied mitigation (both nginx writers on
+loopback) was already in that same paragraph, so the rotation sentence was both
+wrong and redundant. Collapsed to one policy. Same class as the https caveat that
+appeared twice in one code block, also collapsed here.
+
+A COUNT COUPLED TO A TEST THAT HAD NOT BEEN RE-RUN. The PROVEN paragraph joins
+'814 tracked files with 52 executable bits' to 'install.sh --selftest ran to PASS
+from inside that clone'. The clone test was measured on an older tree. Editing the
+numbers alone would have published a fresh verdict that never happened, so a NEW
+clone of HEAD was made in a temp directory and the gate re-run there; both the
+counts and the verdict now come from that one run, and the temp directory is
+removed by its creator. No new tracked file enters this commit, so the counts
+cannot drift between measurement and publication.
+
+THE SUCCESS PATH IS NOW FALSIFIABLE. The earlier probe used an awk anchor with a
+space before the brace, but this file writes cmd_schema(){ with NO space, so it
+matched nothing and the derived count read 0 -- and the outer gate never asserted
+that number. The selftest now plants an importable fixture module and a venv python
+that puts it on PYTHONPATH, so the import SUCCEEDS and the exit code under test is
+the code. Negative control measured: removing sys.exit(3) turns that row FAIL.
+
+A DELIVERY STEP WAS SKIPPED. The arm was written and proved, then the ship step
+was not run, so the fix existed only on this box -- the gap D-167 and D-172 also
+recorded. It ships here together with the README corrections.
+
+STILL OPEN: the OpenJarvis interpreter decision; an owner-pinned portable chromium;
+NVIDIA entitlement for cosmos3-nano; ACQUIRE=258 p95 (F-20); two brace-exit
+extractors that still reach their targets; and the install/uninstall acceptance on
+a throwaway host, never this development box.
+
+DELIVERED: the schema success path is falsifiable, the README states one rotation policy and one TLS caveat, and its counts and clone verdict come from one measurement.

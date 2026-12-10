@@ -257,6 +257,32 @@ no headed mode, and known iframe/accessibility/screenshot fidelity gaps. A
 successful CDP connection is **not** Chrome parity. **Fetch is not enable** —
 nothing here registers an MCP server or starts a daemon.
 
+### OpenJarvis (provider status; MyClaude is its model endpoint)
+`utils/openjarvis.sh` reports whether OpenJarvis can run here and what it would
+talk to. **Owner decision:** use its `inference-litellm` extra pointed at
+**MyClaude's own edge**, reusing the keys already in `.env`. No Ollama, no local
+model download, no Rust build, no second credential.
+
+```bash
+bash utils/openjarvis.sh status     # PREREQ / UNKNOWN / READY, with reasons
+bash utils/openjarvis.sh releases   # PEP 440 classification from PyPI
+bash utils/openjarvis.sh schema     # reads the INSTALLED package, never guesses
+bash utils/openjarvis.sh selftest   # planted fixtures, both verdict directions
+```
+
+**Measured from PyPI:** `Requires-Python <3.14,>=3.10`, extra `inference-litellm`,
+Apache-2.0, newest **final** release **1.0.4** (`is_prerelease=False`). The
+reference host runs **3.14 only**, so a **separate interpreter** is required. The
+proxy venv must **not** be reused — it carries the pinned `litellm 1.100.0`
+runtime. Until an interpreter is chosen, `status` reports **PREREQ** and installs
+nothing.
+
+A **definite** finding outranks an unknown: with no interpreter *and* no
+published port the verdict is `PREREQ`, not `UNKNOWN`. A partial schema dump
+returns **3**, never the ready code — asserted on the import-success path too,
+with a negative control that fails if that exit is removed. **Fetch is not
+enable** — nothing here registers an MCP server or starts a daemon.
+
 ### Infrastructure
 - One-command install on Debian/Ubuntu, Fedora/RHEL, Arch/Manjaro, openSUSE, Alpine.
 - **Dynamic ports only.** Ephemeral allocation (`bind(("",0))`) on every start,
@@ -342,7 +368,6 @@ sudo /opt/myclaude/install.sh --dir /opt/myclaude --user myclaude
 # LOCAL TLS ONLY. Both nginx writers bind 127.0.0.1 / [::1] by owner security
 # decision, so a PUBLIC domain cannot reach the edge and an HTTP-01 challenge
 # will not complete. install.sh REFUSES --https with exit 2 before any write.
-# REFUSED with exit 2 while the edge binds loopback -- nothing is written.
 # Make the bind conditional first if you need a public TLS endpoint.
 sudo ./install.sh --https --domain api.example.com
 ```
@@ -372,6 +397,7 @@ sudo ./install.sh --https --domain api.example.com
 | `MYCLAUDE_BROWSER_IN_REPO_ONLY` | `0` | `1` = resolve **both** engines from this repo only |
 | `MYCLAUDE_BROWSER_PORT` | `9222` | CDP port printed by `browser.sh cdp-command` |
 | `MYCLAUDE_SKIP_BROWSER` | `false` | `true` = installer does not fetch the browser engine |
+| `OPENJARVIS_HOME` | `<repo>/vendor/openjarvis` | Where the OpenJarvis venv lives (in-repo) |
 
 ---
 
@@ -576,11 +602,12 @@ Treat any key you find in history as compromised, never use it, and generate you
 own. The current tree carries none.
 
 **Discoverability:** this repository is **public** and indexed. Git history
-contains credential material from an earlier era, so the remedy is **rotation**,
-not a visibility flip: `utils/public_gate.py` streams every git object and reports
-which live credentials appear in history. **Applied mitigation:** both nginx
-writers bind `127.0.0.1` / `[::1]`, so a key found in history is not usable from
-off-box. Run the gate before announcing the project.
+contains credential material from an earlier era. Rotation is **not** the remedy:
+the owner directive forbids rotation and revocation (see Configuration above).
+The applied mitigation is **distribution control** — both nginx writers bind
+`127.0.0.1` / `[::1]`, so a key found in history is not usable from off-box.
+`utils/public_gate.py` streams every git object and reports which live
+credentials appear in history. Run it before announcing the project.
 
 **Never commit your `.env`.** It is gitignored, mode `600`, and holds your NVIDIA
 keys plus the local master key. `utils/git_hygiene.sh` classifies REAL vs PLACEHOLDER
@@ -602,8 +629,9 @@ utils/edge_state.sh                   # disk == bound == answering == state file
 **PROVEN:** 1..N keys end to end — the collector accepts 1, 3 and 6; the assembler
 built 24 / 44 / 74 deployments with ceilings 14 / 42 / 84, and N=6 is byte-identical
 to the shipped config. A fresh clone of the pushed tree carries everything the
-installer's acceptance gate needs: **814 tracked files with 52 executable bits**
-intact, and `install.sh --selftest` ran to `[SELFTEST] PASS` from inside that clone.
+installer's acceptance gate needs: **816 tracked files with 54 executable bits**
+intact, and `install.sh --selftest` ran to `[SELFTEST] PASS` from inside that
+clone — re-measured at this commit, not carried forward.
 `.env` and `venv/` are absent by design — the installer creates them.
 
 **PROVEN:** the reasoning cap reaches the outbound body on the SDK path **and** the
@@ -658,7 +686,7 @@ myclaude/
 │   ├── probe_vision_routing.py   # unguessable-number vision gate
 │   ├── assert_zero_tolerance.py  # streaming + thinking on every path
 │   └── guard_forensics.py        # guard.log generation analysis
-└── utils/                # 23 shell tools
+└── utils/                # 24 shell tools
     ├── keys.sh           # ONE writer for key count, collection, validation, plan
     ├── recall.py         # local memory recall (stdlib only)
     ├── python.sh         # ONE interpreter decision (no user-site shadowing)
@@ -674,6 +702,9 @@ myclaude/
     ├── browser.sh        # ONE browser decision: obscura first, chromium fallback
     ├── fetch_browser.sh  # ONE writer for engine arrival (pinned tag + sha256)
     ├── route_inspector.py # READ-ONLY: which live group a message maps to
+    ├── openjarvis.sh     # OpenJarvis provider status (MyClaude is its endpoint)
+    ├── nvidia_video.py   # Cosmos3-Nano client AND entitlement classifier
+    ├── public_gate.py    # streams every git object; reports live creds in history
     ├── env_status.sh     # .env diagnosis without printing secrets
     └── vendor.sh, backup.sh, status.sh, mem_gate.sh, …
 ```
