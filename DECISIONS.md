@@ -189,6 +189,7 @@ Corrections are marked in place; the LATEST marker governs.
 - **D-175** — A legend that explained a word the table had stopped using.
 - **D-176** — The sibling repeated the defect the first one had already fixed.
 - **D-177** — Decoupling a derived count from a measured verdict, so the fix cannot recur.
+- **D-178** — A pin recorded in an ignored file is not a pin, and mkstemp silently chmods what it replaces.
 
 ---
 
@@ -8288,3 +8289,39 @@ STILL OPEN: the OpenJarvis venv and package install from vendor/python313, then
 its config schema read from the installed package; an owner-pinned portable
 chromium; NVIDIA entitlement for cosmos3-nano; ACQUIRE=258 p95 (F-20); and the
 install/uninstall acceptance on a throwaway host, never this development box.
+---
+## D-178 -- A pin recorded in an ignored file is not a pin, and mkstemp silently chmods what it replaces.
+Measured. default rc=0, SKIP=1, lock-sourced=1, lock present=1,
+tracked doc modes=644, .env mode=600, refusal arms mismatch=0, for-commit rc=0.
+
+THE PIN WAS RECORDED, NOT ENFORCED. fetch_python.sh resolved releases/latest on
+every run and wrote the pin into vendor/python313/PIN.json, which vendor/ ignores.
+MEASURED CONSEQUENCE in one session: upstream moved 20261208 -> 20261210, the tree
+re-downloaded 63 MB without approval, and pip changed 26.3 -> 26.3.1. A fresh clone
+had no pin at all. Meanwhile github-mcp.lock.json, extras.lock.json and
+vendor.lock.json are TRACKED -- two arrival contracts with two durabilities. The
+pin is now a TRACKED python.lock.json, promoted from the already-verified install
+only after re-executing the interpreter and its pip. Default reads the lock and
+needs no gh; --latest is the explicit upgrade and rewrites the lock to be committed.
+Three refusal arms prove it: no lock, wrong-arch asset, wrong series -- each refuses
+before any download.
+
+MY WRITERS CHMODDED THE FILES THEY REPLACED. tempfile.mkstemp creates 0600. The
+install.sh and browser.sh patchers restored the target mode; the ledger and README
+patchers did os.replace with NO chmod. Four tracked files drifted to owner-only,
+including the PUBLIC repo README. git records only the exec bit, so this is NOT
+shippable -- it is a local repair plus a rule for every future writer. This entry's
+own writer restores the mode, and the mode before and after is printed as proof.
+
+A HEADING ASSERTED WHAT THE RUN DID NOT DO. Step 1 section 3 was labelled
+idempotence and printed SKIP-line=0: it was an UPGRADE, because a new upstream
+release existed. The fetcher was right; the label was not.
+
+STILL OPEN: the OpenJarvis venv and package install from vendor/python313, then its
+config schema read from the installed package; README counts and clone verdict must
+be re-derived AFTER this commit adds a tracked file; payload.json and __pycache__ at
+the repo root have unmeasured provenance; an owner-pinned portable chromium; NVIDIA
+entitlement for cosmos3-nano; ACQUIRE=258 p95 (F-20); and the install/uninstall
+acceptance on a throwaway host, never this development box.
+
+DELIVERED: the interpreter pin is tracked and enforced, READY is earned on both paths, and the mode regression is repaired.

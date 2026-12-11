@@ -1,0 +1,11 @@
+{
+  "asset": "cpython-3.13.18+20261210-x86_64-unknown-linux-gnu-install_only.tar.gz",
+  "dir": "vendor/python313",
+  "policy": "lock-first; --latest proposes an upgrade and rewrites this file",
+  "repo": "astral-sh/python-build-standalone",
+  "series": "3.13",
+  "sha256": "68dec75089e0cf3614071671a383e26ea5b7b76cf803da893f1b2b2fb1f832ea",
+  "tag": "20261210",
+  "verified_utc": "2026-12-11T03:10:07Z",
+  "version": "3.13.18"
+}
