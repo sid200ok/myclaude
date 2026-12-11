@@ -194,6 +194,7 @@ Corrections are marked in place; the LATEST marker governs.
 - **D-180** — The install was aimed at the proxy interpreter, and a bare resolve would have downgraded into it.
 - **D-181** — A digest recorded and never compared, and READY that meant only installed.
 - **D-182** — The document states the limit of the guarantee; the gate must read prose, not lines.
+- **D-183** — The gate demanded deletion of a correct diagnostic, and the control never reached its target.
 
 ---
 
@@ -8464,3 +8465,57 @@ cosmos3-nano; ACQUIRE=258 p95 (F-20); and the install/uninstall acceptance on a
 throwaway host, never this development box.
 
 DELIVERED: the document states the guarantee AND its limit, and the gate that reads it measures prose rather than lines.
+---
+## D-183 -- The gate demanded deletion of a correct diagnostic, and the control never reached its target.
+Measured. run selftest rc=0 arms=11, prove rc=0 token=PROVEN,
+status rc=0 token=READY, proxy litellm=1.100.0.
+Hedges: stale=0, conditional-kept=1.
+README RAW break=1 glued=0; normalized orphan=0 legit=1.
+for-commit rc=0.
+
+AN IMPOSSIBLE TARGET THAT WOULD HAVE DELETED CORRECT BEHAVIOUR. Three lines said
+NOT OBSERVED. Two were stale: a header comment and a status note claiming the
+litellm schema had never been read, after it had been read and a live call had
+answered. The THIRD is a conditional diagnostic emitted only when the venv is
+absent -- there, NOT OBSERVED is the honest verdict. A whole-file count of zero
+could only be satisfied by removing it. The metric is now scoped: stale zero,
+conditional exactly one. Same family as the earlier impossible targets, and the
+first one where passing the gate would have DAMAGED the product.
+
+I ASSERTED A UNIQUITY MY OWN PROBE HAD REFUTED. Step 1 printed all three lines;
+the patcher then required exactly one and refused, so neither file was written
+and the ledger entry described work that had not landed. Third time this session
+a number I printed was not the number I coded against.
+
+THE CONTROL WAS VACUOUS TWICE OVER. It reported 'substitution applied: False' --
+the mutation target did not exist because the patcher had refused -- AND it ran the
+relocated copy without MYCLAUDE_DIR, so REPO resolved to the temp parent and
+preflight refused. rc=1 measured relocation, not the mutation, yet the label said
+the arms CAN fail. Measured A/B here: unpinned rc=1, pinned rc=0. Every relocated
+control now pins MYCLAUDE_DIR and OPENJARVIS_HOME, asserts the substitution
+applied, and runs an unmutated POSITIVE arm so reachability is proven first.
+
+NORMALIZATION ERASED THE PROPERTY UNDER TEST. The preceding repair inserted a
+blank line; collapsing whitespace made 'removed.\n\n**Installed' identical to
+'removed. **Installed'. Rule: normalize to read WRAPPED prose, assert PARAGRAPH
+STRUCTURE on raw bytes. Both instruments are now used, each for its own property.
+
+THE WIRING IS ENVIRONMENT-BASED, MEASURED. _HOST_MAP['litellm'] is None and
+_make_engine passes only default_model. config.toml carries the engine choice and
+default model; base URL and key come from OPENAI_API_BASE / OPENAI_BASE_URL /
+OPENAI_API_KEY. openjarvis_run.sh is the ONE writer of that config and the ONE
+place supplying that env, from the published edge port and the master key already
+in .env. cmd_run no longer uses function-prefix assignments: one explicit env puts
+the key on the CHILD only. Message.role is an ENUM; a plain string raises, and the
+selftest asserts both directions. SSRF guards tools and connectors, not the engine
+path, so loopback needed no relaxation and none was made.
+
+A SUBSTRING ANCHOR WAS AVOIDED. 'openjarvis.sh' also matches 'fetch_openjarvis.sh',
+so the tree anchor is the PREFIX '├── openjarvis.sh', which matches exactly one.
+
+STILL OPEN: README counts and the clone verdict are stale by ONE commit because
+this commit adds a tracked file; the next pass re-derives both. Also open: an
+owner-pinned portable chromium; NVIDIA entitlement for cosmos3-nano; ACQUIRE=258
+p95 (F-20); and the install/uninstall acceptance on a throwaway host.
+
+DELIVERED: OpenJarvis is configured and one live call answers through the edge, the run contract is tested, and the correct conditional diagnostic survives.

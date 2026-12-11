@@ -274,8 +274,8 @@ bash utils/openjarvis.sh selftest   # planted fixtures, both verdict directions
 Apache-2.0, newest **final** release **1.0.4** (`is_prerelease=False`). The
 reference host runs **3.14 only**, so a **separate interpreter** is required. The
 proxy venv must **not** be reused — it carries the pinned `litellm 1.100.0`
-runtime. Until an interpreter is chosen, `status` reports **PREREQ** and installs
-nothing.
+runtime. The interpreter and the package are now INSTALLED and CONFIGURED, and one live
+call answers through the edge (`utils/openjarvis_run.sh prove`).
 
 The interpreter arrives the same way obscura does: `bash utils/fetch_python.sh`
 derives the tag, asset and **sha256** from `astral-sh/python-build-standalone`,
@@ -286,14 +286,16 @@ nothing outside the repo. The tag, asset and **sha256** live in the TRACKED
 is the explicit upgrade and rewrites that lock, which you then commit. With a
 lock present `gh` is not needed. The proxy `venv` is **3.14** and must not be
 reused for OpenJarvis — activating it does not satisfy the `<3.14` prerequisite.
-nothing outside the repo. `--check` rehearses it without writing. `bin/python3`
+`--check` rehearses it without writing. `bin/python3`
 there is a **symlink**, so discovery accepts links and proves the tree by
 running it and requiring a usable `pip`.
 
 A **definite** finding outranks an unknown: with no interpreter *and* no
 published port the verdict is `PREREQ`, not `UNKNOWN`. A partial schema dump
 returns **3**, never the ready code — asserted on the import-success path too,
-with a negative control that fails if that exit is removed. **Installed, not yet configured.** `utils/fetch_openjarvis.sh` builds
+with a negative control that fails if that exit is removed.
+
+**Installed, not yet configured.** `utils/fetch_openjarvis.sh` builds
 `vendor/openjarvis/.venv` from `vendor/python313`, downloads the pinned wheel and
 **compares its sha256** to `openjarvis.lock.json` before installing that verified
 file. Transitives are version-constrained by the recorded freeze — they are **not**
@@ -301,9 +303,21 @@ hash-verified. `--latest` is the explicit upgrade and re-derives the wheel/diges
 pair. The proxy venv stays on `litellm 1.100.0` and never receives OpenJarvis.
 
 `status` separates **arrival** from **configuration**: with the package installed
-but `config.toml` absent it reports `PREREQ`, not `READY`. The litellm engine's
-base-URL and key wiring is read from the installed package before any TOML is
-written — no keys are invented.
+but `config.toml` absent it reports `PREREQ`, not `READY`. The wiring is MEASURED: `_HOST_MAP["litellm"]` is `None` and `_make_engine`
+passes only `default_model`, so `config.toml` carries the engine choice and the
+default model, while the base URL and key come from `OPENAI_API_BASE` /
+`OPENAI_BASE_URL` / `OPENAI_API_KEY` at run time. `utils/openjarvis_run.sh` is the
+ONE writer of that config and the ONE place that supplies that environment from
+the published edge port and the master key already in `.env` — no new credential,
+no key in argv, none printed. SSRF protection guards tools and connectors, not
+the engine path, so loopback needs no relaxation.
+
+```bash
+bash utils/openjarvis_run.sh configure   # round-trip verified before it writes
+bash utils/openjarvis_run.sh prove       # ONE live call through your edge
+bash utils/openjarvis_run.sh run <cmd>   # child gets base+key; nothing else does
+bash utils/openjarvis_run.sh selftest    # 8 python arms + 3 run-contract arms
+```
 
 **Fetch is not enable** — nothing here registers an MCP server or starts a daemon.
 
@@ -422,6 +436,7 @@ sudo ./install.sh --https --domain api.example.com
 | `MYCLAUDE_BROWSER_PORT` | `9222` | CDP port printed by `browser.sh cdp-command` |
 | `MYCLAUDE_SKIP_BROWSER` | `false` | `true` = installer does not fetch the browser engine |
 | `OPENJARVIS_HOME` | `<repo>/vendor/openjarvis` | Where the OpenJarvis venv lives (in-repo) |
+| `MYCLAUDE_OJ_MODEL` | `openai/claude-opus-5-5` | Model OpenJarvis asks your edge for |
 
 ---
 
