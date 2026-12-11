@@ -108,6 +108,17 @@ except Exception: print("")' 2>/dev/null | tail -1)"
     say "      Remedy: bash utils/fetch_openjarvis.sh"
     prereq=1
   fi
+  # D-181: arrival is not configuration. MEASURED: the package was installed and
+  # config.toml was ABSENT, yet the token said READY. A config-less install cannot
+  # reach the edge, so this is a DEFINITE missing prerequisite, not an unknown.
+  if [ -f "$h/config.toml" ]; then
+    say "   config       : PRESENT at $h/config.toml"
+  else
+    say "   config       : ABSENT at $h/config.toml -- installed is NOT configured"
+    say "      The litellm engine wiring must be read from the installed package"
+    say "      before any TOML is written. No keys are invented."
+    prereq=1
+  fi
   if url="$(edge_url)"; then
     say "   model base   : $url   <- MyClaude edge, OpenAI-compatible"
   else
@@ -213,10 +224,18 @@ cmd_selftest(){
   printf '#!/bin/sh\nexit 0\n'    > "$T/oj/.venv/bin/jarvis";  chmod 755 "$T/oj/.venv/bin/jarvis"
   printf '45000\n' > "$T/repo/.nginx_port"
   printf 'LITELLM_MASTER_KEY=fixture-not-a-real-key\n' > "$T/repo/.env"
+  printf '# fixture config, not a real engine wiring\n' > "$T/oj/config.toml"
   rc=0; tok="$(MYCLAUDE_DIR="$T/repo" OPENJARVIS_HOME="$T/oj" \
                bash "$SELF" status 2>&1 | sed -n 's/^OPENJARVIS=//p')" || rc=$?
   chk "planted full state -> READY" "$tok" "READY"
   chk "planted full state -> rc 0" "$rc" "0"
+
+  # D-181 NEGATIVE CONTROL: the SAME full state minus config must be PREREQ.
+  rm -f -- "$T/oj/config.toml"
+  rc=0; tok="$(MYCLAUDE_DIR="$T/repo" OPENJARVIS_HOME="$T/oj" \
+               bash "$SELF" status 2>&1 | sed -n 's/^OPENJARVIS=//p')" || rc=$?
+  chk "installed without config -> PREREQ" "$tok" "PREREQ"
+  chk "installed without config -> rc 1" "$rc" "1"
 
   rc=0; MYCLAUDE_DIR="$T/emptyrepo" OPENJARVIS_HOME="$T/emptyoj" \
         bash "$SELF" schema >/dev/null 2>&1 || rc=$?

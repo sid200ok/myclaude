@@ -192,6 +192,7 @@ Corrections are marked in place; the LATEST marker governs.
 - **D-178** — A pin recorded in an ignored file is not a pin, and mkstemp silently chmods what it replaces.
 - **D-179** — The decoupled sentences updated independently, which is what they were for.
 - **D-180** — The install was aimed at the proxy interpreter, and a bare resolve would have downgraded into it.
+- **D-181** — A digest recorded and never compared, and READY that meant only installed.
 
 ---
 
@@ -8388,3 +8389,39 @@ cosmos3-nano; ACQUIRE=258 p95 (F-20); and the install/uninstall acceptance on a
 throwaway host, never this development box.
 
 DELIVERED: OpenJarvis arrives in its OWN in-repo venv on the pinned 3.13, the proxy runtime is provably untouched, and status asserts the venv rather than a filename.
+---
+## D-181 -- A digest recorded and never compared, and READY that meant only installed.
+Measured. openjarvis selftest rc=0, status rc=1, digest-check present=1,
+typed requires_python=0, config row=1, for-commit rc=0.
+
+THE PIN WAS DECORATION. openjarvis.lock.json carried wheel_sha256, and the tool's
+header said the digest comes from the lock, but grep for wheel_sha256,
+require-hashes, sha256sum and pip download all returned 0 in the installer. pip
+fetched whatever the index served. This is the recorded-not-enforced defect D-178
+fixed for the interpreter, repeated in its sibling. The wheel is now downloaded,
+its sha256 COMPARED, and the verified local file installed. The limit is stated
+rather than implied: transitives are version-constrained by the 79-pin freeze and
+are NOT hash-verified; full --require-hashes needs a digest for every transitive.
+
+AN UPGRADE WOULD HAVE LEFT A LYING LOCK. The post-install update wrote version but
+not wheel or wheel_sha256, so --latest would pair version N+1 with version N's
+filename and digest -- and nothing checked it. Simulated on a copy: version moved,
+wheel did not. The pair is now re-derived from PyPI on --latest, and a mismatch
+between wheel and version is a refusal before any download.
+
+REQUIRES_PYTHON WAS TYPED. The writer hardcoded <3.14,>=3.10 while the lock already
+held the measured value. It is now carried from PyPI or the lock, never typed.
+
+READY OVERSTATED. config.toml was ABSENT and the token said READY. EngineConfig's
+measured fields contain NO litellm entry, so the selection path is still unobserved
+and no TOML has been invented. Config absence is a DEFINITE missing prerequisite,
+so it reports PREREQ; a planted arm removes config from an otherwise full state and
+asserts PREREQ, while the full state still reaches READY.
+
+STILL OPEN: read engine/litellm.py and core/config.py to learn how the engine takes
+its base URL and key, then write config.toml and prove one live call through the
+edge; README counts re-derived after this commit; payload.json provenance; an
+owner-pinned portable chromium; NVIDIA entitlement for cosmos3-nano; ACQUIRE=258
+p95 (F-20); and the install/uninstall acceptance on a throwaway host.
+
+DELIVERED: the pinned wheel digest is compared before install, the wheel/version pair cannot go stale, and installed is no longer reported as configured.
