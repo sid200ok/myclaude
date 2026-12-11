@@ -293,8 +293,19 @@ running it and requiring a usable `pip`.
 A **definite** finding outranks an unknown: with no interpreter *and* no
 published port the verdict is `PREREQ`, not `UNKNOWN`. A partial schema dump
 returns **3**, never the ready code — asserted on the import-success path too,
-with a negative control that fails if that exit is removed. **Fetch is not
-enable** — nothing here registers an MCP server or starts a daemon.
+with a negative control that fails if that exit is removed. **Installed, not yet configured.** `utils/fetch_openjarvis.sh` builds
+`vendor/openjarvis/.venv` from `vendor/python313`, downloads the pinned wheel and
+**compares its sha256** to `openjarvis.lock.json` before installing that verified
+file. Transitives are version-constrained by the recorded freeze — they are **not**
+hash-verified. `--latest` is the explicit upgrade and re-derives the wheel/digest
+pair. The proxy venv stays on `litellm 1.100.0` and never receives OpenJarvis.
+
+`status` separates **arrival** from **configuration**: with the package installed
+but `config.toml` absent it reports `PREREQ`, not `READY`. The litellm engine's
+base-URL and key wiring is read from the installed package before any TOML is
+written — no keys are invented.
+
+**Fetch is not enable** — nothing here registers an MCP server or starts a daemon.
 
 ### Infrastructure
 - One-command install on Debian/Ubuntu, Fedora/RHEL, Arch/Manjaro, openSUSE, Alpine.
@@ -642,9 +653,9 @@ utils/edge_state.sh                   # disk == bound == answering == state file
 **PROVEN:** 1..N keys end to end — the collector accepts 1, 3 and 6; the assembler
 built 24 / 44 / 74 deployments with ceilings 14 / 42 / 84, and N=6 is byte-identical
 to the shipped config. A fresh clone of the pushed tree carries everything the
-installer's acceptance gate needs: **818 tracked files with 55 executable bits**
-intact — derived from the index at this commit. Clone acceptance is measured SEPARATELY and names its own commit: at `bceef38`
-a fresh clone held 818 tracked files with 55 executable bits and
+installer's acceptance gate needs: **820 tracked files with 56 executable bits**
+intact — derived from the index at this commit. Clone acceptance is measured SEPARATELY and names its own commit: at `7497d34`
+a fresh clone held 820 tracked files with 56 executable bits and
 `install.sh --selftest` returned `[SELFTEST] PASS`.
 The count and the verdict are deliberately separate sentences, so updating a
 count can never re-assert a test that was not re-run.
@@ -702,7 +713,7 @@ myclaude/
 │   ├── probe_vision_routing.py   # unguessable-number vision gate
 │   ├── assert_zero_tolerance.py  # streaming + thinking on every path
 │   └── guard_forensics.py        # guard.log generation analysis
-└── utils/                # 25 shell tools
+└── utils/                # 26 shell tools
     ├── keys.sh           # ONE writer for key count, collection, validation, plan
     ├── recall.py         # local memory recall (stdlib only)
     ├── python.sh         # ONE interpreter decision (no user-site shadowing)
@@ -720,6 +731,7 @@ myclaude/
     ├── route_inspector.py # READ-ONLY: which live group a message maps to
     ├── fetch_python.sh   # ONE writer for a pinned portable CPython (in-repo)
     ├── openjarvis.sh     # OpenJarvis provider status (MyClaude is its endpoint)
+    ├── fetch_openjarvis.sh # ONE writer for OpenJarvis arrival (digest-verified)
     ├── nvidia_video.py   # Cosmos3-Nano client AND entitlement classifier
     ├── public_gate.py    # streams every git object; reports live creds in history
     ├── env_status.sh     # .env diagnosis without printing secrets

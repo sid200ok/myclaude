@@ -193,6 +193,7 @@ Corrections are marked in place; the LATEST marker governs.
 - **D-179** — The decoupled sentences updated independently, which is what they were for.
 - **D-180** — The install was aimed at the proxy interpreter, and a bare resolve would have downgraded into it.
 - **D-181** — A digest recorded and never compared, and READY that meant only installed.
+- **D-182** — The document states the limit of the guarantee; the gate must read prose, not lines.
 
 ---
 
@@ -8425,3 +8426,41 @@ owner-pinned portable chromium; NVIDIA entitlement for cosmos3-nano; ACQUIRE=258
 p95 (F-20); and the install/uninstall acceptance on a throwaway host.
 
 DELIVERED: the pinned wheel digest is compared before install, the wheel/version pair cannot go stale, and installed is no longer reported as configured.
+---
+## D-182 -- The document states the limit of the guarantee; the gate must read prose, not lines.
+Measured. utils=26, tracked=820, exec=56, normalized scope phrase=1,
+payload.json references in export_bundle.sh=1.
+
+A LINE TOOL CANNOT MATCH WRAPPED PROSE. The README says transitives are 'not
+hash-verified', but the sentence wraps: 'they are **not**' ends one line and
+'hash-verified.' begins the next. The gate used grep with two one-line
+alternatives, so it reported 0 and blocked a CORRECT document. grep -c also
+counts matching LINES, not occurrences. The metric now normalizes whitespace
+before matching, which is what reading prose requires. No README edit was needed.
+
+A CRASHED WRITER NEVER BLOCKED THE SHIP. Every gate block runs set -ua without
+-e and then invokes the ledger patcher with no exit-code assertion. This is not
+hypothetical: an earlier block raised NameError on CP_PLACEHOLDER, the D-158
+rewrite never happened, and the run still printed FAIL=0 and pushed 1eb0d3c
+carrying a claim about a ledger entry that was not written. The writer's code is
+now captured and a non-zero code refuses before anything is staged.
+
+THE GUARANTEE AND ITS LIMIT ARE BOTH STATED. The README says exactly what is
+verified -- the top-level wheel's sha256 against the tracked lock -- and what is
+not: the transitive pins constrain VERSIONS, not hashes. It also records that
+installed is not configured, so READY is not read as 'the engine can reach the
+edge'. Counts and the clone verdict were re-measured after the previous commit
+added tracked files; this pass adds none, so they cannot drift.
+
+PAYLOAD.JSON IS NOT LITTER. It is referenced by utils/export_bundle.sh, so the
+earlier suggestion that it might be a probe leftover was wrong. It stays.
+
+STILL OPEN AND NOT YET OBSERVED: core/paths.py carries _reject_source_tree and
+warns about a config dir inside its own repo, so an in-repo OPENJARVIS_HOME may
+be refused; EngineConfig has NO litellm field while LiteLLMEngine takes api_base
+and default_model as constructor ARGUMENTS. Both are probed before any TOML is
+written. Also open: an owner-pinned portable chromium; NVIDIA entitlement for
+cosmos3-nano; ACQUIRE=258 p95 (F-20); and the install/uninstall acceptance on a
+throwaway host, never this development box.
+
+DELIVERED: the document states the guarantee AND its limit, and the gate that reads it measures prose rather than lines.
