@@ -23,6 +23,14 @@
 #     installed tree no longer carries its wheel. Arrival checks bytes; SKIP
 #     checks that it still works HERE.
 #
+# D-185: --check is a REHEARSAL, not a no-op. MEASURED on a fresh temp tree: it
+#   CREATES $OJ_HOME/.venv when absent (and venv creation itself installs pip via
+#   ensurepip) and DOWNLOADS the pinned wheel into a temp dir that the trap
+#   removes. It installs NO project packages. The behaviour is deliberate -- the
+#   rehearsal's value IS the digest comparison and the extras resolution, and
+#   both need an interpreter. Only the CLAIM was wrong: 'nothing installed' read
+#   as 'nothing written'. Same class as D-182's hash scope: state the limit.
+#
 # D-180 WHY A SEPARATE VENV. The proxy venv is Python 3.14.4 and carries the
 #   pinned litellm[proxy]==1.100.0. OpenJarvis requires <3.14,>=3.10, and pip's
 #   own list showed 3.14 could only accept 1.0.2 -- a bare resolve would have
@@ -173,7 +181,8 @@ say "   digest MATCHES the pin"
 
 SPEC="openjarvis[$EXTRA]==$VER"
 if [ "$CHECK" -eq 1 ]; then
-  say "   --check: dry-run extras resolution (nothing installed)"
+  say "   --check: rehearsal. Creates the venv if absent, downloads the wheel to a"
+  say "            temp dir, resolves the extras. Installs NO project packages."
   DR=0; DO="$(RUN timeout 900 "$VENV/bin/python" -m pip install --disable-pip-version-check \
       --no-input --dry-run ${CON:+-c "$CON"} "$SPEC" 2>&1)" || DR=$?
   printf '%s\n' "$DO" | grep -Ei 'Would install|ERROR|conflict' | tail -6 | sed 's/^/      /'

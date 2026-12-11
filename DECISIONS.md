@@ -196,6 +196,7 @@ Corrections are marked in place; the LATEST marker governs.
 - **D-182** — The document states the limit of the guarantee; the gate must read prose, not lines.
 - **D-183** — The gate demanded deletion of a correct diagnostic, and the control never reached its target.
 - **D-184** — The writer was wrong and the gate was right: a document-wide guard skipped a tree-scoped insertion.
+- **D-185** — A rehearsal called a dry run: --check creates a venv, and only the claim was wrong.
 
 ---
 
@@ -8566,3 +8567,39 @@ ACQUIRE=258 p95 (F-20); and the install/uninstall acceptance on a throwaway host
 never this development box.
 
 DELIVERED: the runner is named where the property lives, the document states one configuration state, and the structure check no longer names the heading.
+---
+## D-185 -- A rehearsal called a dry run: --check creates a venv, and only the claim was wrong.
+Measured. side-effect proven=1, fetch rc=0, SKIP=1,
+precise-wording marker=1, digest gate present=1,
+openjarvis_run selftest rc=0, proxy litellm=1.100.0.
+utils=27, tracked=821, exec=57, README agrees=1, for-commit rc=0.
+
+THE FLAG'S ORDER MAKES IT A REHEARSAL, NOT A NO-OP. fetch_openjarvis.sh creates
+the temp dir, CREATES $OJ_HOME/.venv when absent, downloads the pinned wheel,
+and only THEN tests --check. MEASURED on a fresh temp tree: the venv exists
+afterwards. venv creation itself installs pip via ensurepip, so 'nothing
+installed' was true only for PROJECT packages. On the development tree the
+SKIP path fires first and hides this, so it would have surfaced on a fresh
+clone -- the case this repo exists to protect.
+
+THE BEHAVIOUR IS KEPT ON PURPOSE. The rehearsal's value IS the digest
+comparison and the extras resolution, and both need an interpreter. Moving the
+gate earlier would have made it truly read-only by removing what it verifies --
+a weaker gate dressed as a cleaner flag. Only the CLAIM is corrected: the
+header and the run-time message now say it creates the venv, downloads to a
+temp dir the trap removes, and installs NO project packages. Same class as
+D-182's hash scope: state the limit of the guarantee, not just the guarantee.
+
+A COSMETIC ORDERING, NAMED AND NOT PATCHED. The file-structure tree lists
+openjarvis_run.sh before fetch_openjarvis.sh, so config precedes arrival. The
+tree is not alphabetical either, and no property depends on that order. It is
+recorded as an observation, not asserted as a defect and not given a commit.
+
+NO COUNT MOVES. This commit adds no tracked file, so utils, tracked and exec
+cannot drift, and the clone verdict keeps naming the commit it measured.
+
+STILL OPEN: an owner-pinned portable chromium; NVIDIA entitlement for
+cosmos3-nano; ACQUIRE=258 p95 (F-20); and the install/uninstall acceptance on a
+throwaway host, never this development box.
+
+DELIVERED: the rehearsal states what it writes and what it does not install; the behaviour and the digest gate are unchanged.
