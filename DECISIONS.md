@@ -197,6 +197,7 @@ Corrections are marked in place; the LATEST marker governs.
 - **D-183** — The gate demanded deletion of a correct diagnostic, and the control never reached its target.
 - **D-184** — The writer was wrong and the gate was right: a document-wide guard skipped a tree-scoped insertion.
 - **D-185** — A rehearsal called a dry run: --check creates a venv, and only the claim was wrong.
+- **D-186** — A typed help range failed in BOTH directions, and my replacement string was malformed.
 
 ---
 
@@ -8603,3 +8604,48 @@ cosmos3-nano; ACQUIRE=258 p95 (F-20); and the install/uninstall acceptance on a
 throwaway host, never this development box.
 
 DELIVERED: the rehearsal states what it writes and what it does not install; the behaviour and the digest gate are unchanged.
+---
+## D-186 -- A typed help range failed in BOTH directions, and my replacement string was malformed.
+Measured. helps missing EXIT=0, helps leaking non-comment lines=0,
+tools with a DERIVED range=4, permanent row=1.
+fetch rc=0, SKIP=1, openjarvis_run selftest rc=0, proxy litellm=1.100.0.
+utils=27, tracked=821, exec=57, README agrees=1, for-commit rc=0.
+fetch_python --check on a fresh tree WROTE=0.
+
+THE FIRST WRITER WAS REFUSED BY ITS OWN GATE. The replacement was written as a RAW
+triple-quoted Python string ending in a backslash-quote. In a raw string that
+backslash SURVIVES, so the emitted bash was awk '...' "$0\" -- an escaped quote
+inside an open string. The string never closed and swallowed lines until the next
+quote at :121, which is where bash -n reported the error. bash -n ran BEFORE
+os.replace, so the file was never touched and the temp was unlinked. The fix is to
+replace ONLY the sed range and leave the existing "$0" alone: the replacement then
+contains no double quote at all. A gate that refuses is working, not failing.
+
+THE HELP METRIC CHECKED ONE BOUNDARY. help_reaches_EXIT was True for fetch_python
+while its typed range 2,38 overshot a header ending at 34 and printed four CODE
+lines, last LOCK="$REPO/python.lock.json". Reaching EXIT is necessary, not
+sufficient. Two tools truncated before EXIT and one overshot past the header -- the
+same typed constant failing in opposite directions. The permanent row now asserts
+comment-only output AND the presence of the EXIT line, so both failures are caught
+without hardcoding a position that a future comment could move.
+
+THE CONTROL COMPARED TWO BROKEN STATES. It reported substitution applied False
+because nothing had been applied, and live predicate False because the tool was
+still truncated. Controls now assert the mutation applied, run a POSITIVE arm on
+the live file, and use TWO mutations -- one truncating, one overshooting -- so each
+half of the row is proven able to fail.
+
+A LABEL NOW EARNED, AND AN ASYMMETRY RECORDED. fetch_python --check was previously
+called read-only on the strength of a flag-test count. Measured on a fresh temp
+tree, target existence before and after: WROTE=0. The two fetchers
+differ -- fetch_python exits before any write, fetch_openjarvis creates a venv -- and
+D-185 records that difference rather than leaving it for an operator to discover.
+
+NO COUNT MOVES. Five files are MODIFIED and none added, so utils, tracked and exec
+cannot drift, and the clone verdict keeps naming the commit it measured.
+
+STILL OPEN: an owner-pinned portable chromium; NVIDIA entitlement for cosmos3-nano;
+ACQUIRE=258 p95 (F-20); and the install/uninstall acceptance on a throwaway host,
+never this development box.
+
+DELIVERED: help ranges are derived from the header terminator, and one permanent row asserts BOTH boundaries -- comment-only output and the EXIT contract.
