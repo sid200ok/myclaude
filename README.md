@@ -281,6 +281,11 @@ The interpreter arrives the same way obscura does: `bash utils/fetch_python.sh`
 derives the tag, asset and **sha256** from `astral-sh/python-build-standalone`,
 verifies the digest, and extracts a baseline `x86_64-unknown-linux-gnu`
 `install_only` build into `vendor/python313/` — gitignored, no package manager,
+nothing outside the repo. The tag, asset and **sha256** live in the TRACKED
+`python.lock.json`, so a fresh clone reproduces the same interpreter; `--latest`
+is the explicit upgrade and rewrites that lock, which you then commit. With a
+lock present `gh` is not needed. The proxy `venv` is **3.14** and must not be
+reused for OpenJarvis — activating it does not satisfy the `<3.14` prerequisite.
 nothing outside the repo. `--check` rehearses it without writing. `bin/python3`
 there is a **symlink**, so discovery accepts links and proves the tree by
 running it and requiring a usable `pip`.
@@ -637,9 +642,9 @@ utils/edge_state.sh                   # disk == bound == answering == state file
 **PROVEN:** 1..N keys end to end — the collector accepts 1, 3 and 6; the assembler
 built 24 / 44 / 74 deployments with ceilings 14 / 42 / 84, and N=6 is byte-identical
 to the shipped config. A fresh clone of the pushed tree carries everything the
-installer's acceptance gate needs: **817 tracked files with 55 executable bits**
-intact — derived from the index at this commit. Clone acceptance is measured SEPARATELY and names its own commit: at `a3a1e72`
-a fresh clone held 817 tracked files with 55 executable bits and
+installer's acceptance gate needs: **818 tracked files with 55 executable bits**
+intact — derived from the index at this commit. Clone acceptance is measured SEPARATELY and names its own commit: at `bceef38`
+a fresh clone held 818 tracked files with 55 executable bits and
 `install.sh --selftest` returned `[SELFTEST] PASS`.
 The count and the verdict are deliberately separate sentences, so updating a
 count can never re-assert a test that was not re-run.
