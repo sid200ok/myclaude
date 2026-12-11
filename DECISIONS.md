@@ -188,6 +188,7 @@ Corrections are marked in place; the LATEST marker governs.
 - **D-174** — bin/python3 is a symlink, and -type f cannot see one.
 - **D-175** — A legend that explained a word the table had stopped using.
 - **D-176** — The sibling repeated the defect the first one had already fixed.
+- **D-177** — Decoupling a derived count from a measured verdict, so the fix cannot recur.
 
 ---
 
@@ -8264,3 +8265,26 @@ an owner-pinned portable chromium; NVIDIA entitlement for cosmos3-nano;
 ACQUIRE=258 p95 (F-20); and the install/uninstall acceptance on a throwaway host.
 
 DELIVERED: READY is earned on both arrival paths, and the accepted series is bounded by the resolver that consumes it.
+---
+## D-177 -- Decoupling a derived count from a measured verdict, so the fix cannot recur.
+Measured. index utils=25, tracked=817, exec=55.
+Clone of a3a1e72: tracked=817, exec=55, selftest rc=0.
+
+THE FIX FOR D-173 REINTRODUCED D-173. That entry measured a clone at 816/54 and
+wrote 're-measured at this commit'. The next pass updated ONLY the numbers to
+817/55 with a string replace, leaving the verdict clause attached -- so the
+document claimed a fresh measurement that had not happened, one turn after
+recording exactly that defect. Patching the sentence again would leave the same
+trap for the next count change.
+
+THE STRUCTURAL FIX IS TO SEPARATE THE TWO FACTS. The count is derived from the
+index at this commit. Clone acceptance is its own sentence carrying its own
+commit hash and its own counts, measured here by cloning HEAD into a temp
+directory, running the real gate there, and removing the directory by its
+creator. A future numbers-only edit can no longer touch the verdict, because
+the verdict is no longer inside the same sentence as the numbers.
+
+STILL OPEN: the OpenJarvis venv and package install from vendor/python313, then
+its config schema read from the installed package; an owner-pinned portable
+chromium; NVIDIA entitlement for cosmos3-nano; ACQUIRE=258 p95 (F-20); and the
+install/uninstall acceptance on a throwaway host, never this development box.

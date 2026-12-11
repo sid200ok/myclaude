@@ -638,8 +638,11 @@ utils/edge_state.sh                   # disk == bound == answering == state file
 built 24 / 44 / 74 deployments with ceilings 14 / 42 / 84, and N=6 is byte-identical
 to the shipped config. A fresh clone of the pushed tree carries everything the
 installer's acceptance gate needs: **817 tracked files with 55 executable bits**
-intact, and `install.sh --selftest` ran to `[SELFTEST] PASS` from inside that
-clone — re-measured at this commit, not carried forward.
+intact — derived from the index at this commit. Clone acceptance is measured SEPARATELY and names its own commit: at `a3a1e72`
+a fresh clone held 817 tracked files with 55 executable bits and
+`install.sh --selftest` returned `[SELFTEST] PASS`.
+The count and the verdict are deliberately separate sentences, so updating a
+count can never re-assert a test that was not re-run.
 `.env` and `venv/` are absent by design — the installer creates them.
 
 **PROVEN:** the reasoning cap reaches the outbound body on the SDK path **and** the
