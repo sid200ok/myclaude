@@ -190,6 +190,7 @@ Corrections are marked in place; the LATEST marker governs.
 - **D-176** — The sibling repeated the defect the first one had already fixed.
 - **D-177** — Decoupling a derived count from a measured verdict, so the fix cannot recur.
 - **D-178** — A pin recorded in an ignored file is not a pin, and mkstemp silently chmods what it replaces.
+- **D-179** — The decoupled sentences updated independently, which is what they were for.
 
 ---
 
@@ -8325,3 +8326,24 @@ entitlement for cosmos3-nano; ACQUIRE=258 p95 (F-20); and the install/uninstall
 acceptance on a throwaway host, never this development box.
 
 DELIVERED: the interpreter pin is tracked and enforced, READY is earned on both paths, and the mode regression is repaired.
+---
+## D-179 -- The decoupled sentences updated independently, which is what they were for.
+Measured. index utils=25, tracked=818, exec=55.
+Clone of bceef38: tracked=818, exec=55, selftest rc=0.
+
+D-177 split the derived count from the measured clone verdict so a numbers-only
+edit could not re-assert an unrun test. This is the first pass since that split,
+and it exercises both halves: the count moved because python.lock.json became a
+tracked file, and the verdict was re-measured on a NEW clone of the NEW head and
+now names that head. Neither sentence carries the other's claim.
+
+THE README ALSO STATES THE PREREQUISITE PLAINLY. The proxy venv is 3.14 and
+activating it does not satisfy OpenJarvis's <3.14 constraint; vendor/python313 does.
+The lock-first arrival and the --latest upgrade path are documented so an operator
+cannot silently change the interpreter the way this session did.
+
+STILL OPEN: the OpenJarvis venv and package install from vendor/python313, then its
+config schema read from the installed package; payload.json and __pycache__ at the
+repo root have unmeasured provenance; an owner-pinned portable chromium; NVIDIA
+entitlement for cosmos3-nano; ACQUIRE=258 p95 (F-20); and the install/uninstall
+acceptance on a throwaway host, never this development box.
