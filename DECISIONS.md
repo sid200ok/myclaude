@@ -187,6 +187,7 @@ Corrections are marked in place; the LATEST marker governs.
 - **D-173** — A document that argued with itself, and a count coupled to an unrun test.
 - **D-174** — bin/python3 is a symlink, and -type f cannot see one.
 - **D-175** — A legend that explained a word the table had stopped using.
+- **D-176** — The sibling repeated the defect the first one had already fixed.
 
 ---
 
@@ -8232,3 +8233,34 @@ STILL OPEN: the OpenJarvis venv and package install from vendor/python313, then
 its config schema read from the installed package; an owner-pinned portable
 chromium; NVIDIA entitlement for cosmos3-nano; ACQUIRE=258 p95 (F-20); and the
 install/uninstall acceptance on a throwaway host, never this development box.
+---
+## D-176 -- The sibling repeated the defect the first one had already fixed.
+Measured. fetch rc=0, SKIP line=1, earned-READY guard=1,
+series narrowed=1, for-commit rc=0.
+
+READY WAS UNEARNED ON THE IDEMPOTENT PATH. fetch_python.sh required a usable pip
+after a fresh extract, but its SKIP branch checked only the pinned tag and the
+version series. MEASURED with a planted interpreter whose -m pip exits 1: rc 0,
+FETCH_PYTHON=READY. utils/fetch_browser.sh learned exactly this in D-160 -- a pin
+records WHICH bytes landed, not that they still work HERE -- so the newer sibling
+shipped the defect the older one had already closed. Both paths now require pip,
+and the refusal names the remedy. Negative control: the same fixture now FAILS.
+
+THE EVIDENCE FOR IDEMPOTENCE HAD BEEN DISCARDED. The previous gate captured the
+second run into a variable and used only its exit code, so whether it SKIPped or
+re-downloaded 63 MB was never observed -- and that is the exact path the defect
+lived on. The token and the SKIP line are now printed and asserted.
+
+A KNOB WIDER THAN ITS CONSUMER. MYCLAUDE_PY_SERIES accepted 3.10-3.13 while the
+target directory was typed vendor/python313 and utils/openjarvis.sh resolves that
+path only. A 3.12 fetch would land in a directory named for 3.13 and still be
+found under a lie; upstream also stopped publishing 3.10 at EOL. The guard is now
+bounded by the resolver, and widening it requires widening both in one change.
+
+STILL OPEN: the README couples a derived count to a clone verdict in one
+sentence, so a numbers-only edit re-asserts an unrun test -- decoupling follows
+in the next commit; the OpenJarvis venv and package install from vendor/python313;
+an owner-pinned portable chromium; NVIDIA entitlement for cosmos3-nano;
+ACQUIRE=258 p95 (F-20); and the install/uninstall acceptance on a throwaway host.
+
+DELIVERED: READY is earned on both arrival paths, and the accepted series is bounded by the resolver that consumes it.
