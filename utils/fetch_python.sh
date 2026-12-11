@@ -48,8 +48,17 @@ for a in "$@"; do
   esac
 done
 
-case "$SERIES" in 3.10|3.11|3.12|3.13) ;; *)
-  err "fetch_python: REFUSE series $SERIES is outside OpenJarvis's <3.14,>=3.10"; exit 2 ;; esac
+# D-176: the accepted series is bounded by the RESOLVER, not by the package
+# metadata alone. utils/openjarvis.sh resolves vendor/python313/bin/python3 and
+# nothing else, and this script's target directory is that same path -- so a
+# 3.12 fetch would land in a directory named for 3.13 and still be found under
+# a lie. Upstream also stopped publishing 3.10 (EOL). Widening this requires
+# widening the resolver in the SAME change: one contract, not two writers.
+case "$SERIES" in 3.13) ;; *)
+  err "fetch_python: REFUSE series $SERIES"
+  err "   OpenJarvis needs >=3.10,<3.14, but utils/openjarvis.sh resolves"
+  err "   vendor/python313 only, and upstream no longer publishes 3.10."
+  err "   Update that resolver in the same change before widening this."; exit 2 ;; esac
 
 if ! git -C "$REPO" check-ignore -q vendor/ 2>/dev/null; then
   err "fetch_python: REFUSE vendor/ is not gitignored"
@@ -89,8 +98,21 @@ if [ -x "$D/bin/python3" ] && [ -f "$D/PIN.json" ]; then
   PT="$(sed -n 's/.*"tag": *"\([^"]*\)".*/\1/p' "$D/PIN.json" | head -1)"
   PV="$(timeout 20 "$D/bin/python3" -c 'import sys;print("%d.%d"%sys.version_info[:2])' 2>/dev/null | tail -1 || true)"
   if [ "$PT" = "$TAG" ] && [ "$PV" = "$SERIES" ]; then
-    say "   already at $TAG, python $PV executes -- SKIP"
-    say "FETCH_PYTHON=READY"; exit 0
+    # D-176: earn READY on the SKIP path too. utils/fetch_browser.sh learned
+    # this in D-160: a pin records WHICH bytes landed, not that they still work
+    # HERE. The fresh-extract path already requires a usable pip; this path
+    # checked only tag and version, so a tree with a broken pip reported READY.
+    # MEASURED with a planted interpreter whose -m pip exits 1: rc 0, READY.
+    SP="$(timeout 60 "$D/bin/python3" -m pip --version 2>&1 | head -1 || true)"
+    case "$SP" in
+      pip*)
+        say "   already at $TAG, python $PV executes, $SP -- SKIP"
+        say "FETCH_PYTHON=READY"; exit 0 ;;
+      *)
+        err "fetch_python: REFUSE pinned tree has an unusable pip: ${SP:-no output}"
+        err "   Remedy: rm -rf $D then re-run to re-fetch the pinned archive."
+        say "FETCH_PYTHON=FAILED"; exit 1 ;;
+    esac
   fi
 fi
 if [ "$CHECK" -eq 1 ]; then
