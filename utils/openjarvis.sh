@@ -83,10 +83,29 @@ cmd_status(){
     say "        * a distro python3.13 package"
     prereq=1
   fi
-  if [ -x "$h/.venv/bin/jarvis" ]; then
-    say "   jarvis       : PRESENT at $h/.venv/bin/jarvis"
+  # D-180: assert the venv, not a filename. A venv built from the PROXY 3.14
+  # interpreter would have passed the old script-existence test. The package
+  # must IMPORT and report a version, on an interpreter inside <3.14,>=3.10.
+  local vp vv iv
+  vp="$h/.venv/bin/python"
+  if [ -x "$vp" ]; then
+    vv="$(env -u VIRTUAL_ENV -u PYTHONPATH PYTHONNOUSERSITE=1 "$vp" -c 'import sys;print("%d.%d"%sys.version_info[:2])' 2>/dev/null | tail -1)"
+    iv="$(env -u VIRTUAL_ENV -u PYTHONPATH PYTHONNOUSERSITE=1 "$vp" -c 'import importlib.metadata as m
+try: print(m.version("openjarvis"))
+except Exception: print("")' 2>/dev/null | tail -1)"
+    case "$vv" in
+      3.10|3.11|3.12|3.13)
+        if [ -n "$iv" ]; then
+          say "   openjarvis   : $iv on python $vv at $h/.venv"
+        else
+          say "   openjarvis   : venv python $vv but package NOT installed"; prereq=1
+        fi ;;
+      *) say "   openjarvis   : venv python ${vv:-UNKNOWN} is OUTSIDE <3.14,>=3.10"; prereq=1 ;;
+    esac
+    say "   jarvis script: $([ -x "$h/.venv/bin/jarvis" ] && echo PRESENT || echo ABSENT)"
   else
-    say "   jarvis       : ABSENT (not installed into $h/.venv)"
+    say "   openjarvis   : ABSENT (no venv at $h/.venv)"
+    say "      Remedy: bash utils/fetch_openjarvis.sh"
     prereq=1
   fi
   if url="$(edge_url)"; then

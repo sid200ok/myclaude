@@ -191,6 +191,7 @@ Corrections are marked in place; the LATEST marker governs.
 - **D-177** — Decoupling a derived count from a measured verdict, so the fix cannot recur.
 - **D-178** — A pin recorded in an ignored file is not a pin, and mkstemp silently chmods what it replaces.
 - **D-179** — The decoupled sentences updated independently, which is what they were for.
+- **D-180** — The install was aimed at the proxy interpreter, and a bare resolve would have downgraded into it.
 
 ---
 
@@ -8347,3 +8348,43 @@ config schema read from the installed package; payload.json and __pycache__ at t
 repo root have unmeasured provenance; an owner-pinned portable chromium; NVIDIA
 entitlement for cosmos3-nano; ACQUIRE=258 p95 (F-20); and the install/uninstall
 acceptance on a throwaway host, never this development box.
+---
+## D-180 -- The install was aimed at the proxy interpreter, and a bare resolve would have downgraded into it.
+Measured. fetch rc=0, SKIP=1, openjarvis selftest rc=0,
+status rc=0 token=READY, proxy litellm=1.100.0, openjarvis in proxy=ABSENT,
+build --check rc=0, tracked under vendor/openjarvis=0, for-commit rc=0.
+
+THE COMMAND TARGETED THE WRONG INTERPRETER. pip was run from the activated proxy
+venv, which is Python 3.14.4, and OpenJarvis declares Requires-Python <3.14,>=3.10.
+It failed with 'No matching distribution' -- the constraint doing its job. The
+danger is the near miss: pip's own available list showed the newest version 3.14
+CAN accept is 1.0.2, so omitting the pin would have silently DOWNGRADED into the
+runtime that carries litellm[proxy]==1.100.0. Two writers of one interpreter.
+
+ARRIVAL IS NOW A SEPARATE, LOCKED, IN-REPO VENV. utils/fetch_openjarvis.sh builds
+vendor/openjarvis/.venv from vendor/python313, REFUSES if the base or venv python
+realpaths into ./venv, unsets VIRTUAL_ENV/PYTHONPATH and sets PYTHONNOUSERSITE=1
+(D-113/D-141: activation does not select an interpreter). Version, extra and wheel
+sha256 come from a TRACKED openjarvis.lock.json; the resolved freeze is recorded
+there after install and used as constraints on later runs, so transitives are
+reproducible. --check is a dry run. READY is earned by IMPORT plus a version match
+on both the fresh and idempotent paths, never by a directory test.
+
+STATUS COULD HAVE LIED. It tested only for .venv/bin/jarvis, so a venv built from
+3.14 would have passed. It now asserts the venv's own version is inside the
+published range and that importlib.metadata reports the package; the console
+script is reported separately because the litellm-client use does not need it.
+Negative control: a planted 3.14 venv WITH a jarvis script is refused.
+
+ISOLATION IS ASSERTED, NOT ASSUMED. After the install the proxy venv still reports
+litellm 1.100.0 and openjarvis ABSENT, and build_config --check exits 0.
+
+STILL OPEN: the litellm engine config schema must be read from the INSTALLED
+package before any TOML is written -- the schema probe prints what it finds and
+invents nothing; the README counts and clone verdict need re-deriving after this
+commit adds tracked files; payload.json is TRACKED at the repo root with
+unmeasured provenance; an owner-pinned portable chromium; NVIDIA entitlement for
+cosmos3-nano; ACQUIRE=258 p95 (F-20); and the install/uninstall acceptance on a
+throwaway host, never this development box.
+
+DELIVERED: OpenJarvis arrives in its OWN in-repo venv on the pinned 3.13, the proxy runtime is provably untouched, and status asserts the venv rather than a filename.
