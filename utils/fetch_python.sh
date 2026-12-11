@@ -45,7 +45,7 @@ for a in "$@"; do
   case "$a" in
     --check)  CHECK=1 ;;
     --latest) LATEST=1 ;;
-    -h|--help) sed -n '2,38p' "$0"; exit 0 ;;
+    -h|--help) awk 'NR==1{next} /^# ={10,}/{n++; next} n==1{print} n>=2{exit}' "$0"; exit 0 ;;
     *) err "fetch_python: unknown arg: $a"; exit 2 ;;
   esac
 done

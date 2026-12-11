@@ -539,6 +539,28 @@ else
     fi
   fi
 fi
+# D-186: --help must print the HEADER ONLY, and must reach the EXIT contract.
+# TWO boundaries, because a typed line range failed in BOTH directions:
+# fetch_openjarvis and openjarvis TRUNCATED before '# EXIT', while fetch_python
+# OVERSHOT and printed four code lines (last: LOCK="$REPO/python.lock.json").
+# A one-sided check called that True. The ranges are now DERIVED from the header
+# terminator; this row asserts comment-only output AND the EXIT line. It reads
+# ANOTHER tool's stdout, so it cannot self-match.
+_hn=0; _hx=0; _hc=0
+for _t in utils/fetch_python.sh utils/fetch_openjarvis.sh utils/openjarvis.sh utils/openjarvis_run.sh; do
+  [ -f "$_t" ] || continue
+  _hn=$((_hn+1))
+  _ho="$(bash "$_t" --help 2>/dev/null || true)"
+  printf '%s\n' "$_ho" | grep -q '^# EXIT' || _hx=$((_hx+1))
+  if printf '%s\n' "$_ho" | grep -vE '^(#|$)' | grep -q .; then _hc=$((_hc+1)); fi
+done
+if [ "$_hn" -eq 0 ]; then
+  skip "provider tools absent; help completeness not measurable"
+elif [ "$_hx" -eq 0 ] && [ "$_hc" -eq 0 ]; then
+  ok "provider help is header-only and reaches EXIT ($_hn tools)"
+else
+  bad "provider help: $_hx missing EXIT, $_hc leaking non-comment lines (of $_hn)"
+fi
 printf 'VERIFY ok=%s fail=%s unknown=%s skip=%s\n' "$OK" "$FAIL" "$UNK" "$SKIP"
 if [ "$FAIL" -gt 0 ]; then printf 'VERIFY=FAIL\n'; exit 1; fi
 if [ "$UNK"  -gt 0 ]; then printf 'VERIFY=UNKNOWN\n'; exit 3; fi
