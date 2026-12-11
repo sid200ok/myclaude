@@ -27,8 +27,10 @@
 #       question. `releases` below classifies with packaging.version and reports
 #       UNKNOWN when it cannot. Nothing here asserts a class it did not measure.
 #
-# NOT OBSERVED: the config.toml schema for the litellm engine. It is dumped from
-# the INSTALLED package by `schema`, never invented.
+# D-183: the schema IS observed. _HOST_MAP["litellm"]=None and _make_engine
+# passes ONLY default_model, so api_base and the key come from the ENV.
+# utils/openjarvis_run.sh is the ONE writer of config.toml and the ONE
+# place that supplies that env. `schema` still dumps the installed package.
 #
 # EXIT 0 ready | 1 prerequisite missing | 2 usage | 3 UNKNOWN or partial
 # =============================================================================
@@ -127,8 +129,9 @@ except Exception: print("")' 2>/dev/null | tail -1)"
   say "   api key      : $(key_state)   (LITELLM_MASTER_KEY, value never shown)"
   say "   models       : claude-opus-5-5 / claude-sonnet-5-5 / claude-haiku-5-5"
   say "   upstream     : NVIDIA NIM via the existing .env keys -- no new credential"
-  say "   NOTE: the litellm engine config schema is NOT OBSERVED. Run schema"
-  say "         once a jarvis venv exists; it is read from the package."
+  say "   wiring       : config=engine+model; base/key from ENV (measured)"
+  say "   configure    : bash utils/openjarvis_run.sh configure"
+  say "   prove        : bash utils/openjarvis_run.sh prove   (one live call)"
   # D-172: a DEFINITE finding outranks an UNKNOWN, as in verify.sh.
   if [ "$prereq" -eq 1 ]; then say "OPENJARVIS=PREREQ"; return 1; fi
   if [ "$unknown" -eq 1 ]; then say "OPENJARVIS=UNKNOWN"; return 3; fi
