@@ -284,18 +284,18 @@ verifies the digest, and extracts a baseline `x86_64-unknown-linux-gnu`
 nothing outside the repo. The tag, asset and **sha256** live in the TRACKED
 `python.lock.json`, so a fresh clone reproduces the same interpreter; `--latest`
 is the explicit upgrade and rewrites that lock, which you then commit. With a
-lock present `gh` is not needed. The proxy `venv` is **3.14** and must not be
-reused for OpenJarvis — activating it does not satisfy the `<3.14` prerequisite.
-`--check` rehearses it without writing. `bin/python3`
-there is a **symlink**, so discovery accepts links and proves the tree by
-running it and requiring a usable `pip`.
+lock present `gh` is not needed. `--check` rehearses the fetch without writing.
+`bin/python3` there is a **symlink**, so discovery accepts links and proves the
+tree by running it and requiring a usable `pip`. The proxy `venv` is **3.14** and
+must not be reused for OpenJarvis — activating it does not satisfy the `<3.14`
+prerequisite.
 
 A **definite** finding outranks an unknown: with no interpreter *and* no
 published port the verdict is `PREREQ`, not `UNKNOWN`. A partial schema dump
 returns **3**, never the ready code — asserted on the import-success path too,
 with a negative control that fails if that exit is removed.
 
-**Installed, not yet configured.** `utils/fetch_openjarvis.sh` builds
+**Arrival is digest-verified.** `utils/fetch_openjarvis.sh` builds
 `vendor/openjarvis/.venv` from `vendor/python313`, downloads the pinned wheel and
 **compares its sha256** to `openjarvis.lock.json` before installing that verified
 file. Transitives are version-constrained by the recorded freeze — they are **not**
@@ -668,9 +668,9 @@ utils/edge_state.sh                   # disk == bound == answering == state file
 **PROVEN:** 1..N keys end to end — the collector accepts 1, 3 and 6; the assembler
 built 24 / 44 / 74 deployments with ceilings 14 / 42 / 84, and N=6 is byte-identical
 to the shipped config. A fresh clone of the pushed tree carries everything the
-installer's acceptance gate needs: **820 tracked files with 56 executable bits**
-intact — derived from the index at this commit. Clone acceptance is measured SEPARATELY and names its own commit: at `7497d34`
-a fresh clone held 820 tracked files with 56 executable bits and
+installer's acceptance gate needs: **821 tracked files with 57 executable bits**
+intact — derived from the index at this commit. Clone acceptance is measured SEPARATELY and names its own commit: at `c258b64`
+a fresh clone held 821 tracked files with 57 executable bits and
 `install.sh --selftest` returned `[SELFTEST] PASS`.
 The count and the verdict are deliberately separate sentences, so updating a
 count can never re-assert a test that was not re-run.
@@ -728,7 +728,7 @@ myclaude/
 │   ├── probe_vision_routing.py   # unguessable-number vision gate
 │   ├── assert_zero_tolerance.py  # streaming + thinking on every path
 │   └── guard_forensics.py        # guard.log generation analysis
-└── utils/                # 26 shell tools
+└── utils/                # 27 shell tools
     ├── keys.sh           # ONE writer for key count, collection, validation, plan
     ├── recall.py         # local memory recall (stdlib only)
     ├── python.sh         # ONE interpreter decision (no user-site shadowing)
@@ -746,6 +746,7 @@ myclaude/
     ├── route_inspector.py # READ-ONLY: which live group a message maps to
     ├── fetch_python.sh   # ONE writer for a pinned portable CPython (in-repo)
     ├── openjarvis.sh     # OpenJarvis provider status (MyClaude is its endpoint)
+    ├── openjarvis_run.sh # ONE writer for OpenJarvis config + the edge wiring
     ├── fetch_openjarvis.sh # ONE writer for OpenJarvis arrival (digest-verified)
     ├── nvidia_video.py   # Cosmos3-Nano client AND entitlement classifier
     ├── public_gate.py    # streams every git object; reports live creds in history
