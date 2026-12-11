@@ -195,6 +195,7 @@ Corrections are marked in place; the LATEST marker governs.
 - **D-181** — A digest recorded and never compared, and READY that meant only installed.
 - **D-182** — The document states the limit of the guarantee; the gate must read prose, not lines.
 - **D-183** — The gate demanded deletion of a correct diagnostic, and the control never reached its target.
+- **D-184** — The writer was wrong and the gate was right: a document-wide guard skipped a tree-scoped insertion.
 
 ---
 
@@ -8519,3 +8520,49 @@ owner-pinned portable chromium; NVIDIA entitlement for cosmos3-nano; ACQUIRE=258
 p95 (F-20); and the install/uninstall acceptance on a throwaway host.
 
 DELIVERED: OpenJarvis is configured and one live call answers through the edge, the run contract is tested, and the correct conditional diagnostic survives.
+---
+## D-184 -- The writer was wrong and the gate was right: a document-wide guard skipped a tree-scoped insertion.
+Measured. runner tree lines=1, stale heading=0, new heading=1,
+raw paragraph break=1, --check attached to the fetch=1.
+utils=27, tracked=821, exec=57, README agrees with the index=1.
+openjarvis_run selftest rc=0, proxy litellm=1.100.0, for-commit rc=0.
+
+EVERY PRIOR FAILURE WAS AN INSTRUMENT; THIS ONE WAS THE WRITER. The property is
+'the runner has a line in the file-structure tree'. The insertion was guarded by
+a substring test over the WHOLE document, and the same patcher had already added
+six prose and code-fence mentions of that name. The guard was therefore false, the
+tree line was never written, and the gate -- which measured the tree -- correctly
+refused. A guard must be scoped to the property it protects, not to a wider
+population that happens to contain the same token.
+
+THE DOCUMENT HELD TWO CONFIGURATION STATES. One paragraph said the package is
+INSTALLED and CONFIGURED and a live call answers through the edge; a bold heading
+below it still said 'Installed, not yet configured'. Both describe the same thing.
+The heading now names what its own paragraph proves -- arrival is digest-verified
+-- and the configuration state is stated once, where it was measured.
+
+THE STRUCTURE CHECK MUST NOT NAME CONTENT IT DOES NOT OWN. It counted
+'removed.\n\n**Installed', so renaming the heading would have failed a correct
+edit. It now asserts the BREAK before the next bold heading, independent of the
+heading words. Prose keeps a normalized instrument, structure keeps a raw one,
+and neither hardcodes a label another change is free to rewrite.
+
+A HALF-FINISHED REPAIR IS STILL A DEFECT. D-183 removed a duplicated phrase but
+left '--check rehearses it without writing' attached to the proxy-venv caveat
+instead of the fetch it describes. The sentence is moved back to its subject.
+
+PARTIAL LISTING IS BY DESIGN, NOT A GAP. Five other tracked utils have no tree
+line and the tree ends with an ellipsis, so asserting that every tracked util is
+named would be an impossible target. The comparison that produced 33 names against
+31 tracked utils also mixed populations: the tree lists models/ and tests/ files
+too. Only the runner line is asserted.
+
+NO COUNT MOVES. This commit adds no tracked file, so utils, tracked and exec cannot
+drift, and the clone verdict names the commit it measured rather than claiming
+currency. That is the decoupling D-177 built, used as intended.
+
+STILL OPEN: an owner-pinned portable chromium; NVIDIA entitlement for cosmos3-nano;
+ACQUIRE=258 p95 (F-20); and the install/uninstall acceptance on a throwaway host,
+never this development box.
+
+DELIVERED: the runner is named where the property lives, the document states one configuration state, and the structure check no longer names the heading.
