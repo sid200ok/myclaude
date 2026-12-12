@@ -199,6 +199,7 @@ Corrections are marked in place; the LATEST marker governs.
 - **D-185** — A rehearsal called a dry run: --check creates a venv, and only the claim was wrong.
 - **D-186** — A typed help range failed in BOTH directions, and my replacement string was malformed.
 - **D-187** — I wrote a measurement I never took, and two metrics counted the wrong population.
+- **D-188** — An inference I published as a finding, and a gate that passed on empty output.
 
 ---
 
@@ -8652,6 +8653,12 @@ never this development box.
 DELIVERED: help ranges are derived from the header terminator, and one permanent row asserts BOTH boundaries -- comment-only output and the EXIT contract.
 ---
 ## D-187 -- I wrote a measurement I never took, and two metrics counted the wrong population.
+QUALIFIED BY D-188. This entry says typed ranges were counted 'including ranges
+used for PARSING'. MEASURED directly: sed ranges outside help arms = NONE. The
+methodological point stands -- a file-wide count is a wider population than the
+help arm -- but the asserted instance does not exist, and this entry prints
+'none' while its prose claims otherwise. The instance is withdrawn.
+
 Measured. header-readers=13, EXIT-documenting=12, missing EXIT=0,
 leaking code=0, HELP arms still typed=0, scoped row=1, block-extractor tools=13.
 sed ranges OUTSIDE help arms: none.
@@ -8701,3 +8708,46 @@ ACQUIRE=258 p95 (F-20); and the install/uninstall acceptance on a throwaway host
 never this development box.
 
 DELIVERED: one shape-independent extractor for every help arm, EXIT asserted only where it is documented, and the gate's population derived.
+---
+## D-188 -- An inference I published as a finding, and a gate that passed on empty output.
+Measured. row population/documenting=13/12, anti-vacuity floor=1, self-exclusion left=0.
+header readers=13, sed ranges outside help=0, smallest comment payload=25 lines.
+fetch rc=0, SKIP=1, openjarvis_run selftest=0, browser selftest=0, proxy litellm=1.100.0.
+utils=27, tracked=821, exec=57, README agrees=1, for-commit rc=0.
+
+AN INFERENCE PUBLISHED AS A MEASUREMENT, SECOND INSTANCE. D-187 claimed the
+file-wide sed count included ranges used for PARSING, inferred from a count of
+four against three typed help arms. Direct measurement: sed ranges OUTSIDE help
+arms = NONE. The general rule is right -- count the population the property lives
+in -- but the example was invented to explain a discrepancy I never resolved.
+It is qualified in place above. Two turns ago I fabricated a header shape; this
+is the same failure in a softer form, and both were caught only by measuring.
+
+THE ROW COULD PASS ON NOTHING. For a reader that does not document '# EXIT',
+both assertions are satisfiable by EMPTY output: there is no non-comment line to
+leak, and the EXIT test is skipped entirely. Evaluated on the predicate itself:
+empty help PASSES. edge_state.sh is the only non-documenting reader, so the one
+tool where an empty help mattered was the one tool the row could not judge. A
+minimum comment payload now applies to EVERY reader; the floor of five is far
+below the smallest measured header, so it cannot fail an honest one. Control:
+raising the floor to 9999 makes the row fail with the short count named.
+
+SELF-EXCLUSION OUTLIVED ITS REASON. The comment said recursion; MEASURED, --help
+returns 0 immediately and now ends with an explicit exit before any gate runs.
+Excluding self left verify.sh's own help ungated by anything. It is included, so
+the population is every reader, and the two counts printed are readers and
+EXIT-documenting readers rather than a number minus one for an unstated reason.
+
+NO COUNT MOVES. Two files are MODIFIED and none added, so utils, tracked and exec
+cannot drift, and the clone verdict keeps naming the commit it measured.
+
+THE HELP CLASS IS CLOSED. Every reader uses one shape-independent extractor, no
+typed help range remains, the population is derived and scoped, and both the
+vacuity floor and the discovery floor are falsifiable. Next work is the product
+parameter ACQUIRE=258 p95 (F-20), not more tooling hygiene.
+
+STILL OPEN: ACQUIRE=258 p95 (F-20); the install/uninstall acceptance on a throwaway
+host, never this development box; an owner-pinned portable chromium; NVIDIA
+entitlement for cosmos3-nano; and the --https versus loopback policy decision.
+
+DELIVERED: the help row judges every reader including itself, and an empty help can no longer pass a non-documenting tool.
