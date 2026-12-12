@@ -546,15 +546,13 @@ fi
 # A one-sided check called that True. The ranges are now DERIVED from the header
 # terminator; this row asserts comment-only output AND the EXIT line. It reads
 # ANOTHER tool's stdout, so it cannot self-match.
-_hn=0; _he=0; _hx=0; _hc=0
+_hn=0; _he=0; _hx=0; _hc=0; _hs=0
 # D-187: DERIVED and SCOPED population. TWO help mechanisms exist: a header
 # reader (awk/sed over "$0") and a usage() heredoc. Comment-only output is the
 # header reader's contract; heredoc tools print plain text BY DESIGN. Only
-# branches that reference "$0" are judged. Self is excluded to avoid recursion.
-_hself="utils/$(basename -- "${BASH_SOURCE[0]}")"
+# branches that reference "$0" are judged. Self is INCLUDED: --help exits 0 before any gate runs, so it cannot recurse.
 for _t in utils/*.sh; do
   [ -f "$_t" ] || continue
-  [ "$_t" = "$_hself" ] && continue
   grep -q -- '--help)' "$_t" || continue
   grep -E -- '--help\)' "$_t" | grep -q '"\$0"' || continue
   _hn=$((_hn+1))
@@ -568,13 +566,20 @@ for _t in utils/*.sh; do
     printf '%s\n' "$_ho" | grep -q '^# EXIT' || _hx=$((_hx+1))
   fi
   if printf '%s\n' "$_ho" | grep -vE '^[[:space:]]*(#|$)' | grep -q .; then _hc=$((_hc+1)); fi
+  # D-188: ANTI-VACUITY. A reader that does NOT document '# EXIT' passes both
+  # tests above on EMPTY output: no leak, and the EXIT test is skipped. Measured
+  # on the predicate itself. edge_state.sh is the only non-documenting reader,
+  # so an empty help there would have been reported OK. Require a minimum
+  # comment payload; the floor is far below the smallest measured header.
+  _hl=$(printf '%s\n' "$_ho" | grep -cE '^[[:space:]]*#' || true)
+  [ "$_hl" -ge 5 ] || _hs=$((_hs+1))
 done
 if [ "$_hn" -lt 4 ]; then
   bad "provider help population only $_hn (floor 4) -- discovery broke"
-elif [ "$_hx" -eq 0 ] && [ "$_hc" -eq 0 ]; then
-  ok "provider help comment-only ($_hn tools); EXIT reached ($_he documenting)"
+elif [ "$_hx" -eq 0 ] && [ "$_hc" -eq 0 ] && [ "$_hs" -eq 0 ]; then
+  ok "provider help comment-only, >=5 lines ($_hn tools); EXIT reached ($_he documenting)"
 else
-  bad "provider help: $_hx of $_he EXIT-documenting missing it; $_hc of $_hn leak code"
+  bad "provider help: $_hx of $_he missing EXIT; $_hc leak code; $_hs under 5 lines (of $_hn)"
 fi
 printf 'VERIFY ok=%s fail=%s unknown=%s skip=%s\n' "$OK" "$FAIL" "$UNK" "$SKIP"
 if [ "$FAIL" -gt 0 ]; then printf 'VERIFY=FAIL\n'; exit 1; fi
