@@ -241,6 +241,6 @@ case "${1:-doctor}" in
   cdp-command) shift; cmd_cdp_command "$@" ;;
   doctor)      shift; cmd_doctor "$@" ;;
   selftest)    shift; cmd_selftest "$@" ;;
-  -h|--help)   sed -n '2,52p' "$0" ;;
+  -h|--help) awk 'NR==1{next} /^[[:space:]]*#/{print;next} /^[[:space:]]*$/{print;next} {exit}' "$0"; exit 0 ;;
   *) warn "browser: unknown command: $1"; exit 2 ;;
 esac

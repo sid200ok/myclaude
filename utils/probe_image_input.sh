@@ -77,7 +77,7 @@ while [ $# -gt 0 ]; do
                   # "--quiet". Only --models had the flag guard; --save had none.
                   case "$2" in --*) printf 'probe: --save needs PATH, got %s\n' "$2" >&2; exit 2 ;; esac
                   SAVE="$2"; shift 2 ;;
-    -h|--help)    sed -n '2,33p' "$0"; exit 0 ;;
+    -h|--help) awk 'NR==1{next} /^[[:space:]]*#/{print;next} /^[[:space:]]*$/{print;next} {exit}' "$0"; exit 0 ;;
     *) printf 'probe: unknown arg: %s\n' "$1" >&2; exit 2 ;;
   esac
 done

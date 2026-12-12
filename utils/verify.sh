@@ -73,7 +73,7 @@ while [ $# -gt 0 ]; do
       [ "$#" -ge 2 ] || { printf 'verify: --allow-untracked needs a PATH\n' >&2; exit 2; }
       case "$2" in --*) printf 'verify: --allow-untracked needs a PATH, got %s\n' "$2" >&2; exit 2 ;; esac
       ALLOW+=("$2"); shift 2 ;;
-    -h|--help)  sed -n '2,34p' "$0"; exit 0 ;;
+    -h|--help) awk 'NR==1{next} /^[[:space:]]*#/{print;next} /^[[:space:]]*$/{print;next} {exit}' "$0"; exit 0 ;;
     *) printf 'verify: unknown arg: %s\n' "$1" >&2; exit 2 ;;
   esac
 done
@@ -546,20 +546,35 @@ fi
 # A one-sided check called that True. The ranges are now DERIVED from the header
 # terminator; this row asserts comment-only output AND the EXIT line. It reads
 # ANOTHER tool's stdout, so it cannot self-match.
-_hn=0; _hx=0; _hc=0
-for _t in utils/fetch_python.sh utils/fetch_openjarvis.sh utils/openjarvis.sh utils/openjarvis_run.sh; do
+_hn=0; _he=0; _hx=0; _hc=0
+# D-187: DERIVED and SCOPED population. TWO help mechanisms exist: a header
+# reader (awk/sed over "$0") and a usage() heredoc. Comment-only output is the
+# header reader's contract; heredoc tools print plain text BY DESIGN. Only
+# branches that reference "$0" are judged. Self is excluded to avoid recursion.
+_hself="utils/$(basename -- "${BASH_SOURCE[0]}")"
+for _t in utils/*.sh; do
   [ -f "$_t" ] || continue
+  [ "$_t" = "$_hself" ] && continue
+  grep -q -- '--help)' "$_t" || continue
+  grep -E -- '--help\)' "$_t" | grep -q '"\$0"' || continue
   _hn=$((_hn+1))
   _ho="$(bash "$_t" --help 2>/dev/null || true)"
-  printf '%s\n' "$_ho" | grep -q '^# EXIT' || _hx=$((_hx+1))
-  if printf '%s\n' "$_ho" | grep -vE '^(#|$)' | grep -q .; then _hc=$((_hc+1)); fi
+  # D-187: EXIT asserted only where documented. edge_state.sh documents its
+  # exits as '#   Exit 0 = ...' and has NO '# EXIT' line; demanding one could
+  # never pass. Both populations are printed so a tool that LOSES its EXIT line
+  # shows up as a move between them, not a silent pass.
+  if grep -q '^# EXIT' "$_t"; then
+    _he=$((_he+1))
+    printf '%s\n' "$_ho" | grep -q '^# EXIT' || _hx=$((_hx+1))
+  fi
+  if printf '%s\n' "$_ho" | grep -vE '^[[:space:]]*(#|$)' | grep -q .; then _hc=$((_hc+1)); fi
 done
-if [ "$_hn" -eq 0 ]; then
-  skip "provider tools absent; help completeness not measurable"
+if [ "$_hn" -lt 4 ]; then
+  bad "provider help population only $_hn (floor 4) -- discovery broke"
 elif [ "$_hx" -eq 0 ] && [ "$_hc" -eq 0 ]; then
-  ok "provider help is header-only and reaches EXIT ($_hn tools)"
+  ok "provider help comment-only ($_hn tools); EXIT reached ($_he documenting)"
 else
-  bad "provider help: $_hx missing EXIT, $_hc leaking non-comment lines (of $_hn)"
+  bad "provider help: $_hx of $_he EXIT-documenting missing it; $_hc of $_hn leak code"
 fi
 printf 'VERIFY ok=%s fail=%s unknown=%s skip=%s\n' "$OK" "$FAIL" "$UNK" "$SKIP"
 if [ "$FAIL" -gt 0 ]; then printf 'VERIFY=FAIL\n'; exit 1; fi

@@ -350,6 +350,6 @@ case "${1:-help}" in
   validate) shift; cmd_validate "$@" ;;
   plan)     shift; cmd_plan "$@" ;;
   collect)  shift; cmd_collect "$@" ;;
-  help|-h|--help) sed -n '2,46p' "$0" ;;
+  help|-h|--help) awk 'NR==1{next} /^[[:space:]]*#/{print;next} /^[[:space:]]*$/{print;next} {exit}' "$0"; exit 0 ;;
   *) warn "keys: unknown command: $1"; exit 2 ;;
 esac

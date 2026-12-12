@@ -74,7 +74,7 @@ for a in "$@"; do
   case "$a" in
     --json)  MODE=json ;;
     --quiet) MODE=quiet ;;
-    -h|--help) awk 'NR>1{if(/^set -/)exit; print}' "$0"; exit 0 ;;
+    -h|--help) awk 'NR==1{next} /^[[:space:]]*#/{print;next} /^[[:space:]]*$/{print;next} {exit}' "$0"; exit 0 ;;
     *) printf '%s\n' "unknown arg: $a" >&2; exit 2 ;;
   esac
 done

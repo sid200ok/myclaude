@@ -53,7 +53,7 @@ while [ $# -gt 0 ]; do
                  printf '      behavioural gate this tool exists to enforce. If verify\n' >&2
                  printf '      reports UNKNOWN, run: sudo -v   then re-run ship.\n' >&2
                  exit 2 ;;
-    -h|--help)   sed -n '2,30p' "$0"; exit 0 ;;
+    -h|--help) awk 'NR==1{next} /^[[:space:]]*#/{print;next} /^[[:space:]]*$/{print;next} {exit}' "$0"; exit 0 ;;
     *) printf 'ship: unknown arg: %s\n' "$1" >&2; exit 2 ;;
   esac
 done

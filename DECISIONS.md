@@ -198,6 +198,7 @@ Corrections are marked in place; the LATEST marker governs.
 - **D-184** — The writer was wrong and the gate was right: a document-wide guard skipped a tree-scoped insertion.
 - **D-185** — A rehearsal called a dry run: --check creates a venv, and only the claim was wrong.
 - **D-186** — A typed help range failed in BOTH directions, and my replacement string was malformed.
+- **D-187** — I wrote a measurement I never took, and two metrics counted the wrong population.
 
 ---
 
@@ -8649,3 +8650,54 @@ ACQUIRE=258 p95 (F-20); and the install/uninstall acceptance on a throwaway host
 never this development box.
 
 DELIVERED: help ranges are derived from the header terminator, and one permanent row asserts BOTH boundaries -- comment-only output and the EXIT contract.
+---
+## D-187 -- I wrote a measurement I never took, and two metrics counted the wrong population.
+Measured. header-readers=13, EXIT-documenting=12, missing EXIT=0,
+leaking code=0, HELP arms still typed=0, scoped row=1, block-extractor tools=13.
+sed ranges OUTSIDE help arms: none.
+fetch rc=0, SKIP=1, openjarvis_run selftest=0, browser selftest=0, keys validate=0, proxy litellm=1.100.0.
+utils=27, tracked=821, exec=57, README agrees=1, for-commit rc=0.
+
+A FABRICATED MEASUREMENT, NAMED AND WITHDRAWN. The previous version of this entry
+said edge_state.sh had a different header shape with zero '# =====' rules and that
+its help printed NOTHING. MEASURED: rules=2 and 65 output lines, leaks=0. Its help
+was never empty. helpEXIT=0 only because it documents exits as '#   Exit 0 = ...'
+and has no '# EXIT' line at all. I stated an expected number as if it were observed,
+then wrote it into the ledger. The claim is withdrawn; the real finding is the
+impossible target below, which the bytes do support.
+
+THE REGEX REFUSED A VALID PRODUCT. The writer matched only '-h|--help)' and
+'--help)'. keys.sh dispatches 'help|-h|--help)' -- three aliases -- so it counted
+zero arms and the two-phase writer refused, writing nothing. The refusal was
+correct behaviour on a wrong premise. The pattern now accepts any alias list
+ending in --help), so a legitimate multi-alias dispatch is not mistaken for a
+missing one.
+
+TWO METRICS COUNTED A WIDER POPULATION THAN THE PROPERTY. 'Typed ranges left'
+counted files containing ANY sed -n 'N,Mp', including ranges used for PARSING;
+asserting zero would have demanded deleting working code. It is now counted
+inside the HELP ARM only. And the EXIT requirement is asserted only for tools
+that document '# EXIT', with both populations printed so a tool that loses the
+line shows up as a move between them rather than a silent pass.
+
+ONE EXTRACTOR, DEFINED BY WHAT THE HEADER IS. The rule-counting awk was MEASURED
+working on all readers (rules=2 each), so replacing it is robustness, not a live
+fix. The header is the leading comment block: print comments and blanks from line
+two, stop at the first code line. No line numbers, no rule count, no {n,m} interval
+-- which also retires the gawk-only portability caveat. The leak test tolerates
+indented comments so an honest header is not called code.
+
+WHAT WORKED. Two-phase validation refused without touching a file, after an
+earlier version half-applied three. The control asserts the mutation applied,
+runs a POSITIVE arm first, and narrows the glob in a /tmp copy with the repo
+pinned; the floor row fails with its cause named. edge_state --quiet rc=3 is
+UNKNOWN on a cold sudo cache, which is its documented contract, not a defect.
+
+NO COUNT MOVES. Files are MODIFIED and none added, so utils, tracked and exec
+cannot drift, and the clone verdict keeps naming the commit it measured.
+
+STILL OPEN: an owner-pinned portable chromium; NVIDIA entitlement for cosmos3-nano;
+ACQUIRE=258 p95 (F-20); and the install/uninstall acceptance on a throwaway host,
+never this development box.
+
+DELIVERED: one shape-independent extractor for every help arm, EXIT asserted only where it is documented, and the gate's population derived.
