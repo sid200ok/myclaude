@@ -34,7 +34,7 @@ for a in "$@"; do
   case "$a" in
     --check) CHECK=1 ;;
     obscura|chromium) TARGET="$a" ;;
-    -h|--help) sed -n '2,26p' "$0"; exit 0 ;;
+    -h|--help) awk 'NR==1{next} /^[[:space:]]*#/{print;next} /^[[:space:]]*$/{print;next} {exit}' "$0"; exit 0 ;;
     *) err "fetch_browser: unknown arg: $a"; exit 2 ;;
   esac
 done

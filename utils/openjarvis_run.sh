@@ -247,6 +247,6 @@ case "${1:-configure}" in
   prove)     shift; cmd_prove "$@" ;;
   run)       shift; cmd_run "$@" ;;
   selftest)  shift; cmd_selftest "$@" ;;
-  -h|--help) awk 'NR==1{next} /^# ={10,}/{n++; next} n==1{print} n>=2{exit}' "$0" ;;
+  -h|--help) awk 'NR==1{next} /^[[:space:]]*#/{print;next} /^[[:space:]]*$/{print;next} {exit}' "$0"; exit 0 ;;
   *) err "openjarvis_run: unknown command: $1"; exit 2 ;;
 esac

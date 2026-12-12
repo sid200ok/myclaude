@@ -104,7 +104,7 @@ while [ $# -gt 0 ]; do
       [ "$#" -ge 2 ] || { printf 'stream_probe: %s needs a value\n' "$1" >&2; exit 2; }
       case "$2" in --*) printf 'stream_probe: %s needs a value, got %s\n' "$1" "$2" >&2; exit 2 ;; esac
       RB="$2"; shift 2 ;;
-    -h|--help)    sed -n '2,40p' "$0"; exit 0 ;;
+    -h|--help) awk 'NR==1{next} /^[[:space:]]*#/{print;next} /^[[:space:]]*$/{print;next} {exit}' "$0"; exit 0 ;;
     *) printf 'unknown arg: %s\n' "$1" >&2; exit 2 ;;
   esac
 done

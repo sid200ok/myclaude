@@ -39,7 +39,7 @@ REPO="${MYCLAUDE_REPO_DIR:-$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd
 WRITERS=("install.sh" "myclaude.sh")
 
 case "${1:-}" in
-  -h|--help) sed -n '2,30p' "$0"; exit 0 ;;
+  -h|--help) awk 'NR==1{next} /^[[:space:]]*#/{print;next} /^[[:space:]]*$/{print;next} {exit}' "$0"; exit 0 ;;
   "") : ;;
   *) printf 'unknown arg: %s\n' "$1" >&2; exit 2 ;;
 esac
