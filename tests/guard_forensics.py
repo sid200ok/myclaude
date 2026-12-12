@@ -107,6 +107,13 @@
 #         only by 'from __future__ import annotations' -- which also proves the
 #         module has never been linted or introspected.  Fixed.
 #
+#  F-17  scanned_lines WAS ZERO ON THE DEFAULT PATH. F-14 split 'scanned' (off
+#        disk) from 'examined' (parsed + unparsed) but incremented scanned only
+#        inside the --tail-lines branch. MEASURED: default scanned=0 examined=
+#        10639; with --tail-lines 20000 scanned=10639. A coverage-honesty defect
+#        in the tool whose purpose is coverage honesty, created by the fix for
+#        the previous coverage-honesty defect. Both paths now count.
+#
 # F-12  RETRACTED.  v2.1 was drafted claiming "guard_forensics leaves time/date
 #       None even when it could read a time".  THAT WAS WRONG, and reading the
 #       real file disproves it:
@@ -119,7 +126,7 @@
 #       a confident claim about a file you have not read.  Callers must read
 #       'started_at'.
 #
-# NOT FIXED IN v2.1, RECORDED SO IT IS NOT LOST:
+# F-16 RESOLVED (below). THE ORIGINAL NOTE IS KEPT FOR PROVENANCE:
 #   F-16  With F-11 resolved, a freshly rotated guard.log holds only 'module
 #         loaded' lines and zero traffic, so live.percentiles() is empty and
 #         C8/D-17 sizing is permanently unprovable on this box.  The fix is to
@@ -129,6 +136,16 @@
 #         instruction in that branch -- v2.0 said "widen --tail-lines", which
 #         cannot help a 2-line live file, and telling an operator to do the
 #         impossible is a defect created by F-11's own fix.
+#         RESOLVED: history_sizing() selects the newest HISTORY generation that
+#         carries slow-OK samples, prefers one whose (cap, acquire_timeout,
+#         max_hold) world matches live, and reports the burst-30 estimate as a
+#         WARNING plus a separate JSON block. It emits no finding, so it cannot
+#         change the exit code: history informs, live decides. The estimate is
+#         labelled HISTORY-DERIVED wherever it is printed.
+#
+#         CITATION CORRECTION: this item is F-16. Session summaries repeatedly
+#         called it 'F-20', a number that appears nowhere in this file. See
+#         DECISIONS.md D-189.
 #
 # EXIT CODES (this is a gate, not a report)
 #   0  clean       no key material; live generation 0 drift / 0 reclaims /
@@ -341,6 +358,7 @@ class Report:
     findings: List[str] = field(default_factory=list)
     warnings: List[str] = field(default_factory=list)
     hold_margin_used: float = 0.8                             # F-2
+    history_sizing: Dict[str, Any] = field(default_factory=dict)  # F-16
 
 
 # --------------------------------------------------------------------------- #
@@ -502,6 +520,13 @@ def parse_stream(fh, path: str, rep: Report, gens: List[Generation],
         buf = list(tail)
     else:
         buf = list(fh)
+        # F-17: scanned_lines was incremented ONLY in the bounded branch, so the
+        # DEFAULT whole-file read reported scanned=0 with examined=10639 -- lines
+        # examined that were allegedly never read. MEASURED both ways before the
+        # fix. This is F-14's own class (coverage honesty) reintroduced by F-14's
+        # fix. len(buf) is every line off disk, blanks included, exactly as the
+        # bounded branch counts them, so the two modes are now comparable.
+        rep.scanned_lines += len(buf)
 
     cur: Optional[Generation] = None
     for raw in buf:
@@ -621,6 +646,58 @@ def check_journal(rep: Report, unit: str, lines: int) -> None:
         if any(s in ln for s in ("Read-only file system", "Errno 30", "Out of memory",
                                  "oom-kill", "Killed process", "Errno 12")):
             rep.journal_failures.append("MEM/EROFS: " + ln.strip()[:160])
+
+
+def history_sizing(rep: Report, live: Optional[Generation],
+                   hist_gens: List[Generation]) -> None:
+    """F-16 RESOLVED: size from HISTORY, labelled as history, never as a verdict.
+
+    F-11 made the live file authoritative. Its consequence, recorded as F-16, is
+    that a freshly rotated guard.log carries no traffic, so C8/D-17 sizing is
+    permanently unprovable on a quiet box. The archive DOES carry samples.
+
+    The rule that keeps F-11 intact: history may INFORM, never DECIDE. A finding
+    is a verdict (exit 1), so this emits a WARNING and a separate JSON block only.
+    Nothing here can change the exit code or a live number.
+
+    Selection is DERIVED: candidates are history generations that actually carry
+    slow-OK samples; one whose (cap, acquire_timeout, max_hold) world equals the
+    live world is preferred, because sizing a DIFFERENT configuration answers a
+    different question. Match or mismatch is printed either way, so a mismatch
+    is visible rather than silent.
+    """
+    cand = [g for g in hist_gens if g.slow_latencies]
+    if not cand:
+        return
+    def world(g: Generation):
+        return (g.cap, g.acquire_timeout, g.max_hold)
+    same = [g for g in cand if live is not None and world(g) == world(live)]
+    g = (same or cand)[-1]
+    p = g.percentiles()
+    cap = g.cap or 14
+    rounds = max(1, (30 + cap - 1) // max(1, cap))
+    est = rounds * p["p95"]
+    acq = live.acquire_timeout if live is not None else None
+    under = bool(acq and est > acq)
+    rep.history_sizing = {
+        "source": "HISTORY", "generation_index": g.index, "started_at": g.time,
+        "guard_log": g.log_path, "world_matches_live": bool(same),
+        "world": list(world(g)), "cap": cap, "burst": 30, "rounds": rounds,
+        "n": p["n"], "p50": p["p50"], "p95": p["p95"], "p99": p["p99"],
+        "max": p["max"], "estimated_wait_s": round(est, 1),
+        "live_acquire_timeout_s": acq, "undersized_vs_history": under,
+        "candidates_with_samples": len(cand),
+    }
+    rep.warnings.append(
+        f"F-16 HISTORY-DERIVED SIZING (NOT a live verdict): newest history "
+        f"generation #{g.index} with samples (n={p['n']}, p95={p['p95']}s, "
+        f"p99={p['p99']}s, cap={cap}) whose world "
+        f"{'MATCHES' if same else 'DIFFERS FROM'} live implies a burst-30 wait of "
+        f"~{est:.0f}s ({rounds} rounds x p95). Live acquire_timeout={acq}s => "
+        f"{'UNDERSIZED' if under else 'headroom OK'}. {len(cand)} history "
+        f"generation(s) carry samples. This is evidence about a PAST "
+        f"configuration; only live traffic can make it a verdict."
+    )
 
 
 # --------------------------------------------------------------------------- #
@@ -854,9 +931,10 @@ def verdict(rep: Report, gens: List[Generation], hold_margin: float,
             "is the normal state of a freshly rotated guard.log, not a data problem: "
             "widening --tail-lines cannot help a 2-line file. MAX_HOLD is therefore a "
             "DESIGN proof (2400s vs 3x600s worst-case vision hold) until the box has "
-            "served real traffic. To size from measurement, see F-16 (newest HISTORY "
-            "generation with samples, labelled as history) or run load first."
+            "served real traffic. F-16 sizing from the archive follows below, "
+            "labelled HISTORY; it informs and never decides."
         )
+        history_sizing(rep, live, hist_gens)
 
     if live.reclaims:
         rep.findings.append(
@@ -996,6 +1074,21 @@ def render(rep: Report, gens: List[Generation], top: int) -> None:
             print("   slow-OK latency: NO SAMPLES in the LIVE generation -> C8 unproven")
             print("      (F-11/F-16: normal for a freshly rotated log; widening --tail-lines")
             print("       cannot help. MAX_HOLD stands as a design proof until load arrives.)")
+        if rep.history_sizing:
+            h = rep.history_sizing
+            print(f"\n-- F-16 HISTORY-DERIVED SIZING (context, NOT a live verdict) --")
+            print(f"   source         : HISTORY generation #{h['generation_index']} "
+                  f"started {h['started_at']}")
+            print(f"   world          : {tuple(h['world'])}  "
+                  f"{'MATCHES live' if h['world_matches_live'] else 'DIFFERS FROM live'}")
+            print(f"   slow-OK        : n={h['n']} p50={h['p50']}s p95={h['p95']}s "
+                  f"p99={h['p99']}s max={h['max']}s")
+            print(f"   burst-30       : {h['rounds']} rounds x p95 {h['p95']}s "
+                  f"= ~{h['estimated_wait_s']}s at cap={h['cap']}")
+            print(f"   live acquire   : {h['live_acquire_timeout_s']}s => "
+                  f"{'UNDERSIZED vs history' if h['undersized_vs_history'] else 'headroom OK vs history'}")
+            print(f"   candidates     : {h['candidates_with_samples']} history generation(s) with samples")
+            print("   Only live traffic can turn this into a verdict. It changes no exit code.")
         if s["drift_taxonomy"]:
             print(f"   drift taxonomy : {s['drift_taxonomy']}")
             print("   drift templates:")
@@ -1116,6 +1209,7 @@ def main() -> int:
             "secret_real": {k: sorted(set(v)) for k, v in rep.secret_real.items()},
             "secret_placeholder": dict(rep.secret_placeholder),
             "hold_margin_used": rep.hold_margin_used,
+            "history_sizing": rep.history_sizing,
             "generations": [g.summary() for g in gens],
             "live_generation_index": gens[-1].index if gens else None,
             "journal_checked": rep.journal_checked,

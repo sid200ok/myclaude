@@ -51,7 +51,7 @@
 #       counts total attempts (ceiling 1800s) or retries-plus-initial (ceiling
 #       2400s, which would collide exactly with MAX_HOLD=2400).
 #   NOT a doctor defect, but recorded because doctor CAUSES it and accounts for it
-#   (BASE_LINES): F-20 / F-20b.  Section 1's build_config.sh --check and section 3's
+#   (BASE_LINES): F-16 / F-16b.  Section 1's build_config.sh --check and section 3's
 #   import each append a 'module loaded' line carrying the MODULE DEFAULT max_hold=1200.
 #   Those lines START A NEW GENERATION in tests/guard_forensics.py's segmentation, and
 #   the server keeps emitting traffic afterwards.  Measured 2026-11-03: 5 such lines

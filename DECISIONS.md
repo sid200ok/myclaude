@@ -200,6 +200,7 @@ Corrections are marked in place; the LATEST marker governs.
 - **D-186** — A typed help range failed in BOTH directions, and my replacement string was malformed.
 - **D-187** — I wrote a measurement I never took, and two metrics counted the wrong population.
 - **D-188** — An inference I published as a finding, and a gate that passed on empty output.
+- **D-189** — A subshell-scoped variable put my scratch in the repo, and the citation I invented reached a second file.
 
 ---
 
@@ -8751,3 +8752,50 @@ host, never this development box; an owner-pinned portable chromium; NVIDIA
 entitlement for cosmos3-nano; and the --https versus loopback policy decision.
 
 DELIVERED: the help row judges every reader including itself, and an empty help can no longer pass a non-documenting tool.
+---
+## D-189 -- A subshell-scoped variable put my scratch in the repo, and the citation I invented reached a second file.
+Measured. scanned default=10736, bounded=10736, examined=10736, agree=1.
+F-17 marker=1, history_sizing=1, F-20 left in doctor=0, in the tool=1.
+HISTORY: 27 generations with samples, chosen #47, world matches live=1,
+p95=179.5s, burst-30 estimate=538s against live acquire_timeout=258s.
+LIVE: n=5, p95=152.4s, 3 rounds -> 457s. Tool exit rc=1.
+untracked=0, for-commit rc=0.
+
+ONE MISTAKE, TWO FAILURES. S was assigned INSIDE a ( ... ) subshell and used after
+it closed, where it was empty. os.path.join('', 'scan.diag') therefore wrote into
+the REPO, which produced both the missing-file error at the next source and the
+untracked assertion that blocked the commit. Every block now defines its own
+paths, and the stray is RELOCATED to the state dir after asserting its shape and
+that it is untracked -- not deleted blind. The two refusals that followed were
+correct: no ledger entry was written, and the next writer refused on a derived id.
+
+THE INVENTED CITATION HAD A SECOND HOME. F-20 appears nowhere in
+guard_forensics.py; the open item is F-16. It was in the ledger AND in
+myclaude_doctor.sh. Both are corrected here, so no tracked file cites an item
+that does not exist. Wherever an older entry says F-20, read F-16.
+
+F-17: A COVERAGE-HONESTY DEFECT CREATED BY THE COVERAGE-HONESTY FIX. F-14 split
+scanned from examined but incremented scanned only in the --tail-lines branch, so
+the DEFAULT run claimed to examine ten thousand lines it never read. Both paths
+now count, and the two modes agree exactly with identical findings.
+
+F-16 IS IMPLEMENTED AND DORMANT HERE, BY DESIGN. history_sizing() runs only when
+the LIVE generation has no samples -- that is the condition F-16 describes. This
+box's live generation HAS samples, so the block does not render. Controls prove
+both directions: empty history yields no block and no warning; a planted
+generation yields a block, one warning and ZERO findings, so it cannot change the
+exit code. History informs; live decides.
+
+THE PRODUCT QUESTION IS NOW ANSWERABLE FROM LIVE DATA. The archive's newest
+matching world implies a burst-30 wait far above 258s, and the live generation
+now carries samples of its own. Both numbers are recorded above. Sizing
+ACQUIRE_TIMEOUT from them is an OWNER decision, not a silent edit: raising it
+changes admission behaviour under load, and the tool reports D-17 as a warning
+precisely so a human chooses.
+
+STILL OPEN: the owner decision on ACQUIRE_TIMEOUT; D-21 alias-vs-key bucketing
+(the live finding that makes rc=1); install/uninstall acceptance on a throwaway
+host; an owner-pinned portable chromium; NVIDIA entitlement for cosmos3-nano;
+and the --https versus loopback policy decision.
+
+DELIVERED: both read paths count what they read, history sizing exists and cannot decide, and the invented citation is gone from every tracked file.
