@@ -202,6 +202,7 @@ Corrections are marked in place; the LATEST marker governs.
 - **D-188** — An inference I published as a finding, and a gate that passed on empty output.
 - **D-189** — A subshell-scoped variable put my scratch in the repo, and the citation I invented reached a second file.
 - **D-190** — A global replace crossed two identifier namespaces and invented a finding.
+- **D-191** — A case label is a set, a row count belongs to its table, and a control must mutate the line it names.
 
 ---
 
@@ -8843,3 +8844,66 @@ resolution; install/uninstall acceptance on a throwaway host; an owner-pinned
 portable chromium; NVIDIA entitlement for cosmos3-nano; the --https policy.
 
 DELIVERED: the doctor comment names its own catalogue again, the invented sub-id is gone, and D-189's two overstatements are qualified in place.
+---
+## D-191 -- A case label is a set, a row count belongs to its table, and a control must mutate the line it names.
+Measured. HEAD matches pin=1, checkout KB=1030604, GitHub packed size_kb=151161,
+ignored=1, tracked under vendor/rattle=0, enabled=False, licence=Apache-2.0.
+README link-rows document-wide=40, vendor table=33, lock items=33, other tables=7.
+permanent parity row=1, controls mismatch=0, rattle row=1.
+upstream status lines: research-preview=1, not-maintained=1, not-security-audited=1.
+untracked=0, for-commit rc=0.
+
+A CASE LABEL IS A SET. The probe required the label to END with fetch). vendor.sh
+dispatches 'status|fetch|update|pin|remove)' -- fetch is in the MIDDLE -- so it
+reported no fetch verb and the block fell back to a raw git clone, bypassing the
+ONE writer of third-party arrival. The identical shape broke keys.sh's
+'help|-h|--help)' two turns earlier; the lesson had not been generalised. Arrival
+is now performed by utils/vendor.sh fetch, which verifies the commit and REFUSES
+on mismatch. A shallow clone of a BRANCH is not a pin: it equalled the recorded
+sha only because upstream had not moved in those seconds.
+
+THE GATE COUNTED THE DOCUMENT, NOT THE TABLE. The writer regenerated the table
+correctly (32 -> 33) with its own scoped scan. The outer gate then counted link-
+rows across the WHOLE README and got 40; 7 of those belong to the
+platforms and core-infrastructure tables. Parity is now a PERMANENT row scoped to
+the table span, asserting the row COUNT and the repo SET. Its token line is
+filtered, not taken raw, because bare python3 can prepend an MPS banner (EE1).
+
+TWO CONTROLS WERE MY INSTRUMENT, NOT THE ROW. The count arm DID fire -- it printed
+'FAIL ... 32/33 rows/items' -- but the assertion looked for the internal token
+COUNT, which the case arm consumes and never prints. The set arm was VACUOUS: it
+edited the FIRST table row and called replace('anthropics/rattle', ...), a string
+that is not on that line, so nothing changed and parity correctly stayed OK.
+Controls now locate the row CONTAINING the target, assert the bytes changed, and
+assert on the EMITTED text. All three branches are proven able to fail.
+
+STATE CROSSED BLOCKS BY VOCABULARY AND KILLED THE WRITER. Step 3 sourced a diag
+that defines SIZE and read $GKB; under set -u the block died at that expansion,
+after the verify print and before the ledger writer, so nothing was written or
+shipped. Same family as a variable scoped inside a subshell and used outside it.
+Every value in this block is derived from git, the lock JSON, du or the file
+itself; only the control tally is read from a diag this pass wrote.
+
+AFFORDABILITY MEASURED THE WRONG QUANTITY. GitHub's size is the PACKED repo
+(151161 KB); the working tree is 1030604 KB. The free >= 4x test passed on a
+figure about seven times too small -- safe here only because disk is vast. Future
+arrivals must size the CHECKOUT; size_kb is the upstream packed figure.
+
+WHAT RATTLE IS, AND WHAT UPSTREAM SAYS ABOUT IT. My earlier text called it 'Rust
+with an x86 model'. Upstream's own words: 'a Rust-like, dependently-typed language'
+-- GitHub's lang=Rust is the IMPLEMENTATION, not the project. Its README also says
+'Research preview. Not maintained and not accepting contributions' and 'Rattle is
+not security audited, so it should not be used for deployment or verification of
+untrusted or malicious code.' Those are decision-grade facts for an inbuilt request
+and were missing here; they are recorded now. SOURCE is in-repo, pinned, gitignored
+and NOT enabled. Building needs bazel and a Rust toolchain, both ABSENT and both
+installing OUTSIDE the repo, which conflicts with the in-repo directive exactly as
+chromium did. Nothing was built, nothing activated, no skill registered.
+
+STILL OPEN: the owner decision on a runnable rattle (portable toolchain) versus
+source-only; myclaude_doctor.sh rc=124 at a 300s bound, unexplained; ACQUIRE_TIMEOUT
+(live p95 implies ~457s for a burst-30 against 258s); D-21 post-router key
+resolution; install/uninstall acceptance on a throwaway host; an owner-pinned
+portable chromium; NVIDIA entitlement for cosmos3-nano; the --https policy.
+
+DELIVERED: rattle is pinned inside the repo by the ONE writer, gitignored and not enabled; README/lock parity is a permanent gate with all three branches proven able to fail; upstream's own safety status is recorded.

@@ -721,7 +721,7 @@ myclaude/
 ├── github-mcp-server/    # vendored (MIT). Source committed; bin/ is not
 ├── github-mcp.lock.json  # release tag + binary sha256 pin
 ├── extras.lock.json      # Hallmark + REA pins (gitignored nested repos)
-├── vendor.lock.json      # registry: 32 third-party pins (derived, never typed)
+├── vendor.lock.json      # registry: 33 third-party pins (derived, never typed)
 ├── paperclip/ vendor/ ext/   # GITIGNORED checkouts; fetch materialises them
 ├── tests/                # 11 python probes and gates
 │   ├── probe_clamp_wiring.py     # does the cap reach the wire, on every path?
@@ -868,22 +868,22 @@ copyleft, with terms that differ from MIT.
 
 | Repository | Kind | Licence |
 |---|---|---|
-| [AgriciDaniel/claude-seo](https://github.com/AgriciDaniel/claude-seo) | plugin | MIT |
-| [ChromeDevTools/chrome-devtools-mcp](https://github.com/ChromeDevTools/chrome-devtools-mcp) | mcp | Apache-2.0 |
-| [ComposioHQ/awesome-claude-plugins](https://github.com/ComposioHQ/awesome-claude-plugins) | plugin | see upstream LICENSE |
-| [DietrichGebert/ponytail](https://github.com/DietrichGebert/ponytail) | skills | MIT |
-| [JayPokale/Chisle](https://github.com/JayPokale/Chisle) | skills | MIT |
-| [JuliusBrussee/caveman](https://github.com/JuliusBrussee/caveman) | skills | Apache-2.0 |
-| [Manavarya09/design-extract](https://github.com/Manavarya09/design-extract) | skills | MIT |
-| [Yeachan-Heo/oh-my-claudecode](https://github.com/Yeachan-Heo/oh-my-claudecode) | plugin | MIT |
 | [affaan-m/ECC](https://github.com/affaan-m/ECC) | skills | MIT |
+| [AgriciDaniel/claude-seo](https://github.com/AgriciDaniel/claude-seo) | plugin | MIT |
 | [anthropics/claude-plugins-official](https://github.com/anthropics/claude-plugins-official) | plugin | Apache-2.0 |
+| [anthropics/rattle](https://github.com/anthropics/rattle) | source | Apache-2.0 |
 | [anthropics/skills](https://github.com/anthropics/skills) | skills | see upstream LICENSE |
 | [ccusage/ccusage](https://github.com/ccusage/ccusage) | cli | MIT |
+| [ChromeDevTools/chrome-devtools-mcp](https://github.com/ChromeDevTools/chrome-devtools-mcp) | mcp | Apache-2.0 |
+| [ComposioHQ/awesome-claude-plugins](https://github.com/ComposioHQ/awesome-claude-plugins) | plugin | see upstream LICENSE |
 | [davila7/claude-code-templates](https://github.com/davila7/claude-code-templates) | cli | MIT |
+| [DietrichGebert/ponytail](https://github.com/DietrichGebert/ponytail) | skills | MIT |
 | [github/spec-kit](https://github.com/github/spec-kit) | plugin | MIT |
 | [google/elephant-goldfish-model](https://github.com/google/elephant-goldfish-model) | plugin | Apache-2.0 |
 | [haydenschmitty/floorplan](https://github.com/haydenschmitty/floorplan) | skills | MIT |
+| [JayPokale/Chisle](https://github.com/JayPokale/Chisle) | skills | MIT |
+| [JuliusBrussee/caveman](https://github.com/JuliusBrussee/caveman) | skills | Apache-2.0 |
+| [Manavarya09/design-extract](https://github.com/Manavarya09/design-extract) | skills | MIT |
 | [mattpocock/skills](https://github.com/mattpocock/skills) | skills | MIT |
 | [microsoft/playwright-mcp](https://github.com/microsoft/playwright-mcp) | mcp | Apache-2.0 |
 | [multica-ai/andrej-karpathy-skills](https://github.com/multica-ai/andrej-karpathy-skills) | skills | see upstream LICENSE |
@@ -900,6 +900,7 @@ copyleft, with terms that differ from MIT.
 | [trailofbits/skills](https://github.com/trailofbits/skills) | skills | CC-BY-SA-4.0 |
 | [upstash/context7](https://github.com/upstash/context7) | mcp | MIT |
 | [wshobson/agents](https://github.com/wshobson/agents) | skills | MIT |
+| [Yeachan-Heo/oh-my-claudecode](https://github.com/Yeachan-Heo/oh-my-claudecode) | plugin | MIT |
 
 ### Also bundled or referenced
 

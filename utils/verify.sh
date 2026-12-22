@@ -581,6 +581,54 @@ elif [ "$_hx" -eq 0 ] && [ "$_hc" -eq 0 ] && [ "$_hs" -eq 0 ]; then
 else
   bad "provider help: $_hx of $_he missing EXIT; $_hc leak code; $_hs under 5 lines (of $_hn)"
 fi
+# D-191: the README's third-party table is GENERATED from vendor.lock.json, so
+# the two must agree. MEASURED DEFECT in the gate that first checked this: it
+# counted '^| \[' over the WHOLE document (40) while the vendor table holds 33;
+# the other link-rows belong to the platforms and infrastructure tables. A count
+# must be scoped to the table it describes, exactly as the writer scopes it.
+# The token line is filtered, not taken raw: bare python3 can prepend an MPS
+# banner on stdout (EE1), which would make every case arm fall through.
+say "== VENDOR TABLE PARITY (README <- vendor.lock.json) =="
+if [ ! -f README.md ] || [ ! -f vendor.lock.json ]; then
+  skip "README.md or vendor.lock.json absent; table parity not measurable"
+else
+  VP="$(PYTHONNOUSERSITE=1 "$PY" - <<'PYV'
+import json, re
+items = json.load(open("vendor.lock.json", encoding="utf-8"))["items"]
+L = open("README.md", encoding="utf-8").read().split("\n")
+hdr = [i for i, l in enumerate(L) if l.strip() == "| Repository | Kind | Licence |"]
+if len(hdr) != 1:
+    print("NOHEADER"); raise SystemExit(0)
+a = hdr[0] + 2
+b = a
+while b < len(L) and L[b].startswith("| ["):
+    b += 1
+rows = L[a:b]
+labels = []
+for r in rows:
+    m = re.match(r"\| \[([^\]]+)\]", r)
+    if m: labels.append(m.group(1))
+want = sorted(v["repo"] for v in items.values())
+got = sorted(labels)
+if len(rows) != len(items):
+    print("COUNT %d/%d" % (len(rows), len(items)))
+elif got != want:
+    miss = [x for x in want if x not in got]
+    extra = [x for x in got if x not in want]
+    print("SET miss=%s extra=%s" % (miss[:3], extra[:3]))
+else:
+    print("PARITY %d" % len(rows))
+PYV
+)"
+  VP="$(printf '%s\n' "$VP" | grep -E '^(PARITY|NOHEADER|COUNT|SET)' | tail -1)"
+  case "$VP" in
+    PARITY*)  ok "README vendor table matches the lock (${VP#PARITY } rows)" ;;
+    NOHEADER) bad "README vendor table header not found or not unique" ;;
+    COUNT*)   bad "README vendor table ${VP#COUNT } rows/items -- regenerate from the lock" ;;
+    SET*)     bad "README vendor table repos differ from the lock: ${VP#SET }" ;;
+    *)        unk "vendor table parity not observed ($VP)" ;;
+  esac
+fi
 printf 'VERIFY ok=%s fail=%s unknown=%s skip=%s\n' "$OK" "$FAIL" "$UNK" "$SKIP"
 if [ "$FAIL" -gt 0 ]; then printf 'VERIFY=FAIL\n'; exit 1; fi
 if [ "$UNK"  -gt 0 ]; then printf 'VERIFY=UNKNOWN\n'; exit 3; fi
