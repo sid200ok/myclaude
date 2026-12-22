@@ -201,6 +201,7 @@ Corrections are marked in place; the LATEST marker governs.
 - **D-187** — I wrote a measurement I never took, and two metrics counted the wrong population.
 - **D-188** — An inference I published as a finding, and a gate that passed on empty output.
 - **D-189** — A subshell-scoped variable put my scratch in the repo, and the citation I invented reached a second file.
+- **D-190** — A global replace crossed two identifier namespaces and invented a finding.
 
 ---
 
@@ -8754,6 +8755,13 @@ entitlement for cosmos3-nano; and the --https versus loopback policy decision.
 DELIVERED: the help row judges every reader including itself, and an empty help can no longer pass a non-documenting tool.
 ---
 ## D-189 -- A subshell-scoped variable put my scratch in the repo, and the citation I invented reached a second file.
+QUALIFIED BY D-190. Two claims here exceed the measurement. (1) 'F-20 appears
+nowhere in guard_forensics.py' is literally false after this session: the file
+carries ONE mention, inside the citation-correction note itself. (2) The verdict
+says the citation is 'gone from every tracked file', but its predicate tested
+only myclaude_doctor.sh; the ledger keeps its historical mentions by design.
+Read it as: no tracked file CITES F-20 as a live item.
+
 Measured. scanned default=10736, bounded=10736, examined=10736, agree=1.
 F-17 marker=1, history_sizing=1, F-20 left in doctor=0, in the tool=1.
 HISTORY: 27 generations with samples, chosen #47, world matches live=1,
@@ -8799,3 +8807,39 @@ host; an owner-pinned portable chromium; NVIDIA entitlement for cosmos3-nano;
 and the --https versus loopback policy decision.
 
 DELIVERED: both read paths count what they read, history sizing exists and cannot decide, and the invented citation is gone from every tracked file.
+---
+## D-190 -- A global replace crossed two identifier namespaces and invented a finding.
+Measured. doctor F-16b left=0, F-20/F-20b restored=1, namespace note=1,
+doctor-owned sub-id proven=1. F-20 in forensics=1 (the correction note), in the ledger=43 (history).
+doctor rc=124, untracked=0, for-commit rc=0.
+LIVE sizing: n=5, p95=152.4s, 3 rounds -> 457s against acquire_timeout=258s.
+
+TWO CATALOGUES, ONE TOKEN, NO SCOPE. myclaude_doctor.sh carried '(BASE_LINES):
+F-20 / F-20b', a reference to DOCTOR's own sections and its BASE_LINES finding.
+guard_forensics.py's F-16 is about history-derived sizing -- a different subject
+entirely. A whole-file s.replace('F-20','F-16') renamed the doctor reference to
+point at the wrong catalogue AND manufactured 'F-16b', which exists in neither
+file: forensics has F-1..F-17 with no sub-lettered variants. An identifier is
+scoped to its namespace; editing it requires reading its subject first, not
+matching its spelling. The comment is restored and the boundary is stated at
+the site so the next reader -- or the next global replace -- cannot repeat it.
+
+A VERDICT THAT OUTRAN ITS PREDICATE, AGAIN. D-189 tested only the doctor file,
+then declared the citation gone from EVERY tracked file, and asserted it appears
+nowhere in forensics while the correction note itself mentions it. Both are
+qualified in place above. The honest statement is narrower: no tracked file
+CITES F-20 as a live open item. Historical ledger entries keep their wording;
+the standing correction governs how they are read.
+
+THE PRODUCT MEASUREMENT IS NOW LIVE, NOT ARCHIVED. The serving generation carries
+its own slow-OK samples, and the tool's D-17 warning fires from them: a legal
+burst-30 at cap 14 needs about 457s while acquire_timeout is 258s. C8
+headroom is fine. Raising the timeout changes admission under load and is an
+OWNER decision; it is not edited silently. D-21 (alias buckets, no key buckets)
+remains the blocking finding that makes the tool exit 1.
+
+STILL OPEN: the owner decision on ACQUIRE_TIMEOUT; D-21 post-router key
+resolution; install/uninstall acceptance on a throwaway host; an owner-pinned
+portable chromium; NVIDIA entitlement for cosmos3-nano; the --https policy.
+
+DELIVERED: the doctor comment names its own catalogue again, the invented sub-id is gone, and D-189's two overstatements are qualified in place.
