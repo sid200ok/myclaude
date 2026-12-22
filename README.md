@@ -644,7 +644,10 @@ own. The current tree carries none.
 contains credential material from an earlier era. Rotation is **not** the remedy:
 the owner directive forbids rotation and revocation (see Configuration above).
 The applied mitigation is **distribution control** — both nginx writers bind
-`127.0.0.1` / `[::1]`, so a key found in history is not usable from off-box.
+`127.0.0.1` / `[::1]`, so the LOCAL master key found in history is not usable from off-box. That bind
+does **not** protect UPSTREAM provider keys: an NVIDIA key authenticates to
+NVIDIA from any host, so a published provider key is compromised regardless of
+where this edge listens.
 `utils/public_gate.py` streams every git object and reports which live
 credentials appear in history. Run it before announcing the project.
 

@@ -203,6 +203,7 @@ Corrections are marked in place; the LATEST marker governs.
 - **D-189** — A subshell-scoped variable put my scratch in the repo, and the citation I invented reached a second file.
 - **D-190** — A global replace crossed two identifier namespaces and invented a finding.
 - **D-191** — A case label is a set, a row count belongs to its table, and a control must mutate the line it names.
+- **D-192** — A provider key was published and revoked; the ignore rule is a future guard, not a remedy.
 
 ---
 
@@ -8907,3 +8908,55 @@ resolution; install/uninstall acceptance on a throwaway host; an owner-pinned
 portable chromium; NVIDIA entitlement for cosmos3-nano; the --https policy.
 
 DELIVERED: rattle is pinned inside the repo by the ONE writer, gitignored and not enabled; README/lock parity is a permanent gate with all three branches proven able to fail; upstream's own safety status is recorded.
+---
+## D-192 -- A provider key was published and revoked; the ignore rule is a future guard, not a remedy.
+Measured. readme.txt: ignore rule fires=1, tracked at HEAD=0, commits in history=4.
+vendor.lock.json mode=644, responder's leak copy mode=600.
+
+THE EMILED REPOSITORY IS THIS ONE. The notification names a different account
+path, but the API resolves it to this owner, PUBLIC, not a fork -- an account
+rename redirect. There is no third party to attribute this to, and because the
+repo is ours the history CAN be rewritten. No commit id, blob URL or key suffix
+is recorded here: this ledger is public and each of those would amplify a live
+permalink or narrow an attacker's search.
+
+AN IGNORE RULE DOES NOT UNPUBLISH ANYTHING. .gitignore prevents FUTURE staging.
+It does not untrack a committed path, does not remove it from history, and does
+not stop a /blob/<sha>/ permalink from serving the object. The path is absent at
+HEAD and still present in multiple commits. The rule is worth having and is not
+the fix.
+
+THE NOTIFICATION IS NOT THE SCOPE. The provider named ONE key. The published
+object carries several distinct credential-shaped tokens, and more than one
+local slot matches them. Per-slot upstream probing measured a majority of the
+configured slots failing to authenticate while the remainder succeed. The
+configured key count still drives scene generation, so the fleet is built for
+more keys than actually authenticate. That is a launch blocker separate from
+the disclosure, and it is recorded, not silently repaired.
+
+MY OWN SCANNER AND MY OWN SCRATCH WERE DEFECTS. The first classification matched
+ONE credential pattern against a six-figure byte count and reported a total as
+if the search space were covered; other shapes were NOT OBSERVED. And the
+responder wrote a plaintext copy of the published object with no chmod, creating
+a secret file at default permissions. Both are corrected: every shape is now
+enumerated, and the copy is restricted. Neither the blob nor any key value is
+reproduced in this repository.
+
+THE MITIGATION CLAIM WAS OVER-BROAD. The README said a key found in history is
+not usable from off-box because the edge binds loopback. That is true of the
+LOCAL master key and false of UPSTREAM provider keys, which authenticate to the
+provider from any host. This incident is the counterexample. The sentence is
+scoped to what the bind actually protects.
+
+OWNER CONSTRAINT, HONOURED. No .env edit and no key rotation was performed or
+proposed as an executed step. The exposure and the remaining options are stated
+so the decision stays with the owner: a history rewrite plus a provider-side
+purge request removes the artifact going forward, and ONLY rotation invalidates
+what was already copied. Removing the file does not un-leak a key.
+
+STILL OPEN: the owner decision on history rewrite and on rotation; the degraded
+key fleet versus the configured count; ACQUIRE_TIMEOUT sizing; D-21 post-router
+key resolution; install/uninstall acceptance on a throwaway host.
+
+DELIVERED: the future guard is in place, the mitigation claim is scoped to what
+it protects, and the incident is recorded without amplifying it.

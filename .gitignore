@@ -132,3 +132,10 @@ guard.log*
 paperclip/
 vendor/
 vendor/obscura/
+
+# NVIDIA security incident 2026-12-16: an NGC personal key was published in a
+# file named readme.txt in a PUBLIC repo and revoked by NVIDIA. This rule is a
+# FUTURE guard only. .gitignore does NOT untrack an already-committed file and
+# does NOT remove it from history or from a /blob/<sha>/ permalink.
+readme.txt
+README.txt
