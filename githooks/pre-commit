@@ -1,0 +1,11 @@
+#!/bin/sh
+# The leaked credential filename must never be committed again.
+# .gitignore stops an accidental `git add`; THIS stops `git add -f` as well.
+# Tracked so a fresh clone carries it. Activate once per clone:
+#   git config core.hooksPath githooks
+# Deletions are allowed (--diff-filter=ACMR), so removing such a file still works.
+blocked=$(git diff --cached --name-only --diff-filter=ACMR | grep -iE '^readme\.txt$' || true)
+if [ -n "$blocked" ]; then
+  printf 'BLOCKED: %s must never be committed (leaked credential filename).\n' "$blocked" >&2
+  exit 1
+fi
