@@ -205,6 +205,7 @@ Corrections are marked in place; the LATEST marker governs.
 - **D-191** — A case label is a set, a row count belongs to its table, and a control must mutate the line it names.
 - **D-192** — A provider key was published and revoked; the ignore rule is a future guard, not a remedy.
 - **D-193** — A global replace invented model names, and the gate blamed us for a provider outage.
+- **D-194** — An A/B with no absent arm, and two blockers reported as one.
 
 ---
 
@@ -8963,6 +8964,13 @@ DELIVERED: the future guard is in place, the mitigation claim is scoped to what
 it protects, and the incident is recorded without amplifying it.
 ---
 ## D-193 -- A global replace invented model names, and the gate blamed us for a provider outage.
+QUALIFIED BY D-194. Two statements here are superseded by measurement. (1) The
+carrier is not 'not yet chosen': all three arms returned the SAME 400, because
+every arm CARRIED reasoning_budget -- the A/B had no absent control and could
+not answer its own question. (2) The three models were unproven at 70s AND at
+240s; a hang is not evidence of a cold model, and the provider's model list is
+the cheap decisive probe.
+
 Measured. outage classifier=1, payload ignored=1, payload tracked=0,
 untracked=0, unresolved client names=0, for-commit rc=0.
 
@@ -8999,3 +9007,37 @@ answer instead of a 400 cascade; ACQUIRE_TIMEOUT sizing; D-21; install/uninstall
 acceptance on a throwaway host.
 
 DELIVERED: the picker map matches observed traffic, the gate distinguishes a provider outage from a routing defect, and scratch is no longer stageable.
+---
+## D-194 -- An A/B with no absent arm, and two blockers reported as one.
+Measured. outage classifier present=1, for-commit rc=0.
+
+THE A/B COULD NOT ANSWER ITS OWN QUESTION. Three arms were sent: baseline, a
+thinking carrier, and reasoning_budget=0. In the first the clamp ADDS the key,
+in the second it adds and rewrites, in the third the CLIENT supplied it. Every
+arm therefore carried the parameter, and all three returned an identical 400.
+That is not evidence that no carrier survives -- it is evidence the experiment
+had no negative control. The corrected probe drives the clamp FUNCTION with an
+absent arm, in process, where the answer is observable without a network call.
+
+TWO INDEPENDENT BLOCKERS, AND THE OUTER ONE IS NOT OURS. The 400 body carries
+BOTH multimodal-not-enabled (the text-only first hop) AND the rejected parameter
+(each fallback hop). Removing the parameter would let the chain REACH the vision
+group -- which then answers 503. Measured directly against the provider: TEXT
+200 on both vision models, IMAGE 503 with the same content-safety message. The
+models are alive; the multimodal path is down. So the parameter is a real routing
+defect worth fixing, and fixing it CANNOT restore images today. Reporting one
+cause for two blockers is how a fix gets credited with an outcome it cannot deliver.
+
+A HANG IS NOT A SLOW MODEL. A nonexistent model answers 404 immediately. Three
+models hung at 70s and again at 240s, which says cannot-serve, not cold. The
+provider's own model list settles membership in one cheap call and was never
+made. Probing harder is not a substitute for probing the right endpoint.
+
+STILL OPEN: the parameter-injection fix (necessary, not sufficient); a graceful
+vision degradation so an outage returns a clear answer instead of a cascade;
+allow-list and scenes for any of the four requested models that the provider
+actually lists; ACQUIRE_TIMEOUT sizing; D-21; install/uninstall acceptance on a
+throwaway host. Credential rotation remains the operator's outstanding action.
+
+DELIVERED: the record matches the measurement, and the two blockers are named
+separately with the outer one attributed to the provider.
