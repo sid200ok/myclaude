@@ -117,9 +117,15 @@ BASE_LINES=$(wc -l < guard.log 2>/dev/null || echo 0)
 #     single top-of-run refresh would then leave section 7 blind anyway.
 # Opt out (CI): -n / --no-prompt / --no-sudo, or MYCLAUDE_DOCTOR_NO_SUDO=1.
 DOCTOR_NO_SUDO=0
+# D-199: MEASURED real worst case 2880s (48 min) = 300+300+1200 + 180x6 keys.
+# The earlier 3480s counted a COMMENT containing "timeout 600s". The arg loop
+# had no --fast branch, so the flag was silently ignored and the full gate ran.
+DOCTOR_FAST=0
+DR_T0=$(date +%s)
 for _ds_arg in "$@"; do
   case "$_ds_arg" in
     -n|--no-prompt|--no-sudo) DOCTOR_NO_SUDO=1 ;;
+    --fast|--quick) DOCTOR_FAST=1 ;;
   esac
 done
 if [ "${MYCLAUDE_DOCTOR_NO_SUDO:-0}" = "1" ]; then DOCTOR_NO_SUDO=1; fi
@@ -459,6 +465,7 @@ elif [ "$CUR" = "$SAVED" ]; then ok "config.yaml matches the exact bytes LiteLLM
 else warn "config.yaml CHANGED since last start (${SAVED:0:8} → ${CUR:0:8}) — ./myclaude.sh restart"
 fi
 
+if [ "$DOCTOR_FAST" = 0 ]; then
 echo "═══════════ 5. LIVE ENDPOINTS (ladder probe, HARD-BOUNDED) ═══════════"
 if [ ! -f tests/probe_live_endpoints.py ]; then
   bad "tests/probe_live_endpoints.py missing"
@@ -489,6 +496,50 @@ else
   esac
 fi
 
+# D-199: the outage probe MUST precede its consumer. It sat at 10b while 6b
+# read VISION_OUTAGE ~260 lines earlier, so the flag was always 0 at the point
+# of use and a provider outage was reported as a routing regression.
+echo "═══════════ 5b. VISION: UPSTREAM OUTAGE vs OUR ROUTING ═══════════"
+# MEASURED: BOTH vision models return the SAME 'content safety screening is
+# temporarily unavailable' DIRECT from NVIDIA, bypassing MyClaude. Reporting
+# that as 'an image reached a text-only deployment' names the wrong cause and
+# blocks launch on something the operator cannot fix. Probe the provider first.
+VISION_OUTAGE=0
+VO=$(python3 - <<'PYVO'
+import json,re,urllib.request,urllib.error
+key=""
+for l in open(".env",encoding="utf-8"):
+    m=re.match(r'^NVIDIA_API_KEY_1=(.+)$',l.strip())
+    if m: key=m.group(1).strip().strip('"').strip("'"); break
+if not key:
+    print("UNKNOWN no-key"); raise SystemExit(0)
+png="iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg=="
+ok=down=n=0
+for m in ("nvidia/nemotron-3-nano-omni-30b-a3b-reasoning","nvidia/nemotron-3.5-super-vl-120b-a12b"):
+    b={"model":m,"max_tokens":32,"messages":[{"role":"user","content":[
+      {"type":"text","text":"colour?"},
+      {"type":"image_url","image_url":{"url":"data:image/png;base64,"+png}}]}]}
+    r=urllib.request.Request("https://integrate.api.nvidia.com/v1/chat/completions",
+      data=json.dumps(b).encode(),headers={"Authorization":"Bearer "+key,"Content-Type":"application/json"})
+    n+=1
+    try:
+        with urllib.request.urlopen(r,timeout=150) as x: x.read(); ok+=1
+    except urllib.error.HTTPError as e:
+        if "safety screening" in e.read().decode(): down+=1
+    except Exception: pass
+print("OK %d/%d" % (ok,n) if ok else ("OUTAGE %d/%d" % (down,n) if down==n else "PARTIAL %d/%d" % (ok,n)))
+PYVO
+)
+case "$VO" in
+  OK*)      ok "upstream vision answering (${VO#OK }) -- any edge failure below is OURS" ;;
+  OUTAGE*)  VISION_OUTAGE=1
+            warn "UPSTREAM VISION OUTAGE (${VO#OUTAGE } safety-503 direct from NVIDIA) -- not a MyClaude defect"
+            echo "     -> §6b and §11 failures below are CONSISTENT with this outage."
+            echo "        Nothing in config_base.yaml can fix a provider-side 503." ;;
+  PARTIAL*) bad "upstream vision PARTIAL (${VO#PARTIAL }) -- routing must reach the working one" ;;
+  *)        warn "upstream vision probe inconclusive: $VO" ;;
+esac
+
 echo "═══════════ 6b. VISION ROUTING DETERMINISM (unguessable-number gate) ═══════════"
 # Why this is a GATE and not a probe: the Claude-Code aliases span a pool that is
 # half text-only (6 ultra + 6 super-vl per alias). An image landing on a text-only
@@ -504,11 +555,23 @@ else
   case $? in
     0)   ok "vision routing deterministic on every probed alias (4 trials each)"
          grep -E 'required|GATE:' /tmp/vr.log | sed 's/^/     /' ;;
-    124) bad "vision gate exceeded 1200s and was KILLED — upstream stalling"
+    124) if [ "${VISION_OUTAGE:-0}" = 1 ]; then
+           warn "vision gate timed out during the provider outage above"
+         else
+           bad "vision gate exceeded 1200s and was KILLED — upstream stalling"
+         fi
          tail -12 /tmp/vr.log | sed 's/^/     /' ;;
-    *)   bad "VISION ROUTING REGRESSED — an image reached a text-only deployment"
+    *)   if [ "${VISION_OUTAGE:-0}" = 1 ]; then
+           warn "vision gate failed CONSISTENT with the provider outage above (not a routing verdict)"
+         else
+           bad "VISION ROUTING REGRESSED — an image reached a text-only deployment"
+         fi
          tail -20 /tmp/vr.log | sed 's/^/     /' ;;
   esac
+fi
+
+else
+  warn "sections 5. 6. 5b. 6b. skipped (--fast)"
 fi
 
 echo "═══════════ 7. GUARD VISIBILITY (guard.log / litellm.log / journal) ═══════════"
@@ -717,6 +780,7 @@ else
   echo "        model_group_alias AND fallbacks, then: myclaude restart"
 fi
 
+if [ "$DOCTOR_FAST" = 0 ]; then
 echo "═══════════ 9. EVERY KEY, NOT JUST KEY 1 ═══════════"
 NK9=$(bash utils/keys.sh count 2>/dev/null || echo 0)
 case "$NK9" in ''|*[!0-9]*|0) bad "cannot derive key count" ;;
@@ -731,6 +795,10 @@ case "$NK9" in ''|*[!0-9]*|0) bad "cannot derive key count" ;;
                     || bad "$KF of $NK9 keys unusable" ;;
 esac
 
+else
+  warn "sections 9. skipped (--fast)"
+fi
+
 echo "═══════════ 10. /v1/models (the 400 tells users to call it) ═══════════"
 NP10=$(cat .nginx_port 2>/dev/null || echo "")
 MK10=$(sed -n 's/^LITELLM_MASTER_KEY=//p' .env 2>/dev/null | head -1 | tr -d '\042\047')
@@ -743,45 +811,8 @@ else
   else bad "/v1/models HTTP $MC10 -- the 400 remediation path is broken"; fi
 fi
 
-echo "═══════════ 10b. VISION: UPSTREAM OUTAGE vs OUR ROUTING ═══════════"
-# MEASURED: BOTH vision models return the SAME 'content safety screening is
-# temporarily unavailable' DIRECT from NVIDIA, bypassing MyClaude. Reporting
-# that as 'an image reached a text-only deployment' names the wrong cause and
-# blocks launch on something the operator cannot fix. Probe the provider first.
-VO=$(python3 - <<'PYVO'
-import json,re,urllib.request,urllib.error
-key=""
-for l in open(".env",encoding="utf-8"):
-    m=re.match(r'^NVIDIA_API_KEY_1=(.+)$',l.strip())
-    if m: key=m.group(1).strip().strip('"').strip("'"); break
-if not key:
-    print("UNKNOWN no-key"); raise SystemExit(0)
-png="iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg=="
-ok=down=n=0
-for m in ("nvidia/nemotron-3-nano-omni-30b-a3b-reasoning","nvidia/nemotron-3.5-super-vl-120b-a12b"):
-    b={"model":m,"max_tokens":32,"messages":[{"role":"user","content":[
-      {"type":"text","text":"colour?"},
-      {"type":"image_url","image_url":{"url":"data:image/png;base64,"+png}}]}]}
-    r=urllib.request.Request("https://integrate.api.nvidia.com/v1/chat/completions",
-      data=json.dumps(b).encode(),headers={"Authorization":"Bearer "+key,"Content-Type":"application/json"})
-    n+=1
-    try:
-        with urllib.request.urlopen(r,timeout=150) as x: x.read(); ok+=1
-    except urllib.error.HTTPError as e:
-        if "safety screening" in e.read().decode(): down+=1
-    except Exception: pass
-print("OK %d/%d" % (ok,n) if ok else ("OUTAGE %d/%d" % (down,n) if down==n else "PARTIAL %d/%d" % (ok,n)))
-PYVO
-)
-case "$VO" in
-  OK*)      ok "upstream vision answering (${VO#OK }) -- any edge failure below is OURS" ;;
-  OUTAGE*)  warn "UPSTREAM VISION OUTAGE (${VO#OUTAGE } safety-503 direct from NVIDIA) -- not a MyClaude defect"
-            echo "     -> §6b and §11 failures below are CONSISTENT with this outage."
-            echo "        Nothing in config_base.yaml can fix a provider-side 503." ;;
-  PARTIAL*) bad "upstream vision PARTIAL (${VO#PARTIAL }) -- routing must reach the working one" ;;
-  *)        warn "upstream vision probe inconclusive: $VO" ;;
-esac
 
+if [ "$DOCTOR_FAST" = 0 ]; then
 echo "═══════════ 11. IMAGE ON THE ALIAS THE CLIENT SENDS ═══════════"
 # §6b probes scene groups. The CLIENT sends an ALIAS, and the fallback chain is
 # keyed on that alias. MEASURED: image on claude-opus-5-5 returned 400 with
@@ -809,14 +840,23 @@ PYIA
 )
   case "$IA" in
     "HTTP 200") ok "image on claude-opus-5-5 answered 200 through the edge" ;;
-    *) bad "image on the client alias FAILED: $IA"
+    *) if [ "${VISION_OUTAGE:-0}" = 1 ]; then
+         warn "image on the client alias failed during the provider outage: $IA"
+       else
+         bad "image on the client alias FAILED: $IA"
+       fi
        echo "     -> rb>0 means reasoning_budget was rejected on a fallback hop;"
        echo "        the clamp injects it and drop_params does not strip it there." ;;
   esac
 fi
 
+else
+  warn "sections 11. skipped (--fast)"
+fi
+
 echo "═══════════ SUMMARY ═══════════"
 echo "  PASS=$PASS  WARN=$WARN  FAIL=$FAIL"
+echo "  elapsed=$(( $(date +%s) - DR_T0 ))s  fast=$DOCTOR_FAST"
 if [ "$FAIL" -eq 0 ]; then echo "  🟢 READY — next: python3 tests/probe_proxy.py --burst 8"
 else echo "  🔴 FIX THE  ITEMS ABOVE BEFORE LAUNCHING claude"; fi
 exit $((FAIL > 0))

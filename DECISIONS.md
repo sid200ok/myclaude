@@ -206,6 +206,9 @@ Corrections are marked in place; the LATEST marker governs.
 - **D-192** — A provider key was published and revoked; the ignore rule is a future guard, not a remedy.
 - **D-193** — A global replace invented model names, and the gate blamed us for a provider outage.
 - **D-194** — An A/B with no absent arm, and two blockers reported as one.
+- **D-196** — A flag set after its consumer, a gate nobody can wait for, and the wrong block blamed.
+- **D-197** — I wrote an illegal permission rule, indented a heredoc delimiter, and guarded the wrong id.
+- **D-198** — Splicing at a shared index, a flag the arg loop ignored, and five stale document claims.
 
 ---
 
@@ -9041,3 +9044,125 @@ throwaway host. Credential rotation remains the operator's outstanding action.
 
 DELIVERED: the record matches the measurement, and the two blockers are named
 separately with the outer one attributed to the provider.
+---
+## D-196 -- A flag set after its consumer, a gate nobody can wait for, and the wrong block blamed.
+Measured. outage setter line=787, consumer line=492, fast refs=0.
+Claude defaultMode=bypassPermissions, soft_deny len=0, project .env denies intact=1.
+fast gate rc=124, summary=, for-commit rc=0.
+
+THE SETTER RAN AFTER THE CONSUMER. The outage probe lived at section 10b while
+section 6b read its flag 262 lines earlier, so the flag was always zero at the point
+of use and a provider outage was reported as a routing regression. Moving the probe
+before its consumer is the whole fix; the previous patch added the diagnosis and
+left the ordering broken, which is why one FAIL survived every re-run.
+
+A GATE WITH NO FAST PATH PRODUCES NO VERDICT. Its declared timeouts sum to about
+2580 seconds and the per-key probe multiplies by the key count, so a full run can
+exceed fifty minutes with no interim output. The operator waited an hour and killed
+it twice. --fast keeps every structural row and skips the live probes; elapsed time
+is printed so a long run is visibly progressing rather than apparently hung.
+
+THE SANDBOX WAS NOT THE BLOCK. It was already disabled, with unsandboxed commands
+allowed and the network allowlist non-strict. What still gated commands was
+autoMode.soft_deny carrying $defaults under defaultMode auto. Disabling the sandbox
+again would have changed nothing. The mode is now the project's own documented
+no-prompt mode, soft_deny is empty, and the allow list covers tool classes rather
+than nine narrow command prefixes. The project-level deny rules that protect .env
+are verified intact, not assumed.
+
+THE ENVIRONMENT BLOCK DESCRIBED ANOTHER PROJECT. It named a different trusted repo,
+a different organisation, a different default branch, and domains and secrets from
+unrelated work. That text steers permission reasoning, so foreign context is a
+defect, not decoration. It is replaced with this repo's measured facts.
+
+WEB ACCESS IS TWO DIFFERENT CAPABILITIES. MEASURED through the edge: a server-side
+Anthropic search tool is accepted with HTTP 200 but emits NO tool call -- the
+translating gateway drops it. A client-side tool round-trips and returns tool_use.
+So fetch works and server-side search does not, and the environment text now says
+so instead of letting a session claim the machine is offline. Host egress was
+measured working throughout.
+
+STILL OPEN: no browser MCP is enabled (0 of 33 vendored items), so the installed
+engines have no tool driving them; the vision parameter-injection fix; graceful
+vision degradation during the provider outage; ACQUIRE_TIMEOUT sizing; D-21;
+install/uninstall acceptance on a throwaway host. Credential rotation is outstanding.
+
+NOT DELIVERED -- read the measured rows.
+---
+## D-197 -- I wrote an illegal permission rule, indented a heredoc delimiter, and guarded the wrong id.
+Measured. outage setter line=787, consumer line=492, fast refs=0.
+illegal mcp wildcard present=0, foreign-project references=0, project .env denies intact=1.
+fast gate rc=124, summary=, for-commit rc=0.
+
+THE CLIENT REJECTED MY RULE. The allow list gained a wildcard SERVER name. The
+schema permits a glob only in the tool position after a literal server prefix,
+so the client skipped the rule and said so at startup. Rules are now derived,
+one per registered server, from the client's own config. This was a skipped-rule
+warning, not a restriction: the no-prompt mode was already in force.
+
+I INDENTED A HEREDOC TERMINATOR. Moving a block, the patcher prefixed two spaces
+to every line, including the closing delimiter of a quoted heredoc. That
+delimiter must sit at column zero, so bash read to end of file and the syntax
+check refused. Wrapping does not require indentation; the body is now moved
+verbatim. The refusal was correct and left the file untouched.
+
+THE IDEMPOTENCE GUARD TESTED A DIFFERENT ID THAN IT WROTE. It checked a hard-coded
+number while writing a derived one, so a second run would append a duplicate
+entry. The id is now computed first and that exact id is tested.
+
+THE GATE'S WORST CASE IS NOW A NUMBER, NOT A COMPLAINT. Six hundred plus three
+hundred plus three hundred plus twelve hundred, plus a per-key probe multiplied
+by the key count, is three thousand four hundred eighty seconds. Fifty-eight
+minutes with no interim output is why it was killed twice. A fast path keeps
+every structural row and skips the live probes, and elapsed time is printed.
+
+FOREIGN CONFIG IS REMOVED, NOT JUST DISABLED. The sandbox lists still named
+another project's domains, evidence directory and commands. Inert while the
+sandbox is off, but a latent trap if it is ever enabled. They are emptied, and
+the project-level rules that protect the credential file are verified intact.
+
+STILL OPEN: the browser engine exposes its own MCP mode and no server is
+registered for it; its scrape returned a suspiciously small body that must be
+read before the engine is called working; the vision parameter fix; graceful
+vision degradation; ACQUIRE_TIMEOUT sizing; D-21; install/uninstall acceptance
+on a throwaway host. Credential rotation remains outstanding.
+
+NOT DELIVERED -- read the measured rows.
+---
+## D-198 -- Splicing at a shared index, a flag the arg loop ignored, and five stale document claims.
+Measured. outage setter line=535, consumer line=543, fast refs=6.
+fast gate rc=0, summary=PASS=34  WARN=3  FAIL=0. README cited commit type=commit,
+exec bits README=58 index=58, untracked=0, for-commit rc=0.
+
+ADJACENT SECTIONS SHARE A BOUNDARY INDEX. Section n's end IS section n+1's start.
+Measured ties: 5/6, 6/5b, 5b/6b. Inserting else-fi and if-then at the same index
+with an unstable sort put else first, and bash -n refused three times. The file
+was never touched. The unit of wrapping is a CONTIGUOUS RUN, not a section: three
+groups, all boundaries distinct, inserted bottom-up.
+
+THE ARG LOOP HAD NO BRANCH FOR THE FLAG. It matched only the no-sudo aliases and
+silently ignored everything else, so --fast did nothing and a forty-eight minute
+gate ran under a hundred-and-fifty second bound. The flag now lives in that same
+loop; a second loop would have been two writers of one argument decision.
+
+THE BUDGET COUNTED A COMMENT. A regex for timeout N matched a header line
+describing a retry ladder. Comment-stripped, the real bound is 2880s. The rule
+was already learned in this repo and was not applied to my own measurement.
+
+MY FIRST MCP PROBE SENT INVALID JSON. A missing closing brace produced no reply,
+and I read that as an empty tool set. With valid framing the engine reports
+thirty-eight browser tools over stdio. The engine was working; the probe was not.
+
+FIVE DOCUMENT CLAIMS WERE STALE OR FALSE. The executable-bit count lagged the
+index; the clone verdict named a commit destroyed by the history rewrite; the
+section count was eight against thirteen; /v1/models was documented as 500 while
+it answers 200; and the images FAQ said Yes while the provider returns the same
+content-safety 503 for every vision model. Each is now derived or qualified, and
+the fetch-vs-activate sentence names the registered servers instead of implying
+none exist.
+
+STILL OPEN: the vision parameter-injection fix; graceful vision degradation; the
+owner decision on ACQUIRE_TIMEOUT sizing; D-21; install/uninstall acceptance on a
+throwaway host. Credential rotation remains the operator's outstanding action.
+
+DELIVERED: a bounded fast gate whose outage flag precedes its consumer, thirty-eight browser tools registered with legal rules, and a document whose numbers are derived.

@@ -319,7 +319,11 @@ bash utils/openjarvis_run.sh run <cmd>   # child gets base+key; nothing else doe
 bash utils/openjarvis_run.sh selftest    # 8 python arms + 3 run-contract arms
 ```
 
-**Fetch is not enable** — nothing here registers an MCP server or starts a daemon.
+**Fetch is not enable** — the fetch tools register nothing and start no daemon.
+Activation is a separate explicit act: this host has **2** MCP servers
+registered in `~/.claude.json`, and `obscura mcp` exposes **38** browser tools
+over stdio. Registering a server puts its tool schemas in every session's
+context, so it is an owner decision, not a side effect of fetching.
 
 ### Infrastructure
 - One-command install on Debian/Ubuntu, Fedora/RHEL, Arch/Manjaro, openSUSE, Alpine.
@@ -331,7 +335,7 @@ bash utils/openjarvis_run.sh selftest    # 8 python arms + 3 run-contract arms
 - Memory ceiling computed at install and on every start: `MemoryMax` = 60% of
   `MemTotal`, `MemoryHigh` = 80% of that cap, `MemorySwapMax=0`. One drop-in writer,
   verified by four witnesses, so `install.sh` and `myclaude` cannot drift.
-- Model-name compatibility: `router_settings.model_group_alias` maps the 7 names
+- Model-name compatibility: `router_settings.model_group_alias` maps the 14 picker names
   current Claude Code sends onto the served pools, so a fresh install answers the
   first message. Measured pickers: `claude-fable-5-2`, `claude-fable-5-2-5`, `claude-haiku-5-5`, `claude-opus-5-5`, `claude-opus-5-5-1m`, `claude-sonnet-5-5`, `claude-sonnet-5-5-1m`.
 - Logging: plain-text `guard.log` plus journald, with logrotate.
@@ -671,9 +675,9 @@ utils/edge_state.sh                   # disk == bound == answering == state file
 **PROVEN:** 1..N keys end to end — the collector accepts 1, 3 and 6; the assembler
 built 24 / 44 / 74 deployments with ceilings 14 / 42 / 84, and N=6 is byte-identical
 to the shipped config. A fresh clone of the pushed tree carries everything the
-installer's acceptance gate needs: **821 tracked files with 57 executable bits**
-intact — derived from the index at this commit. Clone acceptance is measured SEPARATELY and names its own commit: at `c258b64`
-a fresh clone held 821 tracked files with 57 executable bits and
+installer's acceptance gate needs: **821 tracked files with 58 executable bits**
+intact — derived from the index at this commit. Clone acceptance is measured SEPARATELY and names its own commit: at `0d673a7`
+a fresh clone held 821 tracked files with 58 executable bits and
 `install.sh --selftest` returned `[SELFTEST] PASS`.
 The count and the verdict are deliberately separate sentences, so updating a
 count can never re-assert a test that was not re-run.
@@ -686,11 +690,12 @@ every client size tested emitted non-zero answer text.
 **STILL NOT OBSERVED:** a real install on a pristine systemd host, and
 `uninstall.sh`'s destructive path. The selftest exercises the installer's logic
 without root and without touching systemd, nginx or `/etc`; it is not a substitute
-for watching the service stages run. MEASURED since: `/v1/models` returns 500 on
-the auth-failure path because LiteLLM's DB-error classifier does `import prisma`
-in a DB-less install (`database_url` unset, prisma not in requirements). Edge and
-backend agree, so nginx is not involved, and Claude Code speaks `/v1/messages`,
-which answers 200. Still open: `ACQUIRE_TIMEOUT=258` has no clean p95 yet.
+for watching the service stages run. MEASURED since: `/v1/models` now answers **200** through the edge, and every
+configured key authenticates individually. A LIVE slow-OK p95 exists (152.4 s
+at the time of measurement), which implies a legal burst-30 at cap 14 needs
+~457 s against `ACQUIRE_TIMEOUT=258` — the sizing decision is the owner's and
+is still open. Images are currently refused by the PROVIDER: both vision
+models return the same content-safety 503 direct from NVIDIA.
 
 ---
 
@@ -707,7 +712,7 @@ myclaude/
 ├── install.sh            # one-command installer (multi-distro, asks 1..16 keys)
 ├── uninstall.sh          # removal utility (--dry-run rehearses)
 ├── myclaude.sh           # dynamic port manager + systemd launcher
-├── myclaude_doctor.sh    # launch gate, 8 sections incl. vision routing
+├── myclaude_doctor.sh    # launch gate, 13 sections; --fast skips live probes
 ├── concurrency_guard.py  # per-alias queueing semaphore (CustomLogger instance)
 ├── reasoning_clamp.py    # request-time reasoning cap (pure, stdlib, fails open)
 ├── config_base.yaml      # cross-cutting policy; build_config.sh appends scenes
@@ -806,9 +811,12 @@ current terms for your usage.
 
 **Does it work on macOS?** No. The installer targets the five Linux families above.
 
-**Can I paste images into Claude Code?** Yes — every picker selection routes to one
-group whose fallback reaches a vision-capable pool first, so an image is rescued
-deterministically rather than by luck.
+**Can I paste images into Claude Code?** The routing is deterministic — every
+picker selection reaches a vision-capable pool first. **Whether an image is
+answered depends on the provider.** Measured 2026-12-23: both vision models
+returned the same `content safety screening is temporarily unavailable` 503
+direct from NVIDIA, so images failed while text worked. `myclaude_doctor.sh`
+section 5b distinguishes that outage from a routing defect.
 
 **Why did I see a notice about auto-mode classifier charges?** This gateway
 translates to NIM, which has no Anthropic reviewer, so the server-side checks cannot
