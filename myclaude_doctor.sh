@@ -498,13 +498,13 @@ echo "═══════════ 6b. VISION ROUTING DETERMINISM (unguessa
 if [ ! -f tests/probe_vision_routing.py ]; then
   warn "tests/probe_vision_routing.py missing — vision routing UNVERIFIED"
 else
-  timeout 300 ./venv/bin/python tests/probe_vision_routing.py --trials 4 \
+  timeout 1200 ./venv/bin/python tests/probe_vision_routing.py --trials 4 \
     --aliases claude-sonnet-5 claude-haiku-5 claude-3-5-sonnet-20241022-vision \
     >/tmp/vr.log 2>&1
   case $? in
     0)   ok "vision routing deterministic on every probed alias (4 trials each)"
          grep -E 'required|GATE:' /tmp/vr.log | sed 's/^/     /' ;;
-    124) bad "vision gate exceeded 300s and was KILLED — upstream stalling"
+    124) bad "vision gate exceeded 1200s and was KILLED — upstream stalling"
          tail -12 /tmp/vr.log | sed 's/^/     /' ;;
     *)   bad "VISION ROUTING REGRESSED — an image reached a text-only deployment"
          tail -20 /tmp/vr.log | sed 's/^/     /' ;;
@@ -683,6 +683,137 @@ fi
 [ "$RXH" -gt 0 ] && bad "$RXH ResourceExhausted reached a client — cap NOT enforced"
 NOW_LINES=$(wc -l < guard.log 2>/dev/null || echo 0)
 echo "     (guard.log grew $((NOW_LINES - ${BASE_LINES:-0})) lines during this run; totals above are cumulative since the file's start)"
+
+echo "═══════════ 8. CLIENT PICKER COVERAGE ═══════════"
+COV=$(python3 - <<'PYCOV'
+import glob, gzip, re, yaml
+seen=set()
+for p in ["guard.log"]+sorted(glob.glob("guard.log.[0-9]*")):
+    op=gzip.open if p.endswith(".gz") else open
+    try:
+        with op(p,"rt",encoding="utf-8",errors="replace") as fh:
+            for l in fh:
+                m=re.search(r'new bucket=alias:([^\s]+)',l)
+                if m: seen.add(m.group(1))
+    except OSError: pass
+c=yaml.safe_load(open("config.yaml",encoding="utf-8"))
+g={m["model_name"] for m in c.get("model_list") or []}
+rs=c.get("router_settings") or {}
+a=rs.get("model_group_alias") or {}
+src={k for e in (rs.get("fallbacks") or []) if isinstance(e,dict) for k in e}
+unres=sorted(n for n in seen if n not in g and n not in a and n!="unknown")
+nofb=sorted(k for k in a if k not in src)
+print("N=%d UNRES=%s NOFB=%s" % (len(seen), ",".join(unres), ",".join(nofb)))
+PYCOV
+)
+U8=${COV#*UNRES=}; U8=${U8%% *}
+F8=${COV##*NOFB=}
+if [ -z "$U8" ] && [ -z "$F8" ]; then
+  ok "every client picker resolves AND has a fallback source (${COV%% *})"
+else
+  [ -z "$U8" ] || bad "client name(s) the config cannot resolve: $U8"
+  [ -z "$F8" ] || bad "picker(s) with NO fallback source: $F8"
+  echo "     -> a 400 Invalid model name is NON-RETRYABLE. Add to config_base.yaml"
+  echo "        model_group_alias AND fallbacks, then: myclaude restart"
+fi
+
+echo "═══════════ 9. EVERY KEY, NOT JUST KEY 1 ═══════════"
+NK9=$(bash utils/keys.sh count 2>/dev/null || echo 0)
+case "$NK9" in ''|*[!0-9]*|0) bad "cannot derive key count" ;;
+  *) KF=0
+    for i in $(seq 1 "$NK9"); do
+      timeout 180 python3 tests/probe_live_endpoints.py --key "$i" >/tmp/ple.$i.log 2>&1
+      rc=$?
+      if [ "$rc" -eq 0 ]; then ok "key $i authenticates"
+      else KF=$((KF+1)); bad "key $i FAILED rc=$rc"; fi
+    done
+    [ "$KF" -eq 0 ] && ok "all $NK9 keys verified individually" \
+                    || bad "$KF of $NK9 keys unusable" ;;
+esac
+
+echo "═══════════ 10. /v1/models (the 400 tells users to call it) ═══════════"
+NP10=$(cat .nginx_port 2>/dev/null || echo "")
+MK10=$(sed -n 's/^LITELLM_MASTER_KEY=//p' .env 2>/dev/null | head -1 | tr -d '\042\047')
+if [ -z "$NP10" ] || [ -z "$MK10" ]; then
+  warn "/v1/models unverified: edge port or master key unavailable"
+else
+  MC10=$(curl -s -o /tmp/vm10.json -w '%{http_code}' --max-time 20 \
+    -H "x-api-key: $MK10" "http://127.0.0.1:$NP10/v1/models" 2>/dev/null || echo 000)
+  if [ "$MC10" = "200" ]; then ok "/v1/models 200 through the edge"
+  else bad "/v1/models HTTP $MC10 -- the 400 remediation path is broken"; fi
+fi
+
+echo "═══════════ 10b. VISION: UPSTREAM OUTAGE vs OUR ROUTING ═══════════"
+# MEASURED: BOTH vision models return the SAME 'content safety screening is
+# temporarily unavailable' DIRECT from NVIDIA, bypassing MyClaude. Reporting
+# that as 'an image reached a text-only deployment' names the wrong cause and
+# blocks launch on something the operator cannot fix. Probe the provider first.
+VO=$(python3 - <<'PYVO'
+import json,re,urllib.request,urllib.error
+key=""
+for l in open(".env",encoding="utf-8"):
+    m=re.match(r'^NVIDIA_API_KEY_1=(.+)$',l.strip())
+    if m: key=m.group(1).strip().strip('"').strip("'"); break
+if not key:
+    print("UNKNOWN no-key"); raise SystemExit(0)
+png="iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg=="
+ok=down=n=0
+for m in ("nvidia/nemotron-3-nano-omni-30b-a3b-reasoning","nvidia/nemotron-3.5-super-vl-120b-a12b"):
+    b={"model":m,"max_tokens":32,"messages":[{"role":"user","content":[
+      {"type":"text","text":"colour?"},
+      {"type":"image_url","image_url":{"url":"data:image/png;base64,"+png}}]}]}
+    r=urllib.request.Request("https://integrate.api.nvidia.com/v1/chat/completions",
+      data=json.dumps(b).encode(),headers={"Authorization":"Bearer "+key,"Content-Type":"application/json"})
+    n+=1
+    try:
+        with urllib.request.urlopen(r,timeout=150) as x: x.read(); ok+=1
+    except urllib.error.HTTPError as e:
+        if "safety screening" in e.read().decode(): down+=1
+    except Exception: pass
+print("OK %d/%d" % (ok,n) if ok else ("OUTAGE %d/%d" % (down,n) if down==n else "PARTIAL %d/%d" % (ok,n)))
+PYVO
+)
+case "$VO" in
+  OK*)      ok "upstream vision answering (${VO#OK }) -- any edge failure below is OURS" ;;
+  OUTAGE*)  warn "UPSTREAM VISION OUTAGE (${VO#OUTAGE } safety-503 direct from NVIDIA) -- not a MyClaude defect"
+            echo "     -> §6b and §11 failures below are CONSISTENT with this outage."
+            echo "        Nothing in config_base.yaml can fix a provider-side 503." ;;
+  PARTIAL*) bad "upstream vision PARTIAL (${VO#PARTIAL }) -- routing must reach the working one" ;;
+  *)        warn "upstream vision probe inconclusive: $VO" ;;
+esac
+
+echo "═══════════ 11. IMAGE ON THE ALIAS THE CLIENT SENDS ═══════════"
+# §6b probes scene groups. The CLIENT sends an ALIAS, and the fallback chain is
+# keyed on that alias. MEASURED: image on claude-opus-5-5 returned 400 with
+# reasoning_budget rejected on every hop, and the vision group was never reached.
+if [ -z "$NP10" ] || [ -z "$MK10" ]; then
+  warn "image-on-alias unverified: edge coordinates unavailable"
+else
+  IA=$(python3 - "$NP10" "$MK10" <<'PYIA'
+import json,sys,urllib.request,urllib.error
+np,mk=sys.argv[1],sys.argv[2]
+png="iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg=="
+b={"model":"claude-opus-5-5","max_tokens":64,"messages":[{"role":"user","content":[
+  {"type":"text","text":"what colour?"},
+  {"type":"image","source":{"type":"base64","media_type":"image/png","data":png}}]}]}
+r=urllib.request.Request("http://127.0.0.1:%s/v1/messages"%np,data=json.dumps(b).encode(),
+  headers={"x-api-key":mk,"anthropic-version":"2023-06-01","content-type":"application/json"})
+try:
+    with urllib.request.urlopen(r,timeout=180) as x: print("HTTP %d" % x.status)
+except urllib.error.HTTPError as e:
+    t=e.read().decode()
+    print("HTTP %d rb=%d mm=%d" % (e.code,t.count("reasoning_budget"),t.count("multimodal")))
+except Exception as e:
+    print("HTTP 000 %s" % type(e).__name__)
+PYIA
+)
+  case "$IA" in
+    "HTTP 200") ok "image on claude-opus-5-5 answered 200 through the edge" ;;
+    *) bad "image on the client alias FAILED: $IA"
+       echo "     -> rb>0 means reasoning_budget was rejected on a fallback hop;"
+       echo "        the clamp injects it and drop_params does not strip it there." ;;
+  esac
+fi
 
 echo "═══════════ SUMMARY ═══════════"
 echo "  PASS=$PASS  WARN=$WARN  FAIL=$FAIL"

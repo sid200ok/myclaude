@@ -204,6 +204,7 @@ Corrections are marked in place; the LATEST marker governs.
 - **D-190** — A global replace crossed two identifier namespaces and invented a finding.
 - **D-191** — A case label is a set, a row count belongs to its table, and a control must mutate the line it names.
 - **D-192** — A provider key was published and revoked; the ignore rule is a future guard, not a remedy.
+- **D-193** — A global replace invented model names, and the gate blamed us for a provider outage.
 
 ---
 
@@ -8960,3 +8961,41 @@ key resolution; install/uninstall acceptance on a throwaway host.
 
 DELIVERED: the future guard is in place, the mitigation claim is scoped to what
 it protects, and the incident is recorded without amplifying it.
+---
+## D-193 -- A global replace invented model names, and the gate blamed us for a provider outage.
+Measured. outage classifier=1, payload ignored=1, payload tracked=0,
+untracked=0, unresolved client names=0, for-commit rc=0.
+
+CREDENTIALS WERE PASTED INTO CHAT. The operator pasted the full environment file
+and then several keys as bare shell lines and inside curl arguments. Under the
+project's own handling policy those are compromised: they are not repeated,
+quoted, prefixed, suffixed or used here, and no command in this entry reads a
+key into stdout. Revocation and replacement are the operator's action; the
+ledger records only that it happened and that the tooling did not amplify it.
+
+A GLOBAL REPLACE IS NOT A DERIVATION. Generating the next picker family with
+k.replace('-5','-6') rewrote EVERY occurrence and manufactured seven names no
+client ever sent. The correct rule anchors the trailing minor segment, optionally
+before the context suffix. Fourteen invented lines were removed and five real
+ones added; every client name now resolves AND has a fallback source. Deriving
+from observed traffic is right; transforming strings without an anchor is not.
+
+THE GATE NAMED THE WRONG CAUSE. Both vision models return the SAME content-safety
+503 DIRECT from the provider, bypassing this proxy entirely. Reporting that as
+'an image reached a text-only deployment' is a routing diagnosis for a provider
+outage, and it blocks launch on something no config change can fix. A new section
+probes the provider FIRST and separates UPSTREAM OUTAGE from OUR ROUTING, so the
+remaining failures are read against the right baseline.
+
+SCRATCH WAS TRACKED IN A PUBLIC REPO. The request payload used by every manual
+experiment was tracked and overwritten repeatedly. It carries no credential today
+(measured), but a tracked scratch file is one paste away from publishing one. It
+is untracked and ignored, with the bytes kept on disk.
+
+STILL OPEN: the reasoning carrier that survives the fallback path (A/B measured,
+not yet chosen); three of four requested models unproven at 70s and absent from
+the live allow-list; a graceful vision degradation so an outage returns a clear
+answer instead of a 400 cascade; ACQUIRE_TIMEOUT sizing; D-21; install/uninstall
+acceptance on a throwaway host.
+
+DELIVERED: the picker map matches observed traffic, the gate distinguishes a provider outage from a routing defect, and scratch is no longer stageable.

@@ -139,3 +139,5 @@ vendor/obscura/
 # does NOT remove it from history or from a /blob/<sha>/ permalink.
 readme.txt
 README.txt
+payload.json
+example_1.jpg

@@ -68,6 +68,15 @@ router_settings:
   # repo's established convention and are preventive, not observed.
   # Add a line here when Anthropic ships a new default; do not pin the client.
   model_group_alias:
+    claude-fable-5-2-6: claude-opus-5
+    claude-haiku-5-6: claude-opus-5
+    claude-opus-5-6-1m: claude-opus-5
+    claude-sonnet-5-6: claude-opus-5
+    claude-sonnet-5-6-1m: claude-opus-5
+
+
+    claude-opus-5-6: claude-opus-5
+
     # D-117: ONE group for every Claude Code picker name. The picker is a
     # LABEL; the model behind it is ours, so equality is structural.
     # REWRITTEN, not appended: D-116 appended rows whose value differed and
@@ -132,4 +141,10 @@ router_settings:
     - claude-opus-5-5-1m: ["claude-3-5-sonnet-20241022-vision", "claude-opus-5-1m", "claude-sonnet-5", "claude-sonnet-5-1m", "claude-haiku-5"]
     - claude-sonnet-5-5-1m: ["claude-3-5-sonnet-20241022-vision", "claude-opus-5-1m", "claude-sonnet-5", "claude-sonnet-5-1m", "claude-haiku-5"]
     - nvidia/nemotron-3-nano-omni-30b-a3b-reasoning: ["myclaude-worker-vision-supervl", "myclaude-worker-vision-nano-omni"]
+    - claude-fable-5-2-6: ["claude-3-5-sonnet-20241022-vision", "claude-opus-5-1m", "claude-sonnet-5", "claude-sonnet-5-1m", "claude-haiku-5"]
+    - claude-haiku-5-6: ["claude-3-5-sonnet-20241022-vision", "claude-opus-5-1m", "claude-sonnet-5", "claude-sonnet-5-1m", "claude-haiku-5"]
+    - claude-opus-5-6-1m: ["claude-3-5-sonnet-20241022-vision", "claude-opus-5-1m", "claude-sonnet-5", "claude-sonnet-5-1m", "claude-haiku-5"]
+    - claude-sonnet-5-6: ["claude-3-5-sonnet-20241022-vision", "claude-opus-5-1m", "claude-sonnet-5", "claude-sonnet-5-1m", "claude-haiku-5"]
+    - claude-sonnet-5-6-1m: ["claude-3-5-sonnet-20241022-vision", "claude-opus-5-1m", "claude-sonnet-5", "claude-sonnet-5-1m", "claude-haiku-5"]
+    - claude-opus-5-6: ["claude-3-5-sonnet-20241022-vision", "claude-opus-5-1m", "claude-sonnet-5", "claude-sonnet-5-1m", "claude-haiku-5"]
 model_list:
