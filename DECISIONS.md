@@ -210,6 +210,8 @@ Corrections are marked in place; the LATEST marker governs.
 - **D-197** — I wrote an illegal permission rule, indented a heredoc delimiter, and guarded the wrong id.
 - **D-198** — Splicing at a shared index, a flag the arg loop ignored, and five stale document claims.
 - **D-199** — An invisible password prompt: the guard tested stdin, sudo writes to stderr.
+- **D-200** — A refusal left the index staged; determinism was conflated with passing.
+- **D-201** — A rotated one-shot event made a live guard read as dead.
 
 ---
 
@@ -9198,3 +9200,55 @@ the provider outage; the owner decision on ACQUIRE_TIMEOUT sizing; D-21;
 install/uninstall acceptance on a throwaway host. Credential rotation outstanding.
 
 DELIVERED: the fast gate cannot prompt, skips are notes not warnings, and a clean fast run reports WARN=0.
+---
+## D-200 -- A refusal left the index staged; determinism was conflated with passing.
+Measured. unstage-helper refs=3. A/B on a CLEAN index: before the fix
+0->4 staged after a REFUSE; after the fix 0->0.
+Declared-new-file dry run rc=0.
+
+THE FAILURE PATH LEAKED STATE. git add -u stages the tracked modifications; any
+later refusal called a die() that was only printf and exit. My first measurement
+compared after>before on an index ALREADY dirty with the same four paths -- residue
+of an earlier refused run -- so it reported no leak while the residue itself was
+the evidence. From a clean baseline it is unambiguous. D-106 had fixed this for the
+DRY path only; one _unstage_ours helper now serves both callers.
+
+MY ANCHOR TYPED WHITESPACE THE FILE DID NOT HAVE. cat -n padding is not the file's
+bytes. The replacement is line-based and derives the indent from the line it edits.
+
+DETERMINISM IS NOT PASSING. My gate required rc=0 on both runs and called the
+result 'deterministic'. Two identical FAILs are perfectly reproducible. Bundling
+the verdict into the reproducibility metric hid the real question -- WHY it fails --
+behind a number that could only be satisfied by making it pass. Separated here.
+
+DELIVERED: a refusal restores the index, proven by A/B on a clean baseline.
+---
+## D-201 -- A rotated one-shot event made a live guard read as dead.
+Measured. archive-union present=1. 'module loaded' in the LIVE log=0,
+in the ARCHIVES=5. Two fast runs rc=0/0, summaries equal=1 (PASS=33).
+Max failure latency in the live log=10885s. _cid_by_task pops=0, add_done_callback=0.
+Sweeper reclaims=4, cids=4, no terminal line=4, bucket=alias:claude-3-5-sonnet-20241022-vision.
+Index=0, untracked=0, for-commit rc=0.
+
+THE GATE WAS BLIND TO THE ARCHIVE, NOT THE GUARD. 'module loaded' is emitted ONCE
+per process. After rotation the live file holds only traffic and the load line lives
+in guard.log.N. The existence-union read the live file, an absent litellm.log and a
+journal window that had scrolled past the event -- then declared 'callbacks dead'.
+The guard was demonstrably alive: the proxy holds the fd with no deleted marker, and
+the live file is full of failure lines that only its own hook can emit. Existence now
+unions the archives too. COUNTS are untouched: gl_count still reads exactly one
+named source, which is this file's own per-source-authority rule.
+
+A NEGATIVE CONTROL KEEPS THE UNION HONEST. A token present in no sink must still be
+absent after the change, so widening the search cannot manufacture a pass.
+
+THE REAL LEAK IS NOW LOCALISED, AND IT IS NOT THIS ROW. Four reclaims, four cids,
+none with a terminal line, all on the vision alias after client-side timeouts.
+_cid_by_task is written once and NEVER popped, so it grows unbounded and its keys
+are reusable id() values -- a stale entry can release the wrong slot. There is no
+task-completion backstop, so an abandoned stream releases nothing until the sweeper.
+And a call measured 10885s against MAX_HOLD, which is the documented C8
+precondition for freeing a slot while the call is still running. Those are the next
+scoped change, in concurrency_guard.py, proven with tests/probe_cancel.py.
+
+DELIVERED: the false FAIL is gone for the right reason, counts keep one source, and the genuine leak is recorded with its mechanism rather than hidden by a green row.

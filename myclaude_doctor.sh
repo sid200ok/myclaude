@@ -148,7 +148,7 @@ sudo_refresh() {  # $1 = 'initial' for the first call (prints the preamble once)
     echo "sudo credentials are needed by section 4 (nginx config test) and section 7 (journal)."
     echo "  [sudo] refreshing now; you may be asked for your password once per sudo timeout."
   else
-    echo "  [sudo] cache expired mid-run (sections 5/6 are each bounded at 300s);"
+    echo "  [sudo] cache expired mid-run (the live probes can outlive the sudo timeout);"
     echo "         refreshing again so section 7 can read the journal."
   fi
   if sudo -v; then
@@ -368,7 +368,15 @@ systemctl is-active --quiet nginx    && ok "nginx.service active"    || bad "ngi
 if sudo -n nginx -t >/tmp/mc_nginx_t.log 2>&1; then
   ok "nginx config syntax valid"
 elif grep -qiE "a password is required|a terminal is required|no askpass|sudo:" /tmp/mc_nginx_t.log; then
+    # D-201: no-sudo mode does not warn about privilege it never asked for.
+    # MEASURED: --fast gave WARN=2 before `sudo -v` and WARN=1 after. The
+    # journal note removed one ambient dependency; this sudo -n call was the
+    # other. A structural mode must return the same verdict either way.
+    if [ "$DOCTOR_NO_SUDO" = 1 ]; then
+      note "nginx -t not run (no-sudo mode) -- syntax not measured"
+    else
   warn "nginx -t NOT verified this pass: sudo credentials expired (run 'sudo -v', then re-run doctor)"
+    fi
 else
   bad "nginx -t FAILED:"; sed 's/^/     /' /tmp/mc_nginx_t.log | tail -6
 fi
@@ -628,6 +636,18 @@ guard_grep() {  # EXISTENCE union across sinks. Never use its output as a count.
     local pat="$1"
     { [ -f guard.log ]   && grep -hiE -e "$pat" guard.log   </dev/null 2>/dev/null
       [ -f litellm.log ] && grep -hiE -e "$pat" litellm.log </dev/null 2>/dev/null
+      # D-201: EXISTENCE may union the archives; COUNTS may not. 'module loaded'
+      # is emitted ONCE per process, so after rotation it lives only in guard.log.N.
+      # MEASURED: live=0, guard.log.1=5, litellm.log absent, journal window scrolled
+      # past it -- and this union declared a demonstrably live guard DEAD. gl_count
+      # is deliberately untouched: every NUMBER still comes from one named source.
+      for _rg in guard.log.[0-9]*; do
+        [ -f "$_rg" ] || continue
+        case "$_rg" in
+          *.gz) zcat -- "$_rg" 2>/dev/null | grep -hiE -e "$pat" ;;
+          *)    grep -hiE -e "$pat" "$_rg" </dev/null 2>/dev/null ;;
+        esac
+      done
       if [ "$JOK" -eq 1 ]; then sudo -n journalctl -u myclaude --no-pager -n 2000 </dev/null 2>/dev/null | grep -iE -e "$pat"; fi
       true; } | sort -u
 }
@@ -740,7 +760,15 @@ echo "     (queue-timeouts / sweeper-reclaims / post-call-failure-releases: line
 echo "     NOTE: no gate on guard-failures. See F-33/F-34/F-41 above; a nonzero"
 echo "           'unclassified' means the two patterns do not cover every form."
 if [ "$JOK" -eq 0 ]; then
+  # D-201: no-sudo mode is a note, not a warning. JOK comes from sudo -n,
+  # which is AMBIENT cache state -- a warm cache gave WARN=0 and a cold one
+  # would give WARN=1 for the identical --fast command. A structural-only
+  # mode must return the same verdict regardless of privilege it never asked for.
+  if [ "$DOCTOR_NO_SUDO" = 1 ]; then
+    note "journal not read (no-sudo mode) -- litellm-authored counters not measured"
+  else
   warn "journal unreadable this pass (sudo -n refused) — litellm-authored counters (cooldown events, 'Worker local total') UNVERIFIED. Run 'sudo -v' and re-run."
+  fi
 else
   echo "     cooldown-events: $COOL (state-dump lines excluded: ${COOL_DUMP:-0})"
 fi
@@ -806,6 +834,7 @@ else
   note "sections 9. skipped (--fast)"
 fi
 
+if [ "$DOCTOR_FAST" = 0 ]; then
 echo "═══════════ 10. /v1/models (the 400 tells users to call it) ═══════════"
 NP10=$(cat .nginx_port 2>/dev/null || echo "")
 MK10=$(sed -n 's/^LITELLM_MASTER_KEY=//p' .env 2>/dev/null | head -1 | tr -d '\042\047')
@@ -818,6 +847,10 @@ else
   else bad "/v1/models HTTP $MC10 -- the 400 remediation path is broken"; fi
 fi
 
+
+else
+  note "section 10. skipped (--fast)"
+fi
 
 if [ "$DOCTOR_FAST" = 0 ]; then
 echo "═══════════ 11. IMAGE ON THE ALIAS THE CLIENT SENDS ═══════════"
@@ -852,8 +885,16 @@ PYIA
        else
          bad "image on the client alias FAILED: $IA"
        fi
-       echo "     -> rb>0 means reasoning_budget was rejected on a fallback hop;"
-       echo "        the clamp injects it and drop_params does not strip it there." ;;
+       # D-200: attribute only what was observed. MEASURED: the token was
+       # "HTTP 000 TimeoutError" -- no rb field at all -- while these lines
+       # asserted rb>0 and blamed the clamp. A cause with no evidence is a guess.
+       if printf '%s' "$IA" | grep -qE 'rb=[1-9]'; then
+         echo "     -> rb>0: reasoning_budget was rejected on a fallback hop;"
+         echo "        the clamp injects it and drop_params does not strip it there."
+       else
+         echo "     -> no rb evidence in this response; cause NOT attributed."
+         echo "        HTTP 000 means the request never completed (timeout/transport)."
+       fi ;;
   esac
 fi
 
@@ -864,6 +905,16 @@ fi
 echo "═══════════ SUMMARY ═══════════"
 echo "  PASS=$PASS  WARN=$WARN  FAIL=$FAIL"
 echo "  elapsed=$(( $(date +%s) - DR_T0 ))s  fast=$DOCTOR_FAST"
-if [ "$FAIL" -eq 0 ]; then echo "  🟢 READY — next: python3 tests/probe_proxy.py --burst 8"
+if [ "$FAIL" -eq 0 ]; then
+  # D-200: a diagnosis that does not change the verdict is decoration. FAIL=0
+  # with a MEASURED provider outage was printed as an unqualified READY.
+  if [ "$WARN" -gt 0 ]; then
+    echo "  🟢 READY (FAIL=0) WITH $WARN WARNING(S) -- read them before launching"
+    if [ "${VISION_OUTAGE:-0}" = 1 ]; then
+      echo "     provider vision outage measured: images will NOT be answered"
+    fi
+  else
+    echo "  🟢 READY — next: python3 tests/probe_proxy.py --burst 8"
+  fi
 else echo "  🔴 FIX THE  ITEMS ABOVE BEFORE LAUNCHING claude"; fi
 exit $((FAIL > 0))

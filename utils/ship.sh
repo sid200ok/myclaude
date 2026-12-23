@@ -61,7 +61,20 @@ done
 case "$SUBJ" in *$'\n'*) printf 'ship: subject must be one line\n' >&2; exit 2 ;; esac
 
 GIT="$(type -P git)" || { printf 'ship: git absent\n' >&2; exit 1; }
-die() { printf 'ship: REFUSE %s\n' "$*" >&2; exit 1; }
+# D-201: a REFUSAL after staging left the operator index modified. MEASURED from
+# a CLEAN index: 0 staged -> 4 staged after "REFUSE --add path does not exist".
+# D-106 fixed this for the DRY path only. One helper now serves BOTH callers, so
+# the unstage logic has one writer and a refusal leaves the index as it found it.
+_PRE=""; _STAGED=0
+_unstage_ours() {
+  [ "$_STAGED" = 1 ] || return 0
+  while IFS= read -r _p; do
+    [ -n "$_p" ] || continue
+    printf '%s\n' "$_PRE" | grep -qxF -- "$_p" && continue
+    "$GIT" reset -q HEAD -- "$_p" >/dev/null 2>&1 || true
+  done < <("$GIT" diff --cached --name-only)
+}
+die() { _unstage_ours; printf 'ship: REFUSE %s\n' "$*" >&2; exit 1; }
 
 printf '== identity and remote ==\n'
 [ "$("$GIT" config user.name)"  = "Siddhant Kumar" ]     || die "user.name is not Siddhant Kumar"
@@ -74,7 +87,19 @@ DIRTY="$("$GIT" status --porcelain | grep -c '^ M\|^M\|^A\|^D\|^R' || true)"
 UNP="$("$GIT" rev-list --count origin/master..HEAD 2>/dev/null || echo 0)"
 UNTR="$("$GIT" ls-files --others --exclude-standard | grep -c . || true)"
 printf '   tracked-modified=%s unpushed=%s untracked=%s\n' "${DIRTY:-0}" "$UNP" "${UNTR:-0}"
-if [ "${DIRTY:-0}" -eq 0 ] && [ "$UNP" -eq 0 ]; then
+# D-201: the NO-OP test ignored the --add set. DIRTY counts TRACKED modifications
+# only, so a declared UNTRACKED path was invisible here and ship exited 0 having
+# written nothing. MEASURED: --add githooks/pre-commit -> "ALREADY SHIPPED -- NO-OP".
+# A new-file-only commit could never be shipped by the tool that exists to ship.
+_addnew=0
+if [ "${#ADDS[@]}" -gt 0 ]; then
+  while IFS= read -r _u; do
+    [ -n "$_u" ] || continue
+    for _a in "${ADDS[@]}"; do [ "$_u" = "$_a" ] && _addnew=$((_addnew+1)); done
+  done < <("$GIT" ls-files --others --exclude-standard)
+fi
+printf '   declared-adds=%s untracked-declared=%s\n' "${#ADDS[@]}" "$_addnew"
+if [ "${DIRTY:-0}" -eq 0 ] && [ "$UNP" -eq 0 ] && [ "$_addnew" -eq 0 ]; then
   printf 'ship: ALREADY SHIPPED -- NO-OP. Nothing was written.\n'; exit 0
 fi
 # D-104: this gate ran BEFORE --add was applied, so ship refused the very
@@ -119,6 +144,7 @@ printf '   OK verify\n'
 _PRE="$("$GIT" diff --cached --name-only)"
 printf '== stage ==\n' 
 "$GIT" add -u || die "git add -u failed"
+_STAGED=1
 # ${#ADDS[@]} is safe for an empty array under `set -u`; ${ADDS[@]} is not on
 # bash < 4.4. Guard by count, never by expansion.
 if [ "${#ADDS[@]}" -gt 0 ]; then
@@ -141,11 +167,7 @@ if [ "$DRY" -eq 1 ]; then
   # Unstage ONLY what THIS run added. Proven: the operator's pre-staged file
   # stays staged, a newly added file returns to untracked, and the file itself
   # is preserved on disk.
-  while IFS= read -r _p; do
-    [ -n "$_p" ] || continue
-    printf '%s\n' "$_PRE" | grep -qxF -- "$_p" && continue
-    "$GIT" reset -q HEAD -- "$_p" >/dev/null 2>&1 || true
-  done < <("$GIT" diff --cached --name-only)
+  _unstage_ours
   exit 0
 fi
 

@@ -555,7 +555,9 @@ that was not declared with `--add` **blocks the push**, and the refusal names it
 The launch gate is separate and makes live calls:
 
 ```bash
-sudo -v && ./myclaude_doctor.sh    # contract is FAIL=0
+./myclaude_doctor.sh --fast         # structural gate: ~15s, no root, no prompts
+sudo -v && ./myclaude_doctor.sh    # FULL live gate: 1627s (27 min) measured,
+                                   #   worst case 2880s (48 min). Contract is FAIL=0
 ```
 
 ---
@@ -665,7 +667,7 @@ contiguity, the absence of port pins and guard caps, the mode and the owner.
 ```bash
 bash install.sh --selftest            # installer acceptance, no root, temp dirs only
 ./uninstall.sh --dry-run              # removal plan, touches nothing
-./myclaude_doctor.sh                  # contract is FAIL=0
+./myclaude_doctor.sh --fast           # ~15s structural; full live run ~27 min
 utils/dropin_apply.sh --verify-only   # disk, unit, /proc, journal: four witnesses
 utils/edge_state.sh                   # disk == bound == answering == state file
 ./venv/bin/python tests/probe_vision_routing.py --trials 8
