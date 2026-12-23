@@ -209,6 +209,7 @@ Corrections are marked in place; the LATEST marker governs.
 - **D-196** — A flag set after its consumer, a gate nobody can wait for, and the wrong block blamed.
 - **D-197** — I wrote an illegal permission rule, indented a heredoc delimiter, and guarded the wrong id.
 - **D-198** — Splicing at a shared index, a flag the arg loop ignored, and five stale document claims.
+- **D-199** — An invisible password prompt: the guard tested stdin, sudo writes to stderr.
 
 ---
 
@@ -9166,3 +9167,34 @@ owner decision on ACQUIRE_TIMEOUT sizing; D-21; install/uninstall acceptance on 
 throwaway host. Credential rotation remains the operator's outstanding action.
 
 DELIVERED: a bounded fast gate whose outage flag precedes its consumer, thirty-eight browser tools registered with legal rules, and a document whose numbers are derived.
+---
+## D-199 -- An invisible password prompt: the guard tested stdin, sudo writes to stderr.
+Measured. --fast implies no-sudo=1, both-stream TTY guard=1, note() defined=1,
+skip notices as notes=3. Fast gate rc=0, summary=PASS=34  WARN=0  FAIL=0, untracked=0, for-commit rc=0.
+
+THE PROMPT WENT INTO A VARIABLE. The gate was run as DO="$( doctor --fast 2>&1 )".
+sudo_refresh checked [ -t 0 ] -- STDIN -- which is still the terminal inside a
+command substitution, so it decided prompting was safe and called sudo -v. sudo
+writes its prompt to STDERR, and 2>&1 had pointed stderr into the captured buffer.
+The operator saw a silent terminal and waited. The previous run succeeded only
+because sudo -v had just warmed the cache; the defect was latent, not absent.
+The guard now requires BOTH streams interactive, which still permits the
+documented `| tee log` case where stderr remains on the terminal.
+
+A STRUCTURAL-ONLY MODE ASKED FOR ROOT. --fast skips every live probe, so it needs
+no privilege at all, yet it left DOCTOR_NO_SUDO at 0 and inherited the prompt path.
+It now sets it, so the fast gate cannot prompt regardless of cache state.
+
+EXPECTED BEHAVIOUR WAS COUNTED AS A FINDING. WARN=3 on a clean fast run was
+exactly its own three skip notices. A skip is not a warning; it is the mode
+working. A note() that prints without counting keeps WARN meaning something.
+
+MY PROBE CAUSED THE HANG IT WAS MEASURING. I invoked the gate inside a command
+substitution with stderr captured, no stdin redirect and no warm cache. The
+measurement design was the defect, and the fix includes the safe invocation.
+
+STILL OPEN: the vision parameter-injection fix; graceful vision degradation during
+the provider outage; the owner decision on ACQUIRE_TIMEOUT sizing; D-21;
+install/uninstall acceptance on a throwaway host. Credential rotation outstanding.
+
+DELIVERED: the fast gate cannot prompt, skips are notes not warnings, and a clean fast run reports WARN=0.

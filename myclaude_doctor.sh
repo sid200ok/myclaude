@@ -69,6 +69,9 @@ PASS=0; WARN=0; FAIL=0
 ok()   { echo "  ✅ $1"; PASS=$((PASS+1)); }
 warn() { echo "  ⚠️  $1"; WARN=$((WARN+1)); }
 bad()  { echo "  ❌ $1"; FAIL=$((FAIL+1)); }
+# D-199: a skip is expected behaviour, not a finding. Counting it as WARN made
+# a clean --fast run report WARN=3 entirely from its own skip notices.
+note() { echo "   --  $1"; }
 # Session baseline, captured at the VERY TOP -- before §1's build_config.sh --check
 # imports the guard (every import appends a "module loaded" line), §3 imports again,
 # and §5/§6 put ~20 live calls through. Measured 2026-10-26: capturing this at §7
@@ -125,7 +128,7 @@ DR_T0=$(date +%s)
 for _ds_arg in "$@"; do
   case "$_ds_arg" in
     -n|--no-prompt|--no-sudo) DOCTOR_NO_SUDO=1 ;;
-    --fast|--quick) DOCTOR_FAST=1 ;;
+    --fast|--quick) DOCTOR_FAST=1; DOCTOR_NO_SUDO=1 ;;  # D-199: --fast needs no root
   esac
 done
 if [ "${MYCLAUDE_DOCTOR_NO_SUDO:-0}" = "1" ]; then DOCTOR_NO_SUDO=1; fi
@@ -136,7 +139,11 @@ sudo_refresh() {  # $1 = 'initial' for the first call (prints the preamble once)
   if sudo -n true 2>/dev/null; then
     return 0                        # warm: silent, no cost
   fi
-  [ -t 0 ] || return 0              # non-interactive: never prompt, never hang
+  # D-199: sudo writes its prompt to STDERR. Under DO="$( ... 2>&1 )" stderr is
+  # a pipe while stdin is still the tty, so the old stdin-only test prompted
+  # INVISIBLY and the run appeared to hang. Both streams must be interactive.
+  # `./doctor | tee log` keeps stderr on the terminal and still prompts.
+  { [ -t 0 ] && [ -t 2 ]; } || return 0
   if [ "${1:-}" = "initial" ]; then
     echo "sudo credentials are needed by section 4 (nginx config test) and section 7 (journal)."
     echo "  [sudo] refreshing now; you may be asked for your password once per sudo timeout."
@@ -571,7 +578,7 @@ else
 fi
 
 else
-  warn "sections 5. 6. 5b. 6b. skipped (--fast)"
+  note "sections 5. 6. 5b. 6b. skipped (--fast)"
 fi
 
 echo "═══════════ 7. GUARD VISIBILITY (guard.log / litellm.log / journal) ═══════════"
@@ -796,7 +803,7 @@ case "$NK9" in ''|*[!0-9]*|0) bad "cannot derive key count" ;;
 esac
 
 else
-  warn "sections 9. skipped (--fast)"
+  note "sections 9. skipped (--fast)"
 fi
 
 echo "═══════════ 10. /v1/models (the 400 tells users to call it) ═══════════"
@@ -851,7 +858,7 @@ PYIA
 fi
 
 else
-  warn "sections 11. skipped (--fast)"
+  note "sections 11. skipped (--fast)"
 fi
 
 echo "═══════════ SUMMARY ═══════════"
