@@ -79,7 +79,7 @@ WHAT v2.2 CHANGES (three defects, all found by live traffic, none by reading)
     global_max_parallel_requests: 84 (= 6 x 14) -- which this build ACCEPTS
     (it was not among the keys flagged by proxy_server.py:5738). The guard is
     one of three layers, and it is the only one that QUEUES instead of rejecting.
-    Empirical status: ResourceExhausted = 0 and sweeper-reclaims = 0 across 319
+    Empirical status AT THE TIME OF WRITING (not a live claim): 0 and 0 across 319
     log lines. Sound machinery, layered mitigation.
 
   DEDUPE — v2.1 contained `proxy_handler_instance = ConcurrencyGuard()` TWICE
@@ -114,9 +114,12 @@ CORRECTNESS RULES ENFORCED HERE
        d. the sweeper (absolute backstop)
      _release() pops from _held, so callers 2..n are no-ops. Never release in a
      hook that fires at stream-OPEN.
-  3. Correlate acquire->release by litellm_call_id ONLY. Never by asyncio task
-     identity (LiteLLM runs logging callbacks in a different task), and never by
-     writing into the outbound payload (BUG C).
+  3. Correlate acquire->release by litellm_call_id FIRST. A task-identity
+     hint is a SECONDARY fallback -- the code below uses it, so saying ONLY
+     was false. It is POPPED on release because CPython reuses id() values.
+     Never correlate by asyncio task identity alone (LiteLLM runs logging
+     callbacks in a different task), and never by writing into the outbound
+     payload (BUG C).
   4. Self-heal: the sweeper force-releases any slot held longer than
      MAX_HOLD_SECS. A missed release degrades to a bounded stall, never deadlock.
   5. Never crash the proxy: every hook is wrapped; a guard bug cannot take down
@@ -145,7 +148,10 @@ from typing import Any, AsyncIterator, Dict, Optional, Tuple
 # ---- tunables (override via .env / systemd Environment=) -------------------
 MAX_INFLIGHT    = int(os.getenv("MYCLAUDE_MAX_INFLIGHT", "14"))
 ACQUIRE_TIMEOUT = float(os.getenv("MYCLAUDE_ACQUIRE_TIMEOUT", "120"))
-# Must exceed the longest legitimate request (vision timeout is 900s).
+# Must exceed the longest legitimate request. The old note said "vision
+# timeout is 900s"; MEASURED config is timeout 600 x num_retries 3 and failure
+# latencies reach far beyond that, so the sweeper is a BACKSTOP, not a sizing
+# authority. See doctor section 7.
 MAX_HOLD_SECS   = float(os.getenv("MYCLAUDE_MAX_HOLD", "1200"))
 SWEEP_EVERY     = float(os.getenv("MYCLAUDE_SWEEP_EVERY", "30"))
 
@@ -183,6 +189,11 @@ except Exception:                     # pragma: no cover - degraded import path
 _sems: Dict[str, asyncio.Semaphore] = {}
 _held: Dict[str, Tuple[str, float]] = {}      # cid -> (bucket, acquired_at)
 _cid_by_task: Dict[int, str] = {}             # secondary correlation hint
+# D-204: cids whose streaming iterator was ENTERED. An async generator's
+# finally NEVER runs if the generator is never started -- measured in-process.
+# The task-done backstop releases only when the cid is still held AND this
+# set does not contain it, so a healthy stream keeps ownership of its release.
+_entered: set = set()
 _lock = asyncio.Lock()                        # 3.10+: binds lazily to running loop
 _sweeper_running = False
 _logged_buckets: Dict[str, str] = {}          # bucket -> resolution method
@@ -294,7 +305,11 @@ async def _get_sem(bucket: str) -> asyncio.Semaphore:
     async with _lock:
         sem = _sems.get(bucket)
         if sem is None:
-            sem = asyncio.Semaphore(MAX_INFLIGHT)
+            # D-204: BOUNDED. MEASURED on the plain Semaphore: two extra
+            # release() calls raised NOTHING and pushed the counter past
+            # MAX_INFLIGHT -- a silent cap INFLATION toward the provider's
+            # per-key worker wall.
+            sem = asyncio.BoundedSemaphore(MAX_INFLIGHT)
             _sems[bucket] = sem
             logger.info(f"guard: new bucket={bucket} cap={MAX_INFLIGHT}")
         return sem
@@ -345,12 +360,22 @@ def _release(cid: Optional[str]) -> None:
     if ent is None:
         return                       # already released / never acquired: no-op
     bucket = ent[0]
+    # D-204: pop the task hint too. CPython REUSES id() values once a task is
+    # collected, so a stale entry maps a NEW task to an OLD cid and _cid_from's
+    # fallback can release the WRONG slot. MEASURED: 1 write, 0 pops.
+    for _k, _v in list(_cid_by_task.items()):
+        if _v == cid:
+            del _cid_by_task[_k]
+    _entered.discard(cid)
     sem = _sems.get(bucket)
     if sem is not None:
         try:
             sem.release()
-        except (ValueError, RuntimeError):
-            pass                     # over-release, or wrong loop: ignore
+        except (ValueError, RuntimeError) as _e:
+            # D-204: never silent. A BoundedSemaphore raises here on over-release;
+            # swallowing it hid a cap INFLATION.
+            logger.error(f"guard: over-release bucket={bucket} cid={cid} ({_e}); "
+                         f"cap may be inflated -- investigate")
 
 
 def _cid_from(obj: Any) -> Optional[str]:
@@ -479,6 +504,25 @@ class ConcurrencyGuard(_Base):
             task = asyncio.current_task()
             if task is not None:
                 _cid_by_task[id(task)] = cid
+                # D-204: the missing backstop. MEASURED: four reclaimed cids had
+                # NO terminal line -- the streaming generator was created but
+                # never started, so its finally never ran and nothing released
+                # the slot until the sweeper. Fires ONLY on cancel/exception AND
+                # only when the iterator was never entered. LIMIT: it watches the
+                # task that ACQUIRED; a stream owned by a different task is
+                # protected by _entered, not by this callback.
+                def _backstop(t, _cid=cid):
+                    try:
+                        if not (t.cancelled() or t.exception() is not None):
+                            return
+                        if _cid in _held and _cid not in _entered:
+                            logger.warning(
+                                f"guard: task-done backstop released cid={_cid} "
+                                f"(iterator never entered)")
+                            _release(_cid)
+                    except Exception as _e:
+                        logger.error(f"guard: backstop error: {_e}")
+                task.add_done_callback(_backstop)
         except asyncio.TimeoutError:
             raise                                    # intentional: trigger rotation
         except Exception as e:
@@ -528,6 +572,10 @@ class ConcurrencyGuard(_Base):
         cid = _cid_from(request_data) if isinstance(request_data, dict) else None
         if not cid and isinstance(response, dict):
             cid = _cid_from(response)
+        # D-204: mark ENTRY. Only a STARTED generator can run its finally, so the
+        # backstop must not release a cid whose iterator is about to own it.
+        if cid:
+            _entered.add(cid)
         try:
             if hasattr(response, "__aiter__"):
                 async for chunk in response:

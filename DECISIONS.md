@@ -214,6 +214,7 @@ Corrections are marked in place; the LATEST marker governs.
 - **D-201** — A rotated one-shot event made a live guard read as dead.
 - **D-202** — Lexicographic order picked the oldest generation; my anchor ate a line continuation.
 - **D-203** — Four inventories of one skill set, and a paren that stopped every write.
+- **D-204** — A slot leak with three mechanisms, and a measurement I read and then ignored.
 
 ---
 
@@ -9344,3 +9345,49 @@ injects reasoning_budget where fallback hops reject it; ACQUIRE_TIMEOUT sizing;
 D-21; install/uninstall acceptance on a throwaway host.
 
 DELIVERED: a discoverable local vision fallback whose four inventories agree, gated by an exact round trip with a diagnostic that names the right failure.
+---
+## D-204 -- A slot leak with three mechanisms, and a measurement I read and then ignored.
+Measured. BoundedSemaphore=1, _entered set=1, hint pop=1,
+task-done backstop=1, loud over-release=1. Stale 'ONLY' claim=0,
+stale 900s premise=0, hooks owned=9/9, untracked=0, for-commit rc=0.
+
+THREE MECHANISMS, EACH MEASURED, NOT INFERRED. (1) A plain asyncio.Semaphore
+accepted two release() calls past its initial value and raised NOTHING -- a silent
+cap INFLATION toward the provider's per-key worker wall. It is now BOUNDED and an
+over-release is logged as an error instead of swallowed. (2) _cid_by_task was
+written once and NEVER popped; CPython reuses id() values, so a stale hint maps a
+NEW task to an OLD cid and the fallback can release the WRONG slot. It is popped
+on release. (3) An async generator that is CREATED but NEVER STARTED never runs its
+finally -- measured False in-process -- so the streaming release cannot fire, and
+there was no add_done_callback. Four reclaimed cids with no terminal line are that
+shape. A task-done backstop now releases on cancel/exception, and ONLY when the
+iterator was never entered, so a healthy stream keeps ownership of its release.
+
+THE BACKSTOP'S LIMIT IS STATED. It watches the task that ACQUIRED. A stream owned
+by a different task is protected by the _entered set, not by this callback. Saying
+it covers every abandonment would overstate it.
+
+I READ A ZERO AND PROCEEDED ANYWAY. Step 1 printed rule3 matches=0 against a wanted
+1, and I wrote the patcher with the same anchor. The writer refused correctly and
+the file was measured unchanged -- but the refusal was predictable from my own
+measurement. The typo was four spaces where the docstring has two, the THIRD
+instance of typing whitespace instead of deriving it. The anchor is now line-based
+with the indent taken from the file, and a measured zero must stop the pass.
+
+THE CONTROLS TESTED A COPY. They defined their own backstop closure instead of
+invoking the guard's, so a landed patch would have passed them vacuously. They now
+drive the REAL async_pre_call_hook, cancel the task, and assert on _held -- plus a
+healthy-stream arm that must KEEP its slot. install.sh already records this lesson:
+a copy of an expression is not a test of it.
+
+TWO HEADER CLAIMS WERE HISTORY PRESENTED AS LIVE. '0 reclaims across 319 lines'
+against 1859 today, and 'vision timeout is 900s' against a measured config of
+timeout 600 x num_retries 3 with failure latencies far beyond it. Both are reframed:
+the count is dated, and the sweeper is a BACKSTOP, not a sizing authority.
+
+STILL OPEN: the clamp injects reasoning_budget where fallback hops reject it;
+ACQUIRE_TIMEOUT sizing is the owner's decision; D-21 alias-vs-key bucketing;
+install/uninstall acceptance on a throwaway host. The live proxy was NOT restarted,
+so these bytes are proven in-process and take effect on the next myclaude restart.
+
+DELIVERED: the leak's three mechanisms are closed with controls that call the real hook, the cap cannot inflate silently, and the header no longer claims live numbers.
