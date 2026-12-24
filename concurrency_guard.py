@@ -154,6 +154,12 @@ ACQUIRE_TIMEOUT = float(os.getenv("MYCLAUDE_ACQUIRE_TIMEOUT", "120"))
 # authority. See doctor section 7.
 MAX_HOLD_SECS   = float(os.getenv("MYCLAUDE_MAX_HOLD", "1200"))
 SWEEP_EVERY     = float(os.getenv("MYCLAUDE_SWEEP_EVERY", "30"))
+# D-205: ONE version writer, announced in the LOAD LINE and reported by
+# status(). MEASURED: the load line carried cap/acq/hold/base/rawmap/log and
+# NO version, so after a restart nothing in guard.log or the journal could
+# say whether the running process had the backstop. A deployment you cannot
+# identify is a deployment you cannot verify.
+_VERSION = "2.4-task-backstop"
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 GUARD_LOG = os.getenv("MYCLAUDE_GUARD_LOG", os.path.join(_HERE, "guard.log"))
@@ -242,7 +248,7 @@ _RAW2ENV: Dict[str, str] = _build_raw_map()
 
 logger.info(f"guard: module loaded cap={MAX_INFLIGHT} acquire_timeout={ACQUIRE_TIMEOUT:.0f}s "
             f"max_hold={MAX_HOLD_SECS:.0f}s base={'CustomLogger' if HAS_CUSTOM_LOGGER else 'shim'} "
-            f"rawmap={len(_RAW2ENV)} log={GUARD_LOG}")
+            f"rawmap={len(_RAW2ENV)} log={GUARD_LOG} ver={_VERSION}")
 if not HAS_CUSTOM_LOGGER:
     # Loud, because this exact condition produced a boot-time ValueError loop:
     # an instance of the shim base is NOT a CustomLogger instance, so the proxy's
@@ -510,6 +516,14 @@ class ConcurrencyGuard(_Base):
                 # the slot until the sweeper. Fires ONLY on cancel/exception AND
                 # only when the iterator was never entered. LIMIT: it watches the
                 # task that ACQUIRED; a stream owned by a different task is
+                # UNCOVERED ARM, MEASURED: a task that completes NORMALLY with
+                # its iterator never started is neither cancelled nor raising,
+                # so this returns early and the slot waits for the sweeper. A
+                # client that disconnects while the server finishes cleanly is
+                # that shape. Releasing here would be WRONG -- the iterator may
+                # still be started by another task -- so the sweeper remains the
+                # backstop for it, and this comment says so instead of implying
+                # every abandonment is covered.
                 # protected by _entered, not by this callback.
                 def _backstop(t, _cid=cid):
                     try:
@@ -695,7 +709,7 @@ def hook_provenance() -> Dict[str, str]:
 def status() -> Dict[str, Any]:
     now = time.time()
     return {
-        "version": "2.3-deployment-hook-clamp",
+        "version": _VERSION,
         "base": "CustomLogger" if HAS_CUSTOM_LOGGER else "shim",
         "cap_per_bucket": MAX_INFLIGHT,
         "acquire_timeout_s": ACQUIRE_TIMEOUT,
@@ -707,6 +721,8 @@ def status() -> Dict[str, Any]:
         "hook_provenance": hook_provenance(),
         "buckets": {b: {"in_use": MAX_INFLIGHT - s._value, "free": s._value}
                     for b, s in _sems.items()},
+        "entered_iterators": len(_entered),
+        "task_hints": len(_cid_by_task),
         "held_slots": {cid: {"bucket": b, "age_s": round(now - ts, 1)}
                        for cid, (b, ts) in _held.items()},
         "resolution_methods": dict(_logged_buckets),

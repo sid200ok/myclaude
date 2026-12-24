@@ -215,6 +215,7 @@ Corrections are marked in place; the LATEST marker governs.
 - **D-202** — Lexicographic order picked the oldest generation; my anchor ate a line continuation.
 - **D-203** — Four inventories of one skill set, and a paren that stopped every write.
 - **D-204** — A slot leak with three mechanisms, and a measurement I read and then ignored.
+- **D-205** — A deployment you cannot identify, and an abandonment arm the backstop does not cover.
 
 ---
 
@@ -9391,3 +9392,43 @@ install/uninstall acceptance on a throwaway host. The live proxy was NOT restart
 so these bytes are proven in-process and take effect on the next myclaude restart.
 
 DELIVERED: the leak's three mechanisms are closed with controls that call the real hook, the cap cannot inflate silently, and the header no longer claims live numbers.
+---
+## D-205 -- A deployment you cannot identify, and an abandonment arm the backstop does not cover.
+Measured. version constant=1, load line carries ver=1, status uses the constant=1,
+status exposes entered/hints=1, uncovered-arm note=1, old version string left=0,
+hooks owned=9/9, untracked=0, for-commit rc=0.
+
+THE RUNNING CODE COULD NOT BE IDENTIFIED. The load line announced cap, acquire,
+hold, base, rawmap and log -- and NO version. After a restart, nothing in guard.log
+or the journal could say whether the process carried the backstop. That is exactly
+the fact the deployment verification needs. One _VERSION constant now feeds BOTH
+the load line and status(), so the announcement and the introspection cannot drift,
+and status() also exposes the entered-iterator and task-hint counts.
+
+THE BACKSTOP DOES NOT COVER NORMAL COMPLETION, AND NOW SAYS SO. It fires only on
+cancel or exception. A task that completes NORMALLY with its iterator never started
+is neither, so the callback returns early and the slot waits for the sweeper. A
+client that disconnects while the server finishes cleanly is that shape -- and the
+four measured cids with no terminal line are consistent with EITHER arm. Only the
+cancel arm was proven. Releasing on normal completion would be WRONG, because the
+iterator may still be started by another task; the sweeper remains the backstop for
+that case, and the comment states the limit instead of implying full coverage.
+
+A SIDE EFFECT SHIPPED INSIDE A CONCURRENCY FIX. Calling t.exception() marks the
+exception retrieved, which SUPPRESSES asyncio's 'Task exception was never retrieved'
+diagnostic for every request task that raises. That is an observability change, not
+a concurrency change, and it was not stated when the backstop landed. Recorded here
+so it is a known trade rather than a silent one.
+
+THE FIX IS COMMITTED, NOT DEPLOYED. Every control ran in a fresh in-process import.
+The serving proxy still holds the module it loaded at its last start, so the leak
+remains live until myclaude restart. The load-line version is what will prove the
+new code is the one serving, and tests/probe_cancel.py is what will prove the leak
+closed on the wire rather than in a harness.
+
+STILL OPEN: the restart plus a live probe_cancel proof; the clamp injects
+reasoning_budget where fallback hops reject it; ACQUIRE_TIMEOUT sizing is the
+owner's decision; D-21 alias-vs-key bucketing; install/uninstall acceptance on a
+throwaway host.
+
+DELIVERED: the running code is identifiable from its own announcement, the uncovered abandonment arm is stated, and the exception-flag trade is recorded.
