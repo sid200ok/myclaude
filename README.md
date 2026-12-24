@@ -257,6 +257,37 @@ no headed mode, and known iframe/accessibility/screenshot fidelity gaps. A
 successful CDP connection is **not** Chrome parity. **Fetch is not enable** —
 nothing here registers an MCP server or starts a daemon.
 
+### Local image ↔ text (the vision fallback that needs no provider)
+The provider's vision path is **measurably down**: both vision models return the
+same `content safety screening is temporarily unavailable` 503 **direct from
+NVIDIA**. A fallback that calls the same provider is not a fallback.
+
+`utils/imgtext.sh` reads text out of an image and renders text into a PNG,
+**entirely locally**. `rapidocr` bundles its three ONNX models inside the wheel,
+so reading needs **no network at run time**.
+
+```bash
+bash utils/fetch_ocr.sh                  # own 3.13 venv, digest-verified, idempotent
+bash utils/imgtext.sh read PATH          # image -> text (OCR)
+bash utils/imgtext.sh render "TEXT"      # text  -> PNG
+bash utils/imgtext.sh selftest           # fresh number, exact read required
+```
+
+**READY is a round trip, not an import.** The writer renders a fresh unguessable
+number and refuses unless OCR reads it back exactly; `utils/verify.sh` asserts the
+same thing on every commit. A blank image reads as empty — asserted as a control,
+so the row cannot pass by inventing text.
+
+**It reads glyphs, not scenes.** Screenshots, scans and rendered fixtures yes;
+"what is in this photo", charts and layout no. The `imgtext` skill states that
+limit, and `utils/fetch_extras.sh --install` installs it into `~/.claude/skills/`
+alongside the others — the installer enumerates `skills/*/`, so a new skill
+cannot be forgotten.
+
+**Hash scope:** the top-level wheel's sha256 is compared to `ocr.lock.json`;
+transitives are version-constrained by the recorded freeze and are **not**
+hash-verified. The proxy venv stays on `litellm 1.100.0` and never receives OCR.
+
 ### OpenJarvis (provider status; MyClaude is its model endpoint)
 `utils/openjarvis.sh` reports whether OpenJarvis can run here and what it would
 talk to. **Owner decision:** use its `inference-litellm` extra pointed at
@@ -441,6 +472,7 @@ sudo ./install.sh --https --domain api.example.com
 | `MYCLAUDE_SKIP_BROWSER` | `false` | `true` = installer does not fetch the browser engine |
 | `OPENJARVIS_HOME` | `<repo>/vendor/openjarvis` | Where the OpenJarvis venv lives (in-repo) |
 | `MYCLAUDE_OJ_MODEL` | `openai/claude-opus-5-5` | Model OpenJarvis asks your edge for |
+| `MYCLAUDE_OCR_HOME` | `<repo>/vendor/ocr` | Where the local OCR venv lives (in-repo) |
 
 ---
 
@@ -622,7 +654,7 @@ still-live call. `acquire_timeout` must exceed the queueing delay of a legal bur
 | GitHub MCP | `github-mcp-server/` vendored (MIT). Registered at user scope via `utils/github_mcp_run.sh`, narrowed with `--tools` + `--read-only`. Token lives in `~/.config/myclaude/github.env` (0600), never in the repo |
 | REA | `ext/rea` (gitignored, pinned by `extras.lock.json`). Used as a CLI via the `reverse_engineer` skill, not as an MCP server |
 | Hallmark | Design skill, pinned by `extras.lock.json`, installed to `~/.claude/skills/hallmark` |
-| Skills (10) | `be-e2e`, `be-sec`, `be-tdd`, `motion-a11y`, `motion-core`, `motion-perf`, `project_orchestrator`, `reverse_engineer`, `ui-audit`, `ui-direction` |
+| Skills (11) | `be-e2e`, `be-sec`, `be-tdd`, `imgtext`, `motion-a11y`, `motion-core`, `motion-perf`, `project_orchestrator`, `reverse_engineer`, `ui-audit`, `ui-direction` |
 | Paperclip | `paperclip/` — gitignored nested checkout (MIT), pinned by `vendor.lock.json`. **Source only:** MyClaude does not start it. Upstream needs Node ≥ 24.11 and defaults to a fixed port with embedded PostgreSQL, which conflicts with the dynamic-port policy. Telemetry is on upstream by default; opt out with `DO_NOT_TRACK=1` |
 
 ---
@@ -727,7 +759,7 @@ myclaude/
 │   ├── gen_scenes.py     # derives NKEYS; generates scenes 1-5; self-checks
 │   ├── scene_1_default.yaml … scene_5_vision.yaml   # GENERATED
 │   └── scene_6_orchestration.yaml                   # hand-written, folded to 1..N
-├── skills/               # 10 tracked Claude Code skills + CATALOG.md + stack.lock.json
+├── skills/               # 11 tracked Claude Code skills + CATALOG.md + stack.lock.json
 ├── github-mcp-server/    # vendored (MIT). Source committed; bin/ is not
 ├── github-mcp.lock.json  # release tag + binary sha256 pin
 ├── extras.lock.json      # Hallmark + REA pins (gitignored nested repos)
@@ -738,9 +770,12 @@ myclaude/
 │   ├── probe_vision_routing.py   # unguessable-number vision gate
 │   ├── assert_zero_tolerance.py  # streaming + thinking on every path
 │   └── guard_forensics.py        # guard.log generation analysis
-└── utils/                # 27 shell tools
+└── utils/                # 29 shell tools
     ├── keys.sh           # ONE writer for key count, collection, validation, plan
     ├── recall.py         # local memory recall (stdlib only)
+    ├── imgtext.sh        # local image<->text dispatcher (OCR venv, never the proxy venv)
+    ├── imgtext.py        # render / read / selftest; stdout is one JSON object
+    ├── fetch_ocr.sh      # ONE writer for OCR arrival (digest-verified, round-trip READY)
     ├── python.sh         # ONE interpreter decision (no user-site shadowing)
     ├── verify.sh         # every gate in one command
     ├── ship.sh           # verify, stage, commit, push

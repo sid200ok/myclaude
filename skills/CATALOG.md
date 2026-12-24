@@ -91,6 +91,7 @@ the glob cannot see it. Count directories first, then classify each.
 | be-sec | routes, auth flows, SQL, env handling audit | authored here (no upstream) | first-party |
 | be-mcp | scaffold MCP servers exposing CRUD to agents | mcp-builder | pending |
 | be-e2e | Playwright: E2E flows, API checks, console, screenshots | authored here (no upstream) | first-party |
+| imgtext | local OCR read + text render, no network; vision fallback | authored here (no upstream) | first-party |
 
 `PLANNED` = NOT YET AUTHORED. Measured 2026-11-27: eight rows carried
 `first-party`, defined here as "authored in this repo now", while skills/ held

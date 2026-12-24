@@ -630,6 +630,28 @@ gl_lines_all() {
       esac
     done
 }
+# D-203: identity, not path. MEASURED: the displayed line carried the COMPILED
+# DEFAULTS 120/1200 while the unit announces 258/2400, and it named the repo
+# guard.log -- a BARE IMPORT, not the proxy. Filtering log=/dev/null removed one
+# foreign class and left this one. Select by AGREEMENT with the running unit,
+# the same four-witness rule dropin_apply.sh uses. Both fallbacks say so.
+proxy_load_line() {
+    local _ue _uc _ua _uh _all _m
+    _ue="$(systemctl show myclaude -p Environment --value 2>/dev/null | tr ' ' '\n')"
+    _uc="$(printf '%s\n' "$_ue" | sed -n 's/^MYCLAUDE_MAX_INFLIGHT=//p' | head -1)"
+    _ua="$(printf '%s\n' "$_ue" | sed -n 's/^MYCLAUDE_ACQUIRE_TIMEOUT=//p' | head -1)"
+    _uh="$(printf '%s\n' "$_ue" | sed -n 's/^MYCLAUDE_MAX_HOLD=//p' | head -1)"
+    _all="$(gl_lines_all "guard: module loaded" | grep -v 'log=/dev/null')"
+    [ -n "$_all" ] || return 0
+    if [ -n "$_uc" ] && [ -n "$_ua" ] && [ -n "$_uh" ]; then
+      _m="$(printf '%s\n' "$_all" | grep -F "cap=$_uc acquire_timeout=${_ua}s max_hold=${_uh}s" | tail -1)"
+      if [ -n "$_m" ]; then printf '%s\n' "$_m"; return 0; fi
+      printf '%s   [DISAGREES with unit env cap=%s acq=%s hold=%s]\n' \
+        "$(printf '%s\n' "$_all" | tail -1)" "$_uc" "$_ua" "$_uh"
+      return 0
+    fi
+    printf '%s   [unit env UNREADABLE -- caps unverified]\n' "$(printf '%s\n' "$_all" | tail -1)"
+}
 # Journal readability must be DETECTED, not assumed. sudo -n never prompts -- it
 # fails fast, its error goes to stderr, and '2>/dev/null' would turn "not allowed
 # to look" into a silent zero. That is the exact trap the nginx check had, and the
@@ -675,7 +697,7 @@ WIRED=$(guard_grep "guard: module loaded")
       # text sort, so §7 had been printing an Oct-25 23:13 line as "the latest"
       # while the newest was Oct-26 07:29 -- measured against ground truth this
       # session. Tail the FILE, then filter; never sort-then-tail a timestamp.
-      gl_lines_all "guard: module loaded" | grep -v 'log=/dev/null' | tail -1 | sed 's/^/     /'; } \
+      proxy_load_line | sed 's/^/     /'; } \
                || bad "no 'module loaded' — callbacks dead. Check PYTHONPATH drop-in + journal"
 SINGLE=$(guard_grep "proxy_handler_instance")
 [ -n "$SINGLE" ] && ok "singleton instance referenced in logs" \

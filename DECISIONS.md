@@ -213,6 +213,7 @@ Corrections are marked in place; the LATEST marker governs.
 - **D-200** — A refusal left the index staged; determinism was conflated with passing.
 - **D-201** — A rotated one-shot event made a live guard read as dead.
 - **D-202** — Lexicographic order picked the oldest generation; my anchor ate a line continuation.
+- **D-203** — Four inventories of one skill set, and a paren that stopped every write.
 
 ---
 
@@ -9297,3 +9298,49 @@ where fallback hops reject it; graceful vision degradation; ACQUIRE_TIMEOUT sizi
 D-21; install/uninstall acceptance on a throwaway host.
 
 DELIVERED: the row shows the proxy's own announcement from the same union it proves existence from, counts keep one source, and the C8 divisor is the running value rather than the oldest archived one.
+---
+## D-203 -- Four inventories of one skill set, and a paren that stopped every write.
+Measured. skill dirs=11, README table=11, README tree=11,
+CATALOG imgtext mentions=1. utils: README=29, on disk=29.
+README imgtext mentions=8, split diagnostic=1, skill installed globally=1,
+for-commit rc=0.
+
+FOUR WRITERS OF ONE INVENTORY. The skill directory, skills/CATALOG.md's capability
+table, the README integration table and the README file-structure tree each state
+the skill set. Creating skills/imgtext/SKILL.md satisfied ONE; the other three told
+a reader the capability did not exist. All four now derive from the same directory
+enumeration. The CATALOG gained ONE ROW in its EXISTING table -- appending a prose
+section would have created a fifth writer in a different shape.
+
+A MISPLACED PAREN STOPPED EVERY WRITE, AND THE GATE CAUGHT IT. The call was
+one_line(L, lambda l: l.startswith('...(')), 'tag') -- the extra paren closed the
+call before the tag argument. compile() refused, the temp was removed, and NOTHING
+was written: all four inventories and the diagnostic were measured unchanged. The
+hazard was an inline lambda whose STRING contained a paren. Every anchor is now a
+named constant and every predicate a named function, so there is no nesting to
+miscount. The two control MISMATCHes in that turn were the un-patched line, not
+new defects -- reading them as failures would have been a misattribution.
+
+A DIAGNOSTIC THAT NAMED THE WRONG FAILURE. The gate printed rc=$IMR for a wrong
+read, so a successful tool returning wrong text reported rc=0, which reads like a
+tool failure. Three controls now prove the pass branch, the wrong-read branch and
+the tool-failure branch are distinct.
+
+WHAT WAS ALREADY PROVEN AND IS UNCHANGED. rapidocr 3.10.1, wheel sha256
+2ee479ab844a802aaffb22b8dd3ae05b5a5f73094578cfdd533c16bf8431a31d, THREE ONNX models
+bundled -- no download at run time. Install digest MATCHES, round trip exact, blank
+image reads empty, proxy litellm still 1.100.0, tracked under vendor/ocr=0.
+--latest refuses because it only SKIPPED constraints without re-deriving the pin.
+getdata was replaced by tobytes() ahead of its Pillow 14 removal.
+
+COUNT WINDOW: this commit ADDS five tracked paths, so the index-derived count
+sentence is stale by one commit. It is deliberately NOT edited here; the next pass
+re-derives it. The filesystem-derived counts (utils, skills) are correct at this
+commit. The clone verdict keeps naming the commit it measured.
+
+STILL OPEN: concurrency_guard.py leaks a slot on client disconnect (_cid_by_task
+never popped, no completion backstop, failure latencies above MAX_HOLD); the clamp
+injects reasoning_budget where fallback hops reject it; ACQUIRE_TIMEOUT sizing;
+D-21; install/uninstall acceptance on a throwaway host.
+
+DELIVERED: a discoverable local vision fallback whose four inventories agree, gated by an exact round trip with a diagnostic that names the right failure.

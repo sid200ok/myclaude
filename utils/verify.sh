@@ -629,6 +629,29 @@ PYV
     *)        unk "vendor table parity not observed ($VP)" ;;
   esac
 fi
+# D-203: the local vision fallback must READ, not merely import. The provider's
+# vision path returns content-safety 503 for every model, so this is the only
+# path that can answer an image question today. READY is a ROUND TRIP: render a
+# fresh unguessable number and require an exact read. SKIP when unmaterialised --
+# an absent optional engine is not a defect, and claiming otherwise would block
+# every commit on a box that never fetched it.
+say "== LOCAL IMAGE<->TEXT (round trip, no network) =="
+if [ ! -x utils/imgtext.sh ] || [ ! -x "${MYCLAUDE_OCR_HOME:-vendor/ocr}/.venv/bin/python" ]; then
+  skip "imgtext/OCR venv absent; run bash utils/fetch_ocr.sh"
+else
+  IMR=0; IMO="$(timeout 300 bash utils/imgtext.sh selftest 2>/dev/null)" || IMR=$?
+  if [ "$IMR" = 0 ] && printf '%s' "$IMO" | grep -q '"exact": true'; then
+    ok "imgtext round trip exact (render -> OCR)"
+  elif [ "$IMR" = 124 ]; then
+    unk "imgtext selftest exceeded 300s -- not measured"
+  else
+    if [ "$IMR" = 0 ]; then
+      bad "imgtext RAN but the read was NOT exact -- OCR returned the wrong text"
+    else
+      bad "imgtext selftest FAILED rc=$IMR (tool error, not a wrong read)"
+    fi
+  fi
+fi
 printf 'VERIFY ok=%s fail=%s unknown=%s skip=%s\n' "$OK" "$FAIL" "$UNK" "$SKIP"
 if [ "$FAIL" -gt 0 ]; then printf 'VERIFY=FAIL\n'; exit 1; fi
 if [ "$UNK"  -gt 0 ]; then printf 'VERIFY=UNKNOWN\n'; exit 3; fi
