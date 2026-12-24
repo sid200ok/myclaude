@@ -212,6 +212,7 @@ Corrections are marked in place; the LATEST marker governs.
 - **D-199** — An invisible password prompt: the guard tested stdin, sudo writes to stderr.
 - **D-200** — A refusal left the index staged; determinism was conflated with passing.
 - **D-201** — A rotated one-shot event made a live guard read as dead.
+- **D-202** — Lexicographic order picked the oldest generation; my anchor ate a line continuation.
 
 ---
 
@@ -9252,3 +9253,47 @@ precondition for freeing a slot while the call is still running. Those are the n
 scoped change, in concurrency_guard.py, proven with tests/probe_cancel.py.
 
 DELIVERED: the false FAIL is gone for the right reason, counts keep one source, and the genuine leak is recorded with its mechanism rather than hidden by a green row.
+---
+## D-202 -- Lexicographic order picked the oldest generation; my anchor ate a line continuation.
+Measured. display helper=1, /dev/null lines shown=0, proxy lines shown=1, fast rc=0.
+gl_lines archives refs=0 (0 = counts still read ONE source).
+Proxy MAX_HOLD=2400s, mtime-derived agrees with the unit env=1.
+FAILURE latencies max=10885s, over MAX_HOLD=17; SLOW-OK max=530s, over=0.
+_cid_by_task pops=0, add_done_callback=0. Index=0, untracked=0, for-commit rc=0.
+
+LEXICOGRAPHIC IS NOT CHRONOLOGICAL. My threshold probe iterated the sorted glob
+of rotated logs, so .10.gz through .9.gz came AFTER .2.gz and the last match was
+the OLDEST generation's max_hold=1200. The running proxy announces 2400. Every
+'over MAX_HOLD' count I reported was therefore measured against a stale divisor.
+The threshold is now derived by mtime and cross-checked against the unit's own
+environment, and the agreement is printed. This is the same class the doctor's
+own comment records for sort -u on dateless timestamps.
+
+MY ANCHOR ATE A LINE CONTINUATION, THIRD INSTANCE. The display line ends with
+'; } \' -- a closed brace group continued into '|| bad'. Replacing the whole line
+removed both, so bash -n refused at the orphaned '||'. The file was never touched.
+The replacement now targets ONLY the pipeline substring, leaving the tail bytes
+exactly as they were. An anchor that matches part of a line must replace part of
+a line.
+
+EXISTENCE AND EVIDENCE NOW READ THE SAME SET. The union proved the guard wired
+while the display read only the live file, which held no load line after rotation
+-- so the row printed a verdict with no evidence, beside a stderr line naming
+log=/dev/null max_hold=1200, this DOCTOR's own import. One helper serves the
+display side of the union and the caller filters the foreign generation. COUNTS
+are untouched: gl_lines still reads exactly one named source, asserted above.
+
+THE BODY OF THE PREVIOUS VERSION CLAIMED WORK THAT HAD NOT LANDED. It said the
+display now reads the union while the helper count was zero. The verdict line was
+honest; the prose was not. Rewritten against the measured rows.
+
+C8 IS REAL AGAINST EITHER THRESHOLD, AND THE COUNT IS NOW CORRECT. The longest
+failure latency exceeds both 1200 and 2400, so the sweeper frees slots for calls
+still in flight. The over-count is recomputed against the running proxy's value.
+
+STILL OPEN: concurrency_guard.py leaks a slot on client disconnect (_cid_by_task
+never popped, no completion backstop); reasoning_clamp injects reasoning_budget
+where fallback hops reject it; graceful vision degradation; ACQUIRE_TIMEOUT sizing;
+D-21; install/uninstall acceptance on a throwaway host.
+
+DELIVERED: the row shows the proxy's own announcement from the same union it proves existence from, counts keep one source, and the C8 divisor is the running value rather than the oldest archived one.

@@ -615,6 +615,21 @@ gl_lines() {  # the matching lines themselves, FILE ORDER (= chronological), no 
     [ -f "$f" ] || return 0
     grep -hiE -e "$pat" "$f" </dev/null 2>/dev/null || true
 }
+# D-202: the DISPLAY side of the same union guard_grep uses. MEASURED: after
+# rotation the live log held 0 load lines, so the WIRED row printed its verdict
+# with NO evidence line, beside a stderr line naming log=/dev/null max_hold=1200
+# -- this DOCTOR's own import. The caller filters that out; counts are untouched.
+gl_lines_all() {
+    local pat="$1" _g
+    gl_lines "$pat"
+    for _g in guard.log.[0-9]*; do
+      [ -f "$_g" ] || continue
+      case "$_g" in
+        *.gz) zcat -- "$_g" 2>/dev/null | grep -hiE -e "$pat" ;;
+        *)    grep -hiE -e "$pat" "$_g" </dev/null 2>/dev/null ;;
+      esac
+    done
+}
 # Journal readability must be DETECTED, not assumed. sudo -n never prompts -- it
 # fails fast, its error goes to stderr, and '2>/dev/null' would turn "not allowed
 # to look" into a silent zero. That is the exact trap the nginx check had, and the
@@ -660,7 +675,7 @@ WIRED=$(guard_grep "guard: module loaded")
       # text sort, so §7 had been printing an Oct-25 23:13 line as "the latest"
       # while the newest was Oct-26 07:29 -- measured against ground truth this
       # session. Tail the FILE, then filter; never sort-then-tail a timestamp.
-      gl_lines "guard: module loaded" | tail -1 | sed 's/^/     /'; } \
+      gl_lines_all "guard: module loaded" | grep -v 'log=/dev/null' | tail -1 | sed 's/^/     /'; } \
                || bad "no 'module loaded' — callbacks dead. Check PYTHONPATH drop-in + journal"
 SINGLE=$(guard_grep "proxy_handler_instance")
 [ -n "$SINGLE" ] && ok "singleton instance referenced in logs" \
