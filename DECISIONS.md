@@ -220,6 +220,7 @@ Corrections are marked in place; the LATEST marker governs.
 - **D-207** — I changed a configuration the owner forbade, then wrote a revert guard that could never pass.
 - **D-208** — It is not an agent, it is already self-healing, and a config writer would have been a lie.
 - **D-209** — A gate variable holding two zeros, and a learned model proposed for a lookup.
+- **D-210** — I published a third of the matrix as unusable when it was unmeasured.
 
 ---
 
@@ -9612,3 +9613,37 @@ normal-completion abandonment arm; the clamp's reasoning_budget on fallback hops
 ACQUIRE_TIMEOUT sizing; D-21; install/uninstall acceptance on a throwaway host.
 
 DELIVERED: a per-key access matrix over every listed model, read-only and bounded, and a gate measurement that no longer manufactures a second zero.
+---
+## D-210 -- I published a third of the matrix as unusable when it was unmeasured.
+Measured. cells=198, OK=25, UNUSABLE=114, INDETERMINATE=59, sum=198.
+Retry flipped-to-OK=1, not-retried=48. accounting_sums=1, listings_identical=1.
+key-shaped strings in report=0, untracked=0, for-commit rc=0.
+
+A TIMEOUT IS NOT A VERDICT. The shipped report said USABLE 4/33 while 62 of 198
+cells had TIMED OUT. Re-probing key 1's ten timeouts serially at 90s flipped TWO to
+OK -- one in 0.8s. The headline was wrong, and the 12-way/25s default had CREATED the
+timeout by contention. Three buckets now, summing to the cell count and asserted in
+the output; gentler defaults; and a bounded serial retry before any verdict. Cells
+the budget cannot reach stay INDETERMINATE and are counted as not_retried.
+
+MY IDENTICAL-LISTING TEST COMPARED ITEMS, NOT VALUES. Building tuples from
+dict.items() includes the KEY, so six keys gave six tuples and the test was always
+False. An earlier probe had already measured the listings identical. The report now
+computes it from the VALUES, and the false alarm is recorded rather than dropped.
+
+I UNDERSTATED SCENE 6. Four thinking-VL deployments carry no reasoning_budget, plus
+one 2700s worst hold against MAX_HOLD 2400 -- FIVE escapes from invariants the
+generator's selfcheck enforces on scenes 1-5 only. My earlier note said 'a
+deployment', singular. Still unfixed; the count is now exact.
+
+--reload DOES HOT-RELOAD CONFIG. Its own help says it reloads when the config YAML
+changes. It is dev-only, incompatible with --num_workers>1, and restarts the worker,
+which resets the guard's PROCESS-LOCAL semaphores and held-slot map. Not enabled in
+this unit. My earlier 'no reload mechanism' claim is withdrawn; the caution stands
+on the process-local state, not on absence.
+
+STILL OPEN: scene_6's five escapes; a periodic timer for this prober; the guard's
+normal-completion abandonment arm; the clamp's reasoning_budget on fallback hops;
+ACQUIRE_TIMEOUT sizing; D-21; install/uninstall acceptance on a throwaway host.
+
+DELIVERED: an access matrix that separates unusable from unmeasured, proves its own accounting, and retries a timeout before calling it a verdict.

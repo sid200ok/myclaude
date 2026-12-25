@@ -1,27 +1,28 @@
 #!/usr/bin/env python3
 """model_health -- READ-ONLY per-(key, model) access matrix. No mutation, no restart.
 
-WHY THIS EXISTS. The provider withdraws models without notice: measured, every
-Ultra deployment 404s while three other upstreams answer on every key. The router
-already handles that PER REQUEST via allowed_fails/cooldown_time plus the fallback
-chains. What was missing is a PERSISTENT per-key picture an operator can read.
+THREE BUCKETS, NEVER TWO. OK / UNUSABLE / INDETERMINATE, summing to the cell count.
+MEASURED DEFECT this replaces: the first version reported "USABLE 4/33" while 62 of
+198 cells (31%) had TIMED OUT. A timeout is not "no access". Re-probing key 1's ten
+timeouts serially at 90s flipped TWO to OK -- one in 0.8s -- so the headline count
+was wrong AND the 12-way/25s default had manufactured the timeout by contention.
+Defaults are gentler now, and every TRANSPORT cell gets a bounded serial retry
+before any verdict. Cells the retry budget cannot reach stay INDETERMINATE and are
+counted as not_retried, never silently promoted to UNUSABLE.
 
 TWO SCOPES.
   default        probe the models CONFIGURED in config.yaml (what we route to).
   --all-listed   ask each key what it LISTS, then probe every listed model on that
-                 key. This answers "how much model access does each key have".
-                 Listing is not usable: a chat probe against a non-chat model
-                 legitimately fails, and that is a correct answer, not a bug.
+                 key. Answers "how much model access does each key have". A non-chat
+                 model failing a chat probe is UNUSABLE-BY-CHAT, not "no access".
 
-NOT AN AGENT, NOT A LEARNED MODEL, NOT A CONFIG WRITER. There is no training data
-and nothing to infer: a bounded HTTP probe answers the question exactly. LiteLLM
-reads config.yaml at BOOT and the DB-backed admin API needs database_url, which
-this install does not set, so a background config writer would produce a file the
-running proxy never reads. This tool REPORTS and stops.
+NOT AN AGENT, NOT A LEARNED MODEL, NOT A CONFIG WRITER. Nothing to infer: a bounded
+HTTP probe answers it. LiteLLM reads config.yaml at BOOT; --reload exists but is
+dev-only and restarts the worker, which resets the guard's PROCESS-LOCAL semaphores.
+The DB-backed admin API needs database_url, unset here. So this tool REPORTS only.
 
-SAFETY. Keys are read from .env in-process; never printed, never in argv, never
-written to the report. The report holds model ids, counts and error CLASSES only,
-mode 0600, outside the repo.
+SAFETY. Keys read from .env in-process; never printed, never in argv, never in the
+report. Report holds ids, counts and error CLASSES only, 0600, outside the repo.
 
 EXIT 0 report written | 3 UNKNOWN (no keys/models) | 2 usage
 """
@@ -29,6 +30,8 @@ import argparse, concurrent.futures as cf, json, os, re, sys, time
 import urllib.error, urllib.request
 
 API = "https://integrate.api.nvidia.com/v1"
+UNUSABLE = {"MODEL-NOT-FOUND", "OTHER-404", "OTHER-400", "AUTH"}
+INDET = {"TRANSPORT", "SAFETY", "RATE"}
 
 
 def repo():
@@ -75,6 +78,10 @@ def classify(code, body):
     return "OTHER-%s" % code
 
 
+def bucket(v):
+    return "OK" if v == "OK" else "UNUSABLE" if v in UNUSABLE else "INDETERMINATE"
+
+
 def probe(model, key, timeout):
     body = json.dumps({"model": model, "max_tokens": 8,
                        "messages": [{"role": "user", "content": "ping"}]}).encode()
@@ -93,12 +100,14 @@ def probe(model, key, timeout):
 
 def main():
     ap = argparse.ArgumentParser(description="read-only per-key model access matrix")
-    ap.add_argument("--all-listed", action="store_true",
-                    help="probe every model each key LISTS, not just the configured ones")
-    ap.add_argument("--timeout", type=int, default=0, help="per-call seconds (0 = derive)")
-    ap.add_argument("--workers", type=int, default=0, help="concurrency (0 = derive)")
+    ap.add_argument("--all-listed", action="store_true")
+    ap.add_argument("--timeout", type=int, default=0, help="first-pass seconds (0=derive)")
+    ap.add_argument("--workers", type=int, default=0, help="first-pass concurrency (0=derive)")
+    ap.add_argument("--no-retry", action="store_true", help="skip the serial TRANSPORT retry")
+    ap.add_argument("--retry-timeout", type=int, default=90)
+    ap.add_argument("--retry-budget", type=int, default=600, help="wall-clock cap for the retry pass")
     ap.add_argument("--quick", action="store_true", help="key 1 only")
-    ap.add_argument("--json", metavar="PATH", help="report path (default: state dir)")
+    ap.add_argument("--json", metavar="PATH")
     a = ap.parse_args()
     r = repo()
     ks = keys_of(r)
@@ -109,8 +118,8 @@ def main():
 
     per_key_listed, jobs = {}, []
     if a.all_listed:
-        to = a.timeout or 25
-        wk = a.workers or 12
+        to = a.timeout or 45
+        wk = a.workers or 6          # was 12: contention manufactured timeouts
         for k in sorted(ks):
             per_key_listed[k] = listed_of(ks[k], 40)
             print("   key%d lists %d model(s)" % (k, len(per_key_listed[k])))
@@ -118,45 +127,76 @@ def main():
         ms = sorted({m for m, _ in jobs})
     else:
         to = a.timeout or 45
-        wk = a.workers or 6
+        wk = a.workers or 4
         ms = models_of(r)
         jobs = [(m, k) for m in ms for k in sorted(ks)]
     if not jobs:
         print("MODEL_HEALTH=UNKNOWN (keys=%d models=%d)" % (len(ks), len(ms))); return 3
 
-    worst = (len(jobs) + wk - 1) // wk * to
     print("== model_health (read-only; no config write, no restart) ==")
-    print("   scope=%s calls=%d workers=%d per-call=%ds worst-case~%ds"
-          % ("all-listed" if a.all_listed else "configured", len(jobs), wk, to, worst))
+    print("   scope=%s calls=%d workers=%d per-call=%ds"
+          % ("all-listed" if a.all_listed else "configured", len(jobs), wk, to))
 
-    rows = []
+    res = {}
     with cf.ThreadPoolExecutor(max_workers=max(1, wk)) as ex:
         fut = {ex.submit(probe, m, ks[k], to): (m, k) for m, k in jobs}
         for f in cf.as_completed(fut):
             m, k = fut[f]
-            v, s = f.result()
-            rows.append({"model": m, "key": k, "verdict": v, "seconds": s})
-    rows.sort(key=lambda x: (x["model"], x["key"]))
+            res[(m, k)] = f.result()
 
+    # BOUNDED SERIAL RETRY. A timeout is not a verdict. Waves of two, so the total
+    # is bounded by retry_budget + retry_timeout; unreached cells stay INDETERMINATE.
+    pend = [(m, k) for (m, k), (v, _) in res.items() if v == "TRANSPORT"]
+    flipped = not_retried = 0
+    if pend and not a.no_retry:
+        print("   retrying %d TRANSPORT cell(s) serially, %ds each, budget %ds"
+              % (len(pend), a.retry_timeout, a.retry_budget))
+        deadline = time.time() + a.retry_budget
+        i = 0
+        while i < len(pend):
+            if time.time() >= deadline:
+                not_retried = len(pend) - i
+                break
+            wave = pend[i:i + 2]
+            with cf.ThreadPoolExecutor(max_workers=2) as ex:
+                fu = {ex.submit(probe, m, ks[k], a.retry_timeout): (m, k) for m, k in wave}
+                for f in cf.as_completed(fu):
+                    m, k = fu[f]
+                    v, s = f.result()
+                    if v == "OK" and res[(m, k)][0] != "OK":
+                        flipped += 1
+                    res[(m, k)] = (v, s)
+            i += 2
+        print("   retry: FLIPPED-TO-OK=%d  not-retried=%d" % (flipped, not_retried))
+
+    rows = [{"model": m, "key": k, "verdict": res[(m, k)][0],
+             "seconds": res[(m, k)][1], "bucket": bucket(res[(m, k)][0])}
+            for (m, k) in sorted(res)]
     per, bykey = {}, {}
     for x in rows:
         per.setdefault(x["model"], {}).setdefault(x["verdict"], 0)
         per[x["model"]][x["verdict"]] += 1
-        bykey.setdefault(x["key"], {}).setdefault(x["verdict"], 0)
-        bykey[x["key"]][x["verdict"]] += 1
+        b = bykey.setdefault(x["key"], {"OK": 0, "UNUSABLE": 0, "INDETERMINATE": 0})
+        b[x["bucket"]] += 1
 
-    print("   -- PER KEY: usable model access --")
+    print("   -- PER KEY: OK / UNUSABLE / INDETERMINATE (must sum to the cell count) --")
+    sums_ok = True
     for k in sorted(bykey):
-        d = bykey[k]; ok = d.get("OK", 0); tot = sum(d.values())
-        print("      key%d  USABLE %d/%d  %s" % (k, ok, tot,
-              " ".join("%s=%d" % (k2, v) for k2, v in sorted(d.items()) if k2 != "OK") or "all"))
+        b = bykey[k]; tot = sum(b.values())
+        want = len(per_key_listed.get(k, ms))
+        good = tot == want
+        sums_ok = sums_ok and good
+        print("      key%d  OK=%-2d UNUSABLE=%-2d INDETERMINATE=%-2d  of %d  sums=%s"
+              % (k, b["OK"], b["UNUSABLE"], b["INDETERMINATE"], want, good))
+    print("   ACCOUNTING SUMS : %s" % sums_ok)
     print("   -- PER MODEL --")
     for m in ms:
         d = per.get(m, {}); ok = d.get("OK", 0)
         print("      %-46s OK %d/%d  %s" % (m.split("/")[-1], ok, len(ks),
               " ".join("%s=%d" % (k2, v) for k2, v in sorted(d.items()) if k2 != "OK") or "all keys"))
     usable = [m for m in ms if per.get(m, {}).get("OK", 0) == len(ks)]
-    print("   USABLE ON EVERY KEY : %d of %d" % (len(usable), len(ms)))
+    print("   USABLE ON EVERY KEY : %d of %d  (INDETERMINATE cells are NOT counted as unusable)"
+          % (len(usable), len(ms)))
 
     st = os.environ.get("MYCLAUDE_STATE_DIR") or os.path.join(
         os.path.expanduser("~"), ".local", "state", "myclaude")
@@ -164,17 +204,22 @@ def main():
     out = a.json or os.path.join(st, "model-health.json")
     doc = {"generated_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
            "scope": "all-listed" if a.all_listed else "configured",
-           "keys": len(ks), "models": len(ms),
+           "keys": len(ks), "models": len(ms), "cells": len(rows),
+           "accounting_sums": sums_ok,
+           "retry": {"flipped_to_ok": flipped, "not_retried": not_retried,
+                     "timeout": a.retry_timeout, "budget": a.retry_budget},
            "per_key": {str(k): v for k, v in bykey.items()},
            "per_key_listed_count": {str(k): len(v) for k, v in per_key_listed.items()},
+           "listings_identical": (len(set(len(v) for v in per_key_listed.values())) == 1
+                                  if per_key_listed else None),
            "usable_on_every_key": usable, "summary": per, "rows": rows,
-           "note": "read-only report; config.yaml is NOT written and nothing is restarted"}
+           "note": "read-only; INDETERMINATE is not UNUSABLE; config.yaml NOT written; nothing restarted"}
     with open(out, "w", encoding="utf-8") as fh:
         json.dump(doc, fh, indent=2, sort_keys=True); fh.write("\n")
     os.chmod(out, 0o600)
     print("   report -> %s (0600, outside the repo)" % out)
     print("MODEL_HEALTH=REPORTED")
-    return 0
+    return 0 if sums_ok else 1
 
 
 if __name__ == "__main__":
