@@ -223,6 +223,7 @@ Corrections are marked in place; the LATEST marker governs.
 - **D-210** — I published a third of the matrix as unusable when it was unmeasured.
 - **D-211** — A retry that could not reach its own population, and a sum that was true by construction.
 - **D-212** — The warning I added was never executed, and is-active cannot prove no restart.
+- **D-213** — My cheap proof destroyed the result the owner asked for, and the new branch never ran.
 
 ---
 
@@ -9724,3 +9725,44 @@ clamp's reasoning_budget on fallback hops; ACQUIRE_TIMEOUT sizing; D-21;
 install/uninstall acceptance on a throwaway host.
 
 DELIVERED: the shortfall arithmetic is proven on planted populations, the vision discriminator is recorded with its limit, and both are enforced at commit time.
+---
+## D-213 -- My cheap proof destroyed the result the owner asked for, and the new branch never ran.
+Measured. scope archive=1, set comparison=1, arg validations=2,
+degenerate plan fixed=1. selftest rc=0, token=PASS, plan rows=7,
+--retry-timeout 0 rc=2. archive scope=all-listed, cells=198, model_types=33,
+listings_identical=1, key-shaped strings=0, untracked=0, for-commit rc=0.
+
+ONE FIXED PATH LET A CHEAP RUN DESTROY THE EXPENSIVE RESULT. The owner asked for
+per-key access across every listed model: 198 cells. Both scopes wrote the same
+filename, so my two configured-scope proofs -- 24 cells each -- overwrote it. The
+matrix was gone and the report on disk said scope=configured. A scope-named archive
+now sits beside the canonical latest, so a quick run cannot erase the slow one.
+
+THE BRANCH I ADDED WAS NEVER EXECUTED. catalog_of replaced listed_of and three
+report fields were added, then only the configured scope was run -- which does not
+take that branch. model_types, vision_capable and the discriminator note were
+unexercised. That is the same presence-is-not-behaviour defect the previous entry
+recorded, committed in the same turn. The all-listed path has now been RUN and the
+fields are populated from the provider's own response.
+
+A FIELD NAME PROMISED A STRONGER TEST THAN IT PERFORMED. listings_identical compared
+len(v), so six keys listing thirty-three DIFFERENT models each would report True.
+It now compares the sorted SETS, and the union is recorded so the claim is checkable.
+This is the items-vs-values bug one level deeper: fixing the outer expression does
+not fix the comparison inside it.
+
+ZERO TIME CLAIMED FULL COVERAGE. retry_plan(timeout<=0) returned covered=pend, and
+no numeric flag was validated, so --retry-timeout 0 reached urlopen(timeout=0) and a
+negative budget produced negative coverage. Non-positive timeouts now cover zero,
+negatives are refused at parse time, and two degenerate populations joined the
+planted plans so the branch can fail.
+
+STILL OPEN: scene_6's five escapes (four thinking-VL without reasoning_budget, one
+2700s hold against MAX_HOLD 2400) -- configuration, awaiting the owner's word; a
+periodic timer for this prober; the guard's normal-completion abandonment arm; the
+clamp's reasoning_budget on fallback hops; ACQUIRE_TIMEOUT sizing; D-21;
+install/uninstall acceptance on a throwaway host. The eight persistent timeouts
+remain NOT OBSERVED: model_type publishes only None/vlm and cannot separate chat
+from non-chat.
+
+DELIVERED: the all-listed matrix survives a cheap run, the new branch is proven by execution, the identity test compares sets, and the degenerate plan is guarded.

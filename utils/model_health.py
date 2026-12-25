@@ -91,8 +91,11 @@ def classify(code, body):
 # checked only that the string existed in the source. Presence is not behaviour.
 def retry_plan(pend, timeout, budget):
     """(required_seconds, cells_covered, short_by). Waves of two."""
+    # D-213: zero time covers ZERO cells. The old branch returned covered=pend,
+    # claiming full coverage with no time at all -- and no planted plan used a
+    # non-positive timeout, so it was untested.
     if timeout <= 0:
-        return 0, pend, 0
+        return 0, 0, 0
     need = ((pend + 1) // 2) * timeout
     covered = min(pend, (budget // timeout) * 2)
     return need, covered, max(0, need - budget)
@@ -131,6 +134,15 @@ def main():
     ap.add_argument("--selftest", action="store_true",
                     help="planted-verdict controls for bucket(); needs no keys")
     a = ap.parse_args()
+    # D-213: --retry-timeout 0 reached urlopen(timeout=0). Negative budgets made
+    # covered negative. 0 is legal for --timeout/--workers (means "derive") and for
+    # --retry-budget (means "no retry"); it is NOT legal for a per-call timeout.
+    for nm, v in (("--timeout", a.timeout), ("--workers", a.workers),
+                  ("--retry-timeout", a.retry_timeout), ("--retry-budget", a.retry_budget)):
+        if v < 0:
+            ap.error("%s must be >= 0 (got %d)" % (nm, v))
+    if a.retry_timeout < 1:
+        ap.error("--retry-timeout must be >= 1 (got %d)" % a.retry_timeout)
     if a.selftest:
         # D-211: the accounting sum is true BY CONSTRUCTION (one probe per cell),
         # so it catches dropped rows, never a mislabel. These planted verdicts are
@@ -155,7 +167,9 @@ def main():
                  (59, 90, 2700, 2700, 59, 0),
                  (2, 90, 180, 90, 2, 0),
                  (1, 90, 90, 90, 1, 0),
-                 (0, 90, 480, 0, 0, 0)]
+                 (0, 90, 480, 0, 0, 0),
+                 (5, 0, 480, 0, 0, 0),
+                 (5, 90, 0, 270, 0, 270)]
         for pend, to, bud, wneed, wcov, wshort in plans:
             need, cov, short = retry_plan(pend, to, bud)
             good = (need, cov, short) == (wneed, wcov, wshort)
@@ -267,7 +281,12 @@ def main():
     st = os.environ.get("MYCLAUDE_STATE_DIR") or os.path.join(
         os.path.expanduser("~"), ".local", "state", "myclaude")
     os.makedirs(st, exist_ok=True); os.chmod(st, 0o700)
+    # D-213: a scope-named archive beside the canonical latest. MEASURED: two
+    # cheap configured-scope proofs OVERWROTE the 198-cell all-listed matrix the
+    # owner had asked for, because both scopes wrote one fixed path.
     out = a.json or os.path.join(st, "model-health.json")
+    arch = os.path.join(st, "model-health.%s.json"
+                        % ("all-listed" if a.all_listed else "configured"))
     doc = {"generated_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
            "scope": "all-listed" if a.all_listed else "configured",
            "keys": len(ks), "models": len(ms), "cells": len(rows),
@@ -278,8 +297,12 @@ def main():
                      "covered_cells": retry_plan(len(pend), a.retry_timeout, a.retry_budget)[1]},
            "per_key": {str(k): v for k, v in bykey.items()},
            "per_key_listed_count": {str(k): len(v) for k, v in per_key_listed.items()},
-           "listings_identical": (len(set(len(v) for v in per_key_listed.values())) == 1
+           # D-213: SETS, not counts. The shipped test compared len(v), so six
+           # keys listing 33 DIFFERENT models each would still report True. The
+           # name promises identity; the test must perform it.
+           "listings_identical": (len({tuple(sorted(v)) for v in per_key_listed.values()}) == 1
                                   if per_key_listed else None),
+           "listed_union": sorted({m for v in per_key_listed.values() for m in v}),
            "model_types": mtypes,
            "vision_capable": sorted(m for m, t in mtypes.items() if t == "vlm"),
            "type_discriminator_note": "model_type publishes only None/vlm; it does NOT separate chat from non-chat",
@@ -288,7 +311,12 @@ def main():
     with open(out, "w", encoding="utf-8") as fh:
         json.dump(doc, fh, indent=2, sort_keys=True); fh.write("\n")
     os.chmod(out, 0o600)
+    if os.path.abspath(arch) != os.path.abspath(out):
+        with open(arch, "w", encoding="utf-8") as fh:
+            json.dump(doc, fh, indent=2, sort_keys=True); fh.write("\n")
+        os.chmod(arch, 0o600)
     print("   report -> %s (0600, outside the repo)" % out)
+    print("   archive-> %s" % arch)
     print("MODEL_HEALTH=REPORTED")
     return 0 if sums_ok else 1
 
