@@ -108,7 +108,28 @@ def main():
     ap.add_argument("--retry-budget", type=int, default=600, help="wall-clock cap for the retry pass")
     ap.add_argument("--quick", action="store_true", help="key 1 only")
     ap.add_argument("--json", metavar="PATH")
+    ap.add_argument("--selftest", action="store_true",
+                    help="planted-verdict controls for bucket(); needs no keys")
     a = ap.parse_args()
+    if a.selftest:
+        # D-211: the accounting sum is true BY CONSTRUCTION (one probe per cell),
+        # so it catches dropped rows, never a mislabel. These planted verdicts are
+        # the only thing that can prove the classification, including the
+        # fail-safe: an unknown verdict must land in INDETERMINATE, not UNUSABLE.
+        cases = [("OK", "OK"), ("MODEL-NOT-FOUND", "UNUSABLE"),
+                 ("OTHER-404", "UNUSABLE"), ("OTHER-400", "UNUSABLE"),
+                 ("AUTH", "UNUSABLE"), ("TRANSPORT", "INDETERMINATE"),
+                 ("SAFETY", "INDETERMINATE"), ("RATE", "INDETERMINATE"),
+                 ("NEVER-SEEN-XYZ", "INDETERMINATE")]
+        bad = 0
+        for v, want in cases:
+            got = bucket(v)
+            good = got == want
+            bad += 0 if good else 1
+            print("   %-16s -> %-14s want %-14s %s"
+                  % (v, got, want, "OK" if good else "MISMATCH"))
+        print("MODEL_HEALTH_SELFTEST=%s" % ("PASS" if bad == 0 else "FAIL"))
+        return 0 if bad == 0 else 1
     r = repo()
     ks = keys_of(r)
     if a.quick:
@@ -149,8 +170,18 @@ def main():
     pend = [(m, k) for (m, k), (v, _) in res.items() if v == "TRANSPORT"]
     flipped = not_retried = 0
     if pend and not a.no_retry:
+        # D-211: a retry that cannot reach most of its population is decoration.
+        # MEASURED: 60 pending cells, waves of 2 at 90s => 2700s required, against
+        # a 480s budget -- 48 cells were never retried and the tool printed the
+        # count without saying what budget would have covered them.
+        need = ((len(pend) + 1) // 2) * a.retry_timeout
         print("   retrying %d TRANSPORT cell(s) serially, %ds each, budget %ds"
               % (len(pend), a.retry_timeout, a.retry_budget))
+        print("   required for ALL of them: %ds (waves of 2)" % need)
+        if a.retry_budget < need:
+            print("   WARNING: budget covers ~%d of %d cells. Raise it with:"
+                  % ((a.retry_budget // a.retry_timeout) * 2, len(pend)))
+            print("            --retry-budget %d" % need)
         deadline = time.time() + a.retry_budget
         i = 0
         while i < len(pend):

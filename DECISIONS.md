@@ -221,6 +221,7 @@ Corrections are marked in place; the LATEST marker governs.
 - **D-208** — It is not an agent, it is already self-healing, and a config writer would have been a lie.
 - **D-209** — A gate variable holding two zeros, and a learned model proposed for a lookup.
 - **D-210** — I published a third of the matrix as unusable when it was unmeasured.
+- **D-211** — A retry that could not reach its own population, and a sum that was true by construction.
 
 ---
 
@@ -9647,3 +9648,40 @@ normal-completion abandonment arm; the clamp's reasoning_budget on fallback hops
 ACQUIRE_TIMEOUT sizing; D-21; install/uninstall acceptance on a throwaway host.
 
 DELIVERED: an access matrix that separates unusable from unmeasured, proves its own accounting, and retries a timeout before calling it a verdict.
+---
+## D-211 -- A retry that could not reach its own population, and a sum that was true by construction.
+Measured. selftest flag=1, required-budget warning=1, selftest rc=0, token=PASS.
+Provider discriminator fields=1 (-1 = not measured). scene_6 escapes=5.
+key-shaped strings in report=0, untracked=0, for-commit rc=0.
+
+THE RETRY DEFAULT WAS AN IMPOSSIBLE TARGET. Sixty pending cells in waves of two at
+ninety seconds need 2700s; the budget was 480s. Forty-eight cells were never retried
+and the tool printed that count without saying what budget would have covered them.
+The required figure is now computed from the population and printed, with the exact
+flag to raise it when the given budget is short. A partial pass is still allowed --
+it is now a NAMED partial pass instead of a silent one.
+
+MY CONTENTION CLAIM WAS OVERSTATED. The serial re-probe had no contention and eight
+of ten cells still hit exactly the timeout. Contention explains the two that flipped,
+not the eight that did not. Their cause is NOT OBSERVED. Several names suggest
+non-chat endpoints where a chat probe is the wrong probe; that is a hypothesis, and
+the provider's own model metadata is the measurement that would settle it -- not the
+spelling of a model id.
+
+THE ACCOUNTING SUM COULD NOT FAIL ON A MISLABEL. One probe per cell means the total
+must equal the cell count by construction, so the assertion catches dropped rows
+only. Nine planted verdicts now prove the classification directly, including the
+fail-safe: an unrecognised verdict must land in INDETERMINATE, never in UNUSABLE.
+
+SCENE 6 IS STILL THE HIGHEST-VALUE PRODUCT DEFECT AND IS NOT TOUCHED HERE. Four
+thinking-VL deployments carry no reasoning_budget and one carries a 2700s worst hold
+against MAX_HOLD 2400 -- five escapes from invariants the generator enforces on
+scenes 1-5 only. It is a CONFIGURATION change, and the owner's standing instruction
+after the last unrequested edit is to leave configuration alone until asked.
+
+STILL OPEN: scene_6's five escapes (owner decision); a periodic timer for this
+prober; the guard's normal-completion abandonment arm; the clamp's reasoning_budget
+on fallback hops; ACQUIRE_TIMEOUT sizing; D-21; install/uninstall acceptance on a
+throwaway host.
+
+DELIVERED: the retry names its own shortfall, and the bucket classification is proven by planted verdicts rather than by a sum that could not fail.
