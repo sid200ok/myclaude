@@ -224,6 +224,7 @@ Corrections are marked in place; the LATEST marker governs.
 - **D-211** — A retry that could not reach its own population, and a sum that was true by construction.
 - **D-212** — The warning I added was never executed, and is-active cannot prove no restart.
 - **D-213** — My cheap proof destroyed the result the owner asked for, and the new branch never ran.
+- **D-214** — A prediction published as a measurement, and two cells that vanished from the accounting.
 
 ---
 
@@ -9766,3 +9767,37 @@ remain NOT OBSERVED: model_type publishes only None/vlm and cannot separate chat
 from non-chat.
 
 DELIVERED: the all-listed matrix survives a cheap run, the new branch is proven by execution, the identity test compares sets, and the degenerate plan is guarded.
+---
+## D-214 -- A prediction published as a measurement, and two cells that vanished from the accounting.
+Measured. attempted counter=1, reconciliation row=1, estimate labelled=2,
+scoped headline=1. selftest rc=0, token=PASS.
+retry: pending=0, attempted=0, not_retried=0, sums=1, note=1.
+all-listed archive present=1, key-shaped strings=0, untracked=0, for-commit rc=0.
+
+THE COUNTERS DID NOT RECONCILE. Fifty-four cells were pending; not_retried=50 means
+four were attempted, but the report said covered_cells=2. Two plus fifty is not
+fifty-four, and nothing checked it -- accounting_sums covered only the three
+buckets. attempted is now counted where the wave runs, and attempted + not_retried
+== pending is asserted in the output AND in the exit code.
+
+A FORMULA WAS PUBLISHED AS A FACT, AND THE FORMULA WAS WRONG BOTH WAYS. The loop
+starts a wave whenever elapsed < budget, so with budget=120 and timeout=90 it starts
+TWO waves -- four cells -- while (budget//timeout)*2 predicts two; with budget=30 it
+still starts ONE wave while the formula predicts zero. Latency changes how many
+waves fit, so no closed form is exact. The estimate is kept, RENAMED to
+predicted_covered_cells, and carries a note saying it is an estimate. required_seconds
+stays because that arithmetic IS exact.
+
+A HEADLINE OUTRAN ITS POPULATION. --quick tests one key, and the line said USABLE ON
+EVERY KEY. It now names the population it tested. Same class as the identity test
+that compared counts: the name must not promise more than the code performs.
+
+STILL OPEN: scene_6's five escapes (four thinking-VL without reasoning_budget, one
+2700s hold against MAX_HOLD 2400) -- configuration, awaiting the owner's word; a
+periodic timer for this prober; the guard's normal-completion abandonment arm; the
+clamp's reasoning_budget on fallback hops; ACQUIRE_TIMEOUT sizing; D-21;
+install/uninstall acceptance on a throwaway host. The persistent timeouts remain
+NOT OBSERVED: model_type publishes only None/vlm and cannot separate chat from
+non-chat, so the non-chat hypothesis is unproven.
+
+DELIVERED: the retry accounting reconciles and is enforced, the estimate is labelled as an estimate, and the headline names the population it measured.

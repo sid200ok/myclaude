@@ -217,7 +217,11 @@ def main():
     # BOUNDED SERIAL RETRY. A timeout is not a verdict. Waves of two, so the total
     # is bounded by retry_budget + retry_timeout; unreached cells stay INDETERMINATE.
     pend = [(m, k) for (m, k), (v, _) in res.items() if v == "TRANSPORT"]
-    flipped = not_retried = 0
+    # D-214: attempted is MEASURED, not predicted. The loop starts a wave
+    # whenever elapsed < budget, so it can attempt MORE than (budget//timeout)*2
+    # -- and latency changes how many waves fit. The old report presented that
+    # formula as covered_cells, and 2 + 50 did not sum to the 54 pending.
+    flipped = not_retried = attempted = 0
     if pend and not a.no_retry:
         # D-211: a retry that cannot reach most of its population is decoration.
         # MEASURED: 60 pending cells, waves of 2 at 90s => 2700s required, against
@@ -246,8 +250,13 @@ def main():
                     if v == "OK" and res[(m, k)][0] != "OK":
                         flipped += 1
                     res[(m, k)] = (v, s)
+            attempted += len(wave)
             i += 2
-        print("   retry: FLIPPED-TO-OK=%d  not-retried=%d" % (flipped, not_retried))
+        racc = (attempted + not_retried == len(pend))
+        print("   retry: pending=%d attempted=%d not-retried=%d FLIPPED-TO-OK=%d  sums=%s"
+              % (len(pend), attempted, not_retried, flipped, racc))
+        if not racc:
+            print("   WARNING: retry accounting does NOT reconcile -- report is incomplete")
 
     rows = [{"model": m, "key": k, "verdict": res[(m, k)][0],
              "seconds": res[(m, k)][1], "bucket": bucket(res[(m, k)][0])}
@@ -275,8 +284,10 @@ def main():
         print("      %-46s OK %d/%d  %s" % (m.split("/")[-1], ok, len(ks),
               " ".join("%s=%d" % (k2, v) for k2, v in sorted(d.items()) if k2 != "OK") or "all keys"))
     usable = [m for m in ms if per.get(m, {}).get("OK", 0) == len(ks)]
-    print("   USABLE ON EVERY KEY : %d of %d  (INDETERMINATE cells are NOT counted as unusable)"
-          % (len(usable), len(ms)))
+    # D-214: --quick tests ONE key. "every key" without the population overstates.
+    print("   USABLE ON EVERY KEY TESTED (%d key%s) : %d of %d"
+          "  (INDETERMINATE cells are NOT counted as unusable)"
+          % (len(ks), "" if len(ks) == 1 else "s", len(usable), len(ms)))
 
     st = os.environ.get("MYCLAUDE_STATE_DIR") or os.path.join(
         os.path.expanduser("~"), ".local", "state", "myclaude")
@@ -291,10 +302,14 @@ def main():
            "scope": "all-listed" if a.all_listed else "configured",
            "keys": len(ks), "models": len(ms), "cells": len(rows),
            "accounting_sums": sums_ok,
-           "retry": {"flipped_to_ok": flipped, "not_retried": not_retried,
+           "retry": {"pending": len(pend), "attempted": attempted,
+                     "not_retried": not_retried, "flipped_to_ok": flipped,
+                     "accounting_sums": (attempted + not_retried == len(pend)),
                      "timeout": a.retry_timeout, "budget": a.retry_budget,
                      "required_seconds": retry_plan(len(pend), a.retry_timeout, a.retry_budget)[0],
-                     "covered_cells": retry_plan(len(pend), a.retry_timeout, a.retry_budget)[1]},
+                     "predicted_covered_cells": retry_plan(len(pend), a.retry_timeout, a.retry_budget)[1],
+                     "prediction_note": "predicted_covered_cells is an ESTIMATE from "
+                                        "(budget//timeout)*2; attempted is what ran"},
            "per_key": {str(k): v for k, v in bykey.items()},
            "per_key_listed_count": {str(k): len(v) for k, v in per_key_listed.items()},
            # D-213: SETS, not counts. The shipped test compared len(v), so six
@@ -318,7 +333,9 @@ def main():
     print("   report -> %s (0600, outside the repo)" % out)
     print("   archive-> %s" % arch)
     print("MODEL_HEALTH=REPORTED")
-    return 0 if sums_ok else 1
+    retry_ok = (attempted + not_retried == len(pend))
+    print("   RETRY ACCOUNTING : %s" % retry_ok)
+    return 0 if (sums_ok and retry_ok) else 1
 
 
 if __name__ == "__main__":
