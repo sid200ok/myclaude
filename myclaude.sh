@@ -421,6 +421,20 @@ NGINX_EOF
             echo "   Check: myclaude logs -n 60 proxy"
         fi
 
+        # D-208: verify the CURRENT generation. The --apply above ran BEFORE the
+        # restart, so its four witnesses described the process it was about to
+        # replace. MEASURED: it reported proxy start 11:00:18 while the new
+        # generation loaded at 11:02:06. A disagreement here is a WARNING, not an
+        # abort -- the stack is already serving and the ports are published.
+        echo "Re-verifying the drop-in against the RUNNING generation..."
+        if "${MYCLAUDE_DIR}/utils/dropin_apply.sh" --repo "$MYCLAUDE_DIR" --verify-only >/tmp/mc-postverify.log 2>&1; then
+            echo "   post-restart witnesses AGREE ($(grep -m1 'proxy start' /tmp/mc-postverify.log | sed 's/^ *//'))"
+        else
+            echo "   WARNING: post-restart witnesses DISAGREE -- the running process may not"
+            echo "            carry the drop-in. Inspect: utils/dropin_apply.sh --verify-only"
+            tail -6 /tmp/mc-postverify.log | sed 's/^/      /'
+        fi
+
         echo "Tip: open a NEW shell, then type 'claude'."
         ;;
 
@@ -446,6 +460,12 @@ NGINX_EOF
     
     restart|--restart)
         echo "Restarting MyClaude Proxy System..."
+        # D-208: the help promises a FULL stop-to-start, and the stray sweep lives
+        # ONLY in stop. This branch was a bare `exec start`, so the most-used
+        # operation never swept strays -- and this file's own stop comment says a
+        # stray doubles the guard cap past NVIDIA's 16-worker wall. MEASURED: the
+        # body was three lines with no stop. Now it matches the contract.
+        bash "$0" stop || exit 1
         exec bash "$0" start
         ;;
 

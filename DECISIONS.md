@@ -218,6 +218,8 @@ Corrections are marked in place; the LATEST marker governs.
 - **D-205** — A deployment you cannot identify, and an abandonment arm the backstop does not cover.
 - **D-206** — One upstream carried every picker, and the witness certified the generation before the restart.
 - **D-207** — I changed a configuration the owner forbade, then wrote a revert guard that could never pass.
+- **D-208** — It is not an agent, it is already self-healing, and a config writer would have been a lie.
+- **D-209** — A gate variable holding two zeros, and a learned model proposed for a lookup.
 
 ---
 
@@ -9527,3 +9529,86 @@ abandonment arm; the clamp's reasoning_budget on fallback hops; ACQUIRE_TIMEOUT
 sizing; D-21; install/uninstall acceptance on a throwaway host.
 
 DELIVERED: the configuration is byte-identical to the commit before my edit, and every picker still answers through the DESIGNED fallback chain.
+---
+## D-208 -- It is not an agent, it is already self-healing, and a config writer would have been a lie.
+Measured. D-208 markers in myclaude.sh=2, prober present=1, report written=1,
+key-shaped strings in the report=0
+0, autonomous loops in myclaude.sh=0,
+untracked outside the declared add=0, for-commit rc=0.
+
+NOT AN AGENT, AND NOT PRETENDING TO BE. Zero execs of the Claude CLI and zero
+autonomous loops in the entry point. MyClaude is the road; Claude Code is the
+driver. Calling it agentic would describe a capability the bytes do not have.
+
+IT IS ALREADY SELF-HEALING PER REQUEST. Backend /health reported 17 healthy and
+27 unhealthy deployments -- every unhealthy one the withdrawn Ultra upstream --
+and every picker name still answered 200 through the edge, served by a working
+model. allowed_fails and cooldown_time plus the fallback chains are the mechanism,
+and they need no restart. The owner's ask was largely already satisfied.
+
+A BACKGROUND CONFIG WRITER WOULD HAVE BEEN A LIE. LiteLLM reads config.yaml at
+BOOT. The DB-backed /model/new and /model/delete admin endpoints need database_url,
+which this install does not set. A daemon rewriting config.yaml would produce a
+file the running proxy never reads, and would be a SECOND writer of a decision the
+router already makes per request. The new tool therefore reads and reports only.
+
+MY ROUTE PROBE SEARCHED ONE FILE AND REPORTED ABSENCE. Management endpoints live
+outside proxy_server.py; NOT FOUND there is a population error, not a fact about
+the API. The corrected probe greps the whole package.
+
+THE OWNER'S MODEL COUNT WAS CORRECTED BY MEASUREMENT. 33 models per key, identical
+across all six keys -- not 85. A scoreboard built on an assumed inventory would
+have reported 52 phantom models as failures.
+
+CARRIED: the D-208 restart fix, proven before this commit. restart now stops
+first -- the stray sweep lived only in stop, and a stray doubles the guard cap
+past the provider's worker wall -- and the four-witness check runs AGAIN after the
+restart, so it certifies the generation that is actually serving.
+
+STILL OPEN: a systemd timer to run the prober periodically (writes to /etc, so it
+is an explicit owner decision); the guard's normal-completion abandonment arm; the
+clamp's reasoning_budget on fallback hops; ACQUIRE_TIMEOUT sizing; D-21;
+install/uninstall acceptance on a throwaway host.
+
+NOT DELIVERED -- read the measured rows.
+---
+## D-209 -- A gate variable holding two zeros, and a learned model proposed for a lookup.
+Measured. D-208 markers=2, --all-listed=2, per-key rows=1,
+report written=1, scope=all-listed, key-shaped strings in report=0,
+untracked outside the declared add=0, for-commit rc=0.
+
+grep -c PRINTS ZERO AND EXITS ONE. The gate wrote $(grep -c ... || echo 0), so a
+clean report produced the two-line string '0\n0', the string comparison failed, and
+a CORRECT commit was blocked. The report never contained a key. The fix is to drop
+the || echo and default the empty case, because grep already prints the count on
+no-match. A measurement artifact blocked real work; that is the whole finding.
+
+A LEARNED MODEL WAS PROPOSED FOR A LOOKUP. There is no training data, no label and
+nothing to infer: which of the listed endpoints answers a minimal chat call is a
+bounded HTTP probe. Adding a tensor library to the proxy venv would also break the
+pinned-runtime invariant this repo defends. The tool is deterministic and stdlib.
+
+LISTING IS NOT USABLE, AND NOW BOTH ARE MEASURED. Every key lists the same set, but
+only a live call decides access. --all-listed asks each key what it lists and probes
+each of those models on that key, reporting USABLE per key. A non-chat model failing
+a chat probe is a correct answer, stated rather than hidden.
+
+I CLAIMED NO RELOAD MECHANISM AND WAS WRONG. proxy_cli.py exposes --reload and the
+unit wires ExecReload=kill -HUP. It is not a safe hot-config path for this install:
+the guard's semaphores and held-slot map are PROCESS-LOCAL, so a worker restart
+resets the cap accounting. The absence claim is withdrawn; the caution is measured.
+
+SCENE 6 ESCAPES THE GENERATOR'S OWN INVARIANTS. gen_scenes.selfcheck iterates scenes
+1-5 only. The hand-written scene 6 carries a vision worker at 3 retries x 900s =
+2700s, above MAX_HOLD 2400 -- the exact G-3 defect fixed for scene 5 -- and a thinking
+VL deployment with no reasoning_budget, the exact G-2 defect. Both are invisible to
+the check that claims to prevent them. Recorded here; the fix is a separate change.
+
+CARRIED: the D-208 restart fix. restart stops first, so the stray sweep runs, and
+the four-witness check runs AGAIN after the restart to certify the serving generation.
+
+STILL OPEN: scene_6's G-2/G-3 escapes; a periodic timer for this prober; the guard's
+normal-completion abandonment arm; the clamp's reasoning_budget on fallback hops;
+ACQUIRE_TIMEOUT sizing; D-21; install/uninstall acceptance on a throwaway host.
+
+DELIVERED: a per-key access matrix over every listed model, read-only and bounded, and a gate measurement that no longer manufactures a second zero.
