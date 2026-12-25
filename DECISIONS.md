@@ -216,6 +216,7 @@ Corrections are marked in place; the LATEST marker governs.
 - **D-203** — Four inventories of one skill set, and a paren that stopped every write.
 - **D-204** — A slot leak with three mechanisms, and a measurement I read and then ignored.
 - **D-205** — A deployment you cannot identify, and an abandonment arm the backstop does not cover.
+- **D-206** — One upstream carried every picker, and the witness certified the generation before the restart.
 
 ---
 
@@ -9432,3 +9433,42 @@ owner's decision; D-21 alias-vs-key bucketing; install/uninstall acceptance on a
 throwaway host.
 
 DELIVERED: the running code is identifiable from its own announcement, the uncovered abandonment arm is stated, and the exception-flag trade is recorded.
+---
+## D-206 -- One upstream carried every picker, and the witness certified the generation before the restart.
+Measured. picker names answering 200 through the edge=5/5, outage re-point markers=14,
+live guard version marker=1, verify-only rc=0, untracked=0, for-commit rc=0.
+
+THE MODEL WAS WITHDRAWN, NOT THE KEY REVOKED. nvidia/nemotron-3-ultra-550b-a55b
+returns 404 FUNCTION-NOT-FOUND on ALL SIX keys with a TEXT-ONLY request -- no image
+involved. The function UUID is identical across keys while the account string
+differs, and the provider's own page says the model is unavailable due to high
+interest. Two other upstreams answer 200 on all six keys. So this is model-level
+withdrawal, and per-key rotation would not have helped.
+
+EVERY PICKER SHARED ONE UPSTREAM. Scenes 1-4 are Ultra-only by design, so all 12
+deployments in every picker's group were the same dead model. allowed_fails and
+cooldown_time cannot rescue a group whose EVERY deployment is dead -- they rotate
+between deployments, not between models. The picker aliases are re-pointed at a
+group measured 100%% working, with the original targets recorded inline so the
+revert is one edit and a restart. This is an OUTAGE workaround, not a fleet redesign.
+
+THE FOUR-WITNESS CHECK CERTIFIED THE PREVIOUS PROCESS. myclaude.sh applies the
+drop-in at line 243 and restarts at line 339, so the verification compared disk and
+unit against a proxy that was about to be replaced. MEASURED: it reported proxy
+start 2026-12-23 13:28:58 while the new start was 2026-12-24 08:44:35. The verdict
+was true about the OLD generation and silent about the new one. --verify-only after
+the restart is what closes that gap, and it is run here.
+
+MY SUPPRESSION TEST COULD NOT DETECT ITS OWN EFFECT. Awaiting the task retrieves
+the exception and clears the flag, so before=False made the comparison vacuous.
+Never awaiting it gives before=True, after=False: calling .exception() DOES suppress
+asyncio's never-retrieved diagnostic. The claim was right; the proof arrived one
+turn late, and the vacuous arm is recorded rather than quietly replaced.
+
+STILL OPEN: a proper multi-upstream fleet so one withdrawal cannot take every
+picker down; the guard's normal-completion abandonment arm; the clamp's
+reasoning_budget on fallback hops; ACQUIRE_TIMEOUT sizing; D-21; install/uninstall
+acceptance on a throwaway host. TWO LIVE KEYS WERE PASTED INTO CHAT and must be
+revoked by the owner; no value is reproduced here.
+
+DELIVERED: every picker answers through the edge again, the running guard is identifiable, and the current generation is the one that was verified.
