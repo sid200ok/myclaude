@@ -222,6 +222,7 @@ Corrections are marked in place; the LATEST marker governs.
 - **D-209** — A gate variable holding two zeros, and a learned model proposed for a lookup.
 - **D-210** — I published a third of the matrix as unusable when it was unmeasured.
 - **D-211** — A retry that could not reach its own population, and a sum that was true by construction.
+- **D-212** — The warning I added was never executed, and is-active cannot prove no restart.
 
 ---
 
@@ -9685,3 +9686,41 @@ on fallback hops; ACQUIRE_TIMEOUT sizing; D-21; install/uninstall acceptance on 
 throwaway host.
 
 DELIVERED: the retry names its own shortfall, and the bucket classification is proven by planted verdicts rather than by a sum that could not fail.
+---
+## D-212 -- The warning I added was never executed, and is-active cannot prove no restart.
+Measured. retry_plan=1, planted plan block=1, model_types in report=1,
+permanent gate row=1. selftest rc=0, token=PASS, plan rows=5.
+start timestamp unchanged=1, key-shaped strings in report=0, untracked=0, for-commit rc=0.
+
+THE BRANCH NEVER RAN. The proof used the CONFIGURED scope: 24 cells at 4 workers
+and 45s produced ZERO transport cells, so the retry block -- including the new
+shortfall warning -- was skipped entirely. The gate then checked that the warning
+STRING existed in the source. Presence is not behaviour; that is the same
+recorded-not-enforced defect this ledger keeps finding in the product, found in my
+own verification. The arithmetic is now a PURE function with five planted
+populations, including the exact 60/90/480 case that needs 2700s and covers 10.
+
+is-active IS NOT 'not restarted'. A restart leaves the unit active, so that check
+cannot detect the thing it was labelled to prove. An earlier step compared
+ExecMainStartTimestamp correctly; a later one substituted the weaker check under the
+same label. The property is the timestamp, and it is asserted before and after here.
+
+THE PROVIDER'S DISCRIMINATOR DOES NOT ANSWER THE QUESTION I ASKED. model_type
+publishes only None and 'vlm'; a code-completion model carries no type at all. So
+the eight persistent timeouts remain NOT OBSERVED and the non-chat hypothesis is
+unproven. What the field DOES establish is which listed models are vision-capable,
+and that is now recorded in the report instead of left unused. The report states
+the limit of the field alongside its value.
+
+THE CLASSIFICATION CONTROL IS NOW A GATE. --selftest needs no keys and no network,
+so verify.sh runs it on every commit. The accounting sum is true BY CONSTRUCTION
+(one probe per cell) and can only catch dropped rows; the planted verdicts and
+planted retry plans are what can fail on a mislabel or on bad arithmetic.
+
+STILL OPEN: scene_6's five escapes (four thinking-VL without reasoning_budget, one
+2700s hold against MAX_HOLD 2400) -- configuration, awaiting the owner's word; a
+periodic timer for this prober; the guard's normal-completion abandonment arm; the
+clamp's reasoning_budget on fallback hops; ACQUIRE_TIMEOUT sizing; D-21;
+install/uninstall acceptance on a throwaway host.
+
+DELIVERED: the shortfall arithmetic is proven on planted populations, the vision discriminator is recorded with its limit, and both are enforced at commit time.

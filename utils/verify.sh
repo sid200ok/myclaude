@@ -652,6 +652,22 @@ else
     fi
   fi
 fi
+# D-212: the bucket classification decides whether a timeout is reported as
+# "no access". MEASURED DEFECT: a third of the matrix was published as unusable
+# when it was unmeasured. This row needs NO keys and NO network -- it plants
+# verdicts and retry populations, so it can fail on a mislabel or on arithmetic
+# that the accounting sum (true by construction) could never catch.
+say "== MODEL ACCESS CLASSIFICATION (planted, no network) =="
+if [ ! -f utils/model_health.py ]; then
+  skip "utils/model_health.py absent"
+else
+  MHS=0; MHO="$(timeout 120 "$PY" utils/model_health.py --selftest 2>/dev/null)" || MHS=$?
+  if [ "$MHS" = 0 ] && printf '%s' "$MHO" | grep -q 'MODEL_HEALTH_SELFTEST=PASS'; then
+    ok "model_health buckets + retry plan proven on planted inputs"
+  else
+    bad "model_health selftest rc=$MHS -- a timeout may be mislabelled as unusable"
+  fi
+fi
 printf 'VERIFY ok=%s fail=%s unknown=%s skip=%s\n' "$OK" "$FAIL" "$UNK" "$SKIP"
 if [ "$FAIL" -gt 0 ]; then printf 'VERIFY=FAIL\n'; exit 1; fi
 if [ "$UNK"  -gt 0 ]; then printf 'VERIFY=UNKNOWN\n'; exit 3; fi

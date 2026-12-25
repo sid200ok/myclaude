@@ -58,14 +58,21 @@ def models_of(r):
                    for m in c.get("model_list") or []})
 
 
-def listed_of(key, timeout):
+def catalog_of(key, timeout):
+    """One call, both facts: the id list AND the provider's own model_type.
+    MEASURED: model_type publishes only None and 'vlm', so it CANNOT separate chat
+    from non-chat -- the persistent-timeout hypothesis stays unobserved. It DOES
+    identify vision-capable models, which is recorded rather than left unused."""
     req = urllib.request.Request(API + "/models",
                                  headers={"Authorization": "Bearer " + key})
     try:
         with urllib.request.urlopen(req, timeout=timeout) as x:
-            return sorted({m["id"] for m in json.load(x).get("data", [])})
+            recs = json.load(x).get("data", [])
+        ids = sorted({m["id"] for m in recs})
+        types = {m["id"]: (m.get("model_type") or "") for m in recs}
+        return ids, types
     except Exception:
-        return []
+        return [], {}
 
 
 def classify(code, body):
@@ -76,6 +83,19 @@ def classify(code, body):
     if code == 429: return "RATE"
     if code == 0: return "TRANSPORT"
     return "OTHER-%s" % code
+
+
+# D-212: retry_plan is PURE so it can be tested with planted populations. The
+# warning it feeds was never exercised by the shipped proof: the configured scope
+# produced ZERO transport cells, so the whole retry block was skipped and the gate
+# checked only that the string existed in the source. Presence is not behaviour.
+def retry_plan(pend, timeout, budget):
+    """(required_seconds, cells_covered, short_by). Waves of two."""
+    if timeout <= 0:
+        return 0, pend, 0
+    need = ((pend + 1) // 2) * timeout
+    covered = min(pend, (budget // timeout) * 2)
+    return need, covered, max(0, need - budget)
 
 
 def bucket(v):
@@ -128,6 +148,20 @@ def main():
             bad += 0 if good else 1
             print("   %-16s -> %-14s want %-14s %s"
                   % (v, got, want, "OK" if good else "MISMATCH"))
+        # D-212: the budget branch, proven on PLANTED populations. The live proof
+        # could not reach it (zero transport cells), so these are the only rows
+        # that can fail if the arithmetic or the shortfall test regresses.
+        plans = [(60, 90, 480, 2700, 10, 2220),
+                 (59, 90, 2700, 2700, 59, 0),
+                 (2, 90, 180, 90, 2, 0),
+                 (1, 90, 90, 90, 1, 0),
+                 (0, 90, 480, 0, 0, 0)]
+        for pend, to, bud, wneed, wcov, wshort in plans:
+            need, cov, short = retry_plan(pend, to, bud)
+            good = (need, cov, short) == (wneed, wcov, wshort)
+            bad += 0 if good else 1
+            print("   plan(%d,%d,%d) -> need=%d cov=%d short=%d  %s"
+                  % (pend, to, bud, need, cov, short, "OK" if good else "MISMATCH"))
         print("MODEL_HEALTH_SELFTEST=%s" % ("PASS" if bad == 0 else "FAIL"))
         return 0 if bad == 0 else 1
     r = repo()
@@ -137,12 +171,13 @@ def main():
     if not ks:
         print("MODEL_HEALTH=UNKNOWN (no keys)"); return 3
 
-    per_key_listed, jobs = {}, []
+    per_key_listed, jobs, mtypes = {}, [], {}
     if a.all_listed:
         to = a.timeout or 45
         wk = a.workers or 6          # was 12: contention manufactured timeouts
         for k in sorted(ks):
-            per_key_listed[k] = listed_of(ks[k], 40)
+            per_key_listed[k], t = catalog_of(ks[k], 40)
+            mtypes.update(t)
             print("   key%d lists %d model(s)" % (k, len(per_key_listed[k])))
             jobs += [(m, k) for m in per_key_listed[k]]
         ms = sorted({m for m, _ in jobs})
@@ -174,13 +209,13 @@ def main():
         # MEASURED: 60 pending cells, waves of 2 at 90s => 2700s required, against
         # a 480s budget -- 48 cells were never retried and the tool printed the
         # count without saying what budget would have covered them.
-        need = ((len(pend) + 1) // 2) * a.retry_timeout
+        need, covered, short = retry_plan(len(pend), a.retry_timeout, a.retry_budget)
         print("   retrying %d TRANSPORT cell(s) serially, %ds each, budget %ds"
               % (len(pend), a.retry_timeout, a.retry_budget))
         print("   required for ALL of them: %ds (waves of 2)" % need)
-        if a.retry_budget < need:
+        if short:
             print("   WARNING: budget covers ~%d of %d cells. Raise it with:"
-                  % ((a.retry_budget // a.retry_timeout) * 2, len(pend)))
+                  % (covered, len(pend)))
             print("            --retry-budget %d" % need)
         deadline = time.time() + a.retry_budget
         i = 0
@@ -238,11 +273,16 @@ def main():
            "keys": len(ks), "models": len(ms), "cells": len(rows),
            "accounting_sums": sums_ok,
            "retry": {"flipped_to_ok": flipped, "not_retried": not_retried,
-                     "timeout": a.retry_timeout, "budget": a.retry_budget},
+                     "timeout": a.retry_timeout, "budget": a.retry_budget,
+                     "required_seconds": retry_plan(len(pend), a.retry_timeout, a.retry_budget)[0],
+                     "covered_cells": retry_plan(len(pend), a.retry_timeout, a.retry_budget)[1]},
            "per_key": {str(k): v for k, v in bykey.items()},
            "per_key_listed_count": {str(k): len(v) for k, v in per_key_listed.items()},
            "listings_identical": (len(set(len(v) for v in per_key_listed.values())) == 1
                                   if per_key_listed else None),
+           "model_types": mtypes,
+           "vision_capable": sorted(m for m, t in mtypes.items() if t == "vlm"),
+           "type_discriminator_note": "model_type publishes only None/vlm; it does NOT separate chat from non-chat",
            "usable_on_every_key": usable, "summary": per, "rows": rows,
            "note": "read-only; INDETERMINATE is not UNUSABLE; config.yaml NOT written; nothing restarted"}
     with open(out, "w", encoding="utf-8") as fh:
