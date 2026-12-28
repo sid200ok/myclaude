@@ -353,8 +353,12 @@ def main():
     # cheap configured-scope proofs OVERWROTE the 198-cell all-listed matrix the
     # owner had asked for, because both scopes wrote one fixed path.
     out = a.json or os.path.join(st, "model-health.json")
-    arch = os.path.join(st, "model-health.%s.json"
-                        % ("all-listed" if a.all_listed else "configured"))
+    # D-217: the archive key must include the KEY POPULATION. D-213 keyed it on
+    # scope alone, so every --quick --all-listed proof (1 key, 33 cells) overwrote
+    # the full 6-key 198-cell matrix -- the same cheap-run-destroys-expensive-result
+    # defect D-213 recorded, reintroduced by its own naming.
+    arch = os.path.join(st, "model-health.%s.k%d.json"
+                        % ("all-listed" if a.all_listed else "configured", len(ks)))
     doc = {"generated_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
            "scope": "all-listed" if a.all_listed else "configured",
            "keys": len(ks), "models": len(ms), "cells": len(rows),
@@ -363,9 +367,16 @@ def main():
                      "skipped": bool(a.no_retry),
                      "not_retried": not_retried, "flipped_to_ok": flipped,
                      "accounting_sums": (attempted + not_retried == len(pend)),
-                     "timeout": a.retry_timeout, "budget": a.retry_budget,
+                     # D-217: the EFFECTIVE budget governs the run; the requested
+                     # one is only an input. MEASURED: the report said budget=600
+                     # and predicted 9 covered while skipped=True and attempted=0,
+                     # so a reader would diagnose a failure that never happened.
+                     "timeout": a.retry_timeout,
+                     "budget_requested": a.retry_budget,
+                     "budget_effective": eff_budget,
                      "required_seconds": retry_plan(len(pend), a.retry_timeout, a.retry_budget)[0],
-                     "predicted_covered_cells": retry_plan(len(pend), a.retry_timeout, a.retry_budget)[1],
+                     "required_note": "what retrying ALL of them needs; independent of budget",
+                     "predicted_covered_cells": retry_plan(len(pend), a.retry_timeout, eff_budget)[1],
                      "prediction_note": "predicted_covered_cells is an ESTIMATE from "
                                         "(budget//timeout)*2; attempted is what ran"},
            "per_key": {str(k): v for k, v in bykey.items()},

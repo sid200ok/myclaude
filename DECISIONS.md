@@ -227,6 +227,7 @@ Corrections are marked in place; the LATEST marker governs.
 - **D-214** — A prediction published as a measurement, and two cells that vanished from the accounting.
 - **D-215** — I proved the retry accounting on a population of zero, third instance.
 - **D-216** — An assertion that fired on a legitimate flag, and the empty proof that hid it.
+- **D-217** — The report published the request as the run, and the archive fix ignored the key population.
 
 ---
 
@@ -9877,3 +9878,41 @@ install/uninstall acceptance on a throwaway host. The persistent timeouts remain
 NOT OBSERVED: model_type publishes only None/vlm.
 
 DELIVERED: --no-retry is a proven path rather than a false failure, the equivalence is pinned at the real population size, and the report says why nothing ran.
+---
+## D-217 -- The report published the request as the run, and the archive fix ignored the key population.
+Measured. budget_effective field=1, budget_requested field=1, prediction from effective=1,
+population-scoped archive=1. selftest rc=0, token=PASS.
+full archive: keys=6, cells=198, budget requested=600, effective=0,
+predicted=0, attempted=0. key-shaped strings=0, untracked=0, for-commit rc=0.
+
+THE REPORT PUBLISHED THE REQUEST AS THE RUN. eff_budget governed the loop, but the
+JSON recorded a.retry_budget in three places. MEASURED on the shipped report:
+budget=600 and predicted_covered_cells=9 beside skipped=True and attempted=0. A
+reader would diagnose a failure that never happened -- the operator had asked for
+no retry. The report now carries budget_requested AND budget_effective, and the
+prediction is computed from the effective one. required_seconds is unchanged and
+labelled: it is what retrying ALL of them needs, independent of any budget.
+
+THE ARCHIVE FIX IGNORED THE SECOND SCOPE DIMENSION. D-213 keyed the archive on
+all_listed alone. --quick reduces the population to ONE key, so every quick proof
+overwrote the full six-key 198-cell matrix with a 33-cell one-key report -- the same
+cheap-run-destroys-expensive-result defect D-213 recorded, reintroduced by its own
+naming. The archive key now includes the key count, and the gate asserts CELLS and
+KEYS rather than the -s existence test that passed on the wrong content.
+
+THE MATRIX IS RESTORED, AND THE RESTORE IS LABELLED. The full six-key scope was run
+with --no-retry to bound it, so the archive records skipped=True with every pending
+cell NOT RETRIED. That is an honest partial pass, not a silent one; the retry
+arithmetic is already planted-proven independently.
+
+RESIDUAL, STATED NOT CLAIMED. The flipped += 1 increment still lives in main() and
+has only been exercised by live runs. It is not covered by a planted control.
+
+STILL OPEN: scene_6's five escapes (four thinking-VL without reasoning_budget, one
+2700s hold against MAX_HOLD 2400) -- configuration, awaiting the owner's word; a
+periodic timer for this prober; the guard's normal-completion abandonment arm; the
+clamp's reasoning_budget on fallback hops; ACQUIRE_TIMEOUT sizing; D-21;
+install/uninstall acceptance on a throwaway host. The persistent timeouts remain
+NOT OBSERVED: model_type publishes only None/vlm.
+
+DELIVERED: the report distinguishes the request from the run, the full matrix survives a quick proof, and the gate checks content rather than existence.
