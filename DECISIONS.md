@@ -228,6 +228,8 @@ Corrections are marked in place; the LATEST marker governs.
 - **D-215** — I proved the retry accounting on a population of zero, third instance.
 - **D-216** — An assertion that fired on a legitimate flag, and the empty proof that hid it.
 - **D-217** — The report published the request as the run, and the archive fix ignored the key population.
+- **D-218** — A lower bound printed as a count, and a rename that left the old lies on disk.
+- **D-219** — A catalog that informs, a timer that cannot slow the start, and a rate limit on the wrong axis.
 
 ---
 
@@ -9916,3 +9918,86 @@ install/uninstall acceptance on a throwaway host. The persistent timeouts remain
 NOT OBSERVED: model_type publishes only None/vlm.
 
 DELIVERED: the report distinguishes the request from the run, the full matrix survives a quick proof, and the gate checks content rather than existence.
+---
+## D-218 -- A lower bound printed as a count, and a rename that left the old lies on disk.
+Measured. usable_bounds function=1, planted bounds block=1, legacy retirement=1,
+note names its input=1. selftest rc=0, token=PASS, bounds rows=5.
+archive names that misstate their population=0. full archive keys=6, cells=198,
+confirmed usable=3, upper bound=0. key-shaped strings=0, untracked=0, for-commit rc=0.
+
+THE HEADLINE WAS A LOWER BOUND. A model enters usable_on_every_key only when EVERY
+key answers OK, so ONE unmeasured cell excludes it without ruling it out. With 54
+INDETERMINATE cells the printed '3 of 33' was a floor presented as a measurement.
+usable_bounds is now a pure function returning confirmed AND possible, both are
+printed and recorded, and five planted populations prove it -- including the row
+that is neither confirmed nor ruled out, which is the whole point.
+
+A RENAME THAT DID NOT RETIRE WHAT IT REPLACED. D-217 scoped NEW archive names by
+key population and left the old un-scoped files untouched. model-health.all-listed.json
+still held a ONE-key 33-cell report under a name promising the full matrix, so a
+glob -- including my own earlier gate -- read the truncated one. Each legacy file is
+now renamed to carry ITS OWN recorded population plus a .legacy marker. Nothing is
+deleted; the name simply stops overstating the content.
+
+A NOTE THAT NO LONGER NAMED ITS INPUT. prediction_note said (budget//timeout)*2
+after the report grew TWO budget fields. It now says budget_effective, which is the
+one the prediction is computed from.
+
+RESIDUAL, STATED NOT CLAIMED. The flipped += 1 increment still lives in main() and
+has only been exercised by live runs. It is not covered by a planted control.
+
+STILL OPEN: scene_6's five escapes (four thinking-VL without reasoning_budget, one
+2700s hold against MAX_HOLD 2400) -- configuration, awaiting the owner's word; a
+periodic timer for this prober; the guard's normal-completion abandonment arm; the
+clamp's reasoning_budget on fallback hops; ACQUIRE_TIMEOUT sizing; D-21;
+install/uninstall acceptance on a throwaway host. The 54 persistent timeouts remain
+NOT OBSERVED; settling them needs --retry-budget 2430.
+
+NOT DELIVERED -- read the measured rows.
+---
+## D-219 -- A catalog that informs, a timer that cannot slow the start, and a rate limit on the wrong axis.
+Measured. catalog present=1, 12h timer enabled=1, non-blocking hook=1,
+db written=1, key-shaped strings in db=0, untracked outside --add=0, for-commit rc=0.
+
+THE RATE LIMIT IS ON THE CLIENT, NOT THE UPSTREAM KEY. The nginx zone keys on
+$myclaude_client_key at thirty requests a minute TOTAL, while the owner's concern
+is forty per NVIDIA key. With six keys that is roughly two hundred forty upstream
+requests a minute available and thirty permitted -- an eightfold under-utilisation.
+Recorded as a measured mismatch; the fix belongs in the router's per-deployment
+rpm, not in an nginx number, and it is a configuration change awaiting the owner.
+
+THE GUARD CANNOT SPILL PER KEY, BY DESIGN. Its own BUG D(ii) records that the
+router selects the upstream key AFTER async_pre_call_hook, so the bucket is an
+alias. Per-key spreading is the router's job: two deployments per key at
+max_parallel_requests seven. Whether this build offers a capacity-aware strategy
+that spills rather than rejects is being READ from the installed source, not
+assumed from a strategy name.
+
+A CHAT PROBE AGAINST AN EMBEDDING ENDPOINT IS A CATEGORY ERROR. Many listed ids
+are embeddings, safety guards, retrieval or translation models. Their failure is
+a CORRECT answer to the wrong question. The catalog therefore records a verdict
+per (key, model, KIND) and never one global usable flag.
+
+DEEPER TESTS ARE GATED BY CHAT. Stream, thinking and vision run only on pairs
+that answered chat, so cost scales with what works rather than with the full
+cross product. A wall-clock budget caps the run and unreached cells are counted,
+never silently dropped. Video generation is recorded NOT OBSERVED: no such
+endpoint is listed for these keys, and no request was invented for it.
+
+THE DATABASE INFORMS; IT DOES NOT WRITE CONFIG. LiteLLM reads config.yaml at BOOT
+and the DB-backed admin API needs database_url, unset here. A background writer
+would produce a file the running proxy never reads and would be a second writer
+of the routing decision. Applying a finding stays a separate explicit command.
+
+THE SWEEP CANNOT SLOW THE START. A user-level timer runs it every twelve hours at
+idle IO priority, and the start hook uses --no-block, so a multi-hour sweep is
+queued and forgotten. No root, no /etc, no proxy dependency; every failure of the
+optional catalog is swallowed rather than failing the start.
+
+STILL OPEN: the per-key rpm/spill decision (owner); scene_6's five escapes; the
+guard's normal-completion arm; the clamp's reasoning_budget on fallback hops;
+ACQUIRE_TIMEOUT sizing; D-21; install/uninstall acceptance on a throwaway host.
+A live key was pasted into chat again; revocation is the owner's action and no
+value is reproduced here.
+
+DELIVERED: a bounded periodic catalog in SQLite, a twelve-hour timer that cannot slow the proxy start, and the rate-limit mismatch recorded with its numbers.

@@ -435,6 +435,15 @@ NGINX_EOF
             tail -6 /tmp/mc-postverify.log | sed 's/^/      /'
         fi
 
+        # D-220: fire-and-forget catalog refresh. --no-block returns immediately,
+        # so a multi-hour capability sweep can never slow this start. Guarded on
+        # the unit existing and on a user manager being reachable; every failure
+        # is swallowed because the catalog is optional and the proxy is not.
+        if systemctl --user cat myclaude-catalog.service >/dev/null 2>&1; then
+            systemctl --user start --no-block myclaude-catalog.service >/dev/null 2>&1 || true
+            echo "catalog refresh queued in the background (12h timer; does not block this start)"
+        fi
+
         echo "Tip: open a NEW shell, then type 'claude'."
         ;;
 

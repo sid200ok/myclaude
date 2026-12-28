@@ -132,6 +132,25 @@ def run_retry(pend, call, timeout, budget, wave=2, clock=None):
     return updates, attempted, not_retried
 
 
+# D-218: usable is a BOUND, not a count. A model needs OK on EVERY key to be
+# confirmed, so one unmeasured cell excludes it without ruling it out. MEASURED:
+# 54 INDETERMINATE cells beside a headline of "3 of 33" -- a lower bound printed
+# as a measurement. confirmed = OK everywhere; possible = no key ruled it out.
+UNMEASURED = {"TRANSPORT", "SAFETY", "RATE"}
+
+
+def usable_bounds(per, nkeys):
+    """(confirmed, possible) model-id lists. per: model -> {verdict: count}."""
+    conf, poss = [], []
+    for m, v in sorted(per.items()):
+        other = set(v) - {"OK"}
+        if v.get("OK", 0) == nkeys:
+            conf.append(m); poss.append(m)
+        elif not (other - UNMEASURED) and sum(v.values()) == nkeys:
+            poss.append(m)
+    return conf, poss
+
+
 def bucket(v):
     return "OK" if v == "OK" else "UNUSABLE" if v in UNUSABLE else "INDETERMINATE"
 
@@ -236,6 +255,22 @@ def main():
         good = upd.get(("m0", 1), ("", 0))[0] == "OK" and ga == 1 and gn == 0
         bad += 0 if good else 1
         print("   loop flip -> %s  %s" % (upd.get(("m0", 1)), "OK" if good else "MISMATCH"))
+        # D-218: the bounds on planted populations. "b" is the row that proves
+        # the headline was a lower bound: 5 OK + 1 unmeasured is NOT confirmed and
+        # NOT ruled out. "c" has one UNUSABLE, so it is excluded from BOTH.
+        pp = {"a": {"OK": 6}, "b": {"OK": 5, "TRANSPORT": 1},
+              "c": {"OK": 5, "OTHER-404": 1}, "d": {"TRANSPORT": 6}}
+        for name, pop, nk, wc, wp in (
+                ("mixed", pp, 6, ["a"], ["a", "b", "d"]),
+                ("all-ok", {"a": {"OK": 6}}, 6, ["a"], ["a"]),
+                ("ruled-out", {"c": {"OK": 5, "OTHER-404": 1}}, 6, [], []),
+                ("empty", {}, 6, [], []),
+                ("one-key", {"a": {"OK": 1}}, 1, ["a"], ["a"])):
+            c, p = usable_bounds(pop, nk)
+            good = c == wc and p == wp
+            bad += 0 if good else 1
+            print("   bounds(%s) -> confirmed=%s possible=%s  %s"
+                  % (name, c, p, "OK" if good else "MISMATCH"))
         print("MODEL_HEALTH_SELFTEST=%s" % ("PASS" if bad == 0 else "FAIL"))
         return 0 if bad == 0 else 1
     r = repo()
@@ -340,11 +375,12 @@ def main():
         d = per.get(m, {}); ok = d.get("OK", 0)
         print("      %-46s OK %d/%d  %s" % (m.split("/")[-1], ok, len(ks),
               " ".join("%s=%d" % (k2, v) for k2, v in sorted(d.items()) if k2 != "OK") or "all keys"))
-    usable = [m for m in ms if per.get(m, {}).get("OK", 0) == len(ks)]
+    usable, maybe = usable_bounds(per, len(ks))
     # D-214: --quick tests ONE key. "every key" without the population overstates.
-    print("   USABLE ON EVERY KEY TESTED (%d key%s) : %d of %d"
-          "  (INDETERMINATE cells are NOT counted as unusable)"
-          % (len(ks), "" if len(ks) == 1 else "s", len(usable), len(ms)))
+    print("   USABLE ON EVERY KEY TESTED (%d key%s) : CONFIRMED %d, UP TO %d, of %d"
+          % (len(ks), "" if len(ks) == 1 else "s", len(usable), len(maybe), len(ms)))
+    print("      %d model(s) have UNMEASURED cells; they are neither usable nor unusable"
+          % (len(maybe) - len(usable)))
 
     st = os.environ.get("MYCLAUDE_STATE_DIR") or os.path.join(
         os.path.expanduser("~"), ".local", "state", "myclaude")
@@ -378,7 +414,7 @@ def main():
                      "required_note": "what retrying ALL of them needs; independent of budget",
                      "predicted_covered_cells": retry_plan(len(pend), a.retry_timeout, eff_budget)[1],
                      "prediction_note": "predicted_covered_cells is an ESTIMATE from "
-                                        "(budget//timeout)*2; attempted is what ran"},
+                                        "(budget_effective//timeout)*2; attempted is what ran"},
            "per_key": {str(k): v for k, v in bykey.items()},
            "per_key_listed_count": {str(k): len(v) for k, v in per_key_listed.items()},
            # D-213: SETS, not counts. The shipped test compared len(v), so six
@@ -390,7 +426,11 @@ def main():
            "model_types": mtypes,
            "vision_capable": sorted(m for m, t in mtypes.items() if t == "vlm"),
            "type_discriminator_note": "model_type publishes only None/vlm; it does NOT separate chat from non-chat",
-           "usable_on_every_key": usable, "summary": per, "rows": rows,
+           "usable_on_every_key": usable,
+           "usable_upper_bound": maybe,
+           "bounds_note": "usable_on_every_key is a LOWER bound (OK on every key); "
+                          "usable_upper_bound adds models no key ruled out",
+           "summary": per, "rows": rows,
            "note": "read-only; INDETERMINATE is not UNUSABLE; config.yaml NOT written; nothing restarted"}
     with open(out, "w", encoding="utf-8") as fh:
         json.dump(doc, fh, indent=2, sort_keys=True); fh.write("\n")
@@ -399,6 +439,24 @@ def main():
         with open(arch, "w", encoding="utf-8") as fh:
             json.dump(doc, fh, indent=2, sort_keys=True); fh.write("\n")
         os.chmod(arch, 0o600)
+    # D-218: D-217 changed NEW names and left the OLD ones on disk. MEASURED:
+    # model-health.all-listed.json held keys=1 cells=33 under a name promising the
+    # full matrix, so a glob still read the truncated report. Rename each legacy
+    # artifact to carry ITS OWN recorded population and a .legacy marker. Nothing
+    # is deleted; the name stops overstating the content.
+    for _scope in ("all-listed", "configured"):
+        _old = os.path.join(st, "model-health.%s.json" % _scope)
+        if not os.path.isfile(_old):
+            continue
+        try:
+            _k = json.load(open(_old)).get("keys")
+        except Exception:
+            _k = None
+        if isinstance(_k, int):
+            _new = os.path.join(st, "model-health.%s.k%d.legacy.json" % (_scope, _k))
+            if os.path.abspath(_new) != os.path.abspath(_old) and not os.path.exists(_new):
+                os.replace(_old, _new)
+                print("   retired legacy -> %s" % os.path.basename(_new))
     print("   report -> %s (0600, outside the repo)" % out)
     print("   archive-> %s" % arch)
     print("MODEL_HEALTH=REPORTED")
