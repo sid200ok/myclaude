@@ -226,6 +226,7 @@ Corrections are marked in place; the LATEST marker governs.
 - **D-213** — My cheap proof destroyed the result the owner asked for, and the new branch never ran.
 - **D-214** — A prediction published as a measurement, and two cells that vanished from the accounting.
 - **D-215** — I proved the retry accounting on a population of zero, third instance.
+- **D-216** — An assertion that fired on a legitimate flag, and the empty proof that hid it.
 
 ---
 
@@ -9838,3 +9839,41 @@ NOT OBSERVED: model_type publishes only None/vlm and cannot separate chat from
 non-chat.
 
 DELIVERED: the retry loop is proven on planted populations that reproduce the measured mismatch, and on a real non-empty one, with the archive refreshed.
+---
+## D-216 -- An assertion that fired on a legitimate flag, and the empty proof that hid it.
+Measured. effective-budget routing=1, skipped field=1, planted no-retry row=1.
+selftest rc=0, token=PASS, loop rows=7.
+--no-retry on a NON-EMPTY population: rc=0, false warnings=0, pending=9,
+attempted=0, not_retried=9, skipped=1, sums=1.
+archive present=1, key-shaped strings=0, untracked=0, for-commit rc=0.
+
+THE ASSERTION FIRED ON A LEGITIMATE FLAG. D-214 made the retry accounting
+unconditional, but --no-retry SKIPPED the block that sets the counters. With any
+pending cell, attempted and not_retried stayed zero, the sum failed, the tool
+printed 'report is incomplete' and exited 1 -- for behaviour the operator had
+explicitly requested. An assertion that cannot distinguish 'skipped on purpose'
+from 'lost cells' is not a gate, it is a false alarm.
+
+THE PROOF THAT SHOULD HAVE CAUGHT IT WAS EMPTY, FOURTH INSTANCE. --quick --no-retry
+ran on the configured scope for one key and produced ZERO pending cells, so 0+0==0
+passed. The previous entry recorded this same class and I repeated it in the very
+next change. A proof population must be able to violate the assertion.
+
+THE FIX REUSES A PROVEN PATH RATHER THAN ADDING LOGIC. --no-retry is semantically
+budget 0: no wave starts and every pending cell is NOT RETRIED. That path was
+already planted-proven by (5,90,0). Routing the flag through it makes not_retried
+literally true, keeps one code path, and a seventh planted row pins the equivalence
+at the real population size. A skipped field records WHY nothing was attempted.
+
+RESIDUAL, STATED NOT CLAIMED. run_retry's return is planted-proven; the flipped +=
+1 increment still lives in main() and has only been exercised by live runs. It is
+not covered by a planted control and is not claimed to be.
+
+STILL OPEN: scene_6's five escapes (four thinking-VL without reasoning_budget, one
+2700s hold against MAX_HOLD 2400) -- configuration, awaiting the owner's word; a
+periodic timer for this prober; the guard's normal-completion abandonment arm; the
+clamp's reasoning_budget on fallback hops; ACQUIRE_TIMEOUT sizing; D-21;
+install/uninstall acceptance on a throwaway host. The persistent timeouts remain
+NOT OBSERVED: model_type publishes only None/vlm.
+
+DELIVERED: --no-retry is a proven path rather than a false failure, the equivalence is pinned at the real population size, and the report says why nothing ran.

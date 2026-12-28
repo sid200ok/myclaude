@@ -220,7 +220,9 @@ def main():
             return c
         loops = [(54, 90, 120, 4, 50), (5, 90, 30, 2, 3),
                  (5, 90, 180, 4, 1), (5, 90, 0, 0, 5),
-                 (0, 90, 120, 0, 0), (4, 90, 1000, 4, 0)]
+                 (0, 90, 120, 0, 0), (4, 90, 1000, 4, 0),
+                 # D-216: the --no-retry equivalence on the REAL population size.
+                 (54, 40, 0, 0, 54)]
         for np_, to, bud, wa, wn in loops:
             pop = [("m%d" % j, 1) for j in range(np_)]
             upd, ga, gn = run_retry(pop, lambda m, k, t: ("TRANSPORT", float(t)),
@@ -280,18 +282,29 @@ def main():
     # -- and latency changes how many waves fit. The old report presented that
     # formula as covered_cells, and 2 + 50 did not sum to the 54 pending.
     flipped = attempted = not_retried = 0
-    if pend and not a.no_retry:
-        need, covered, short = retry_plan(len(pend), a.retry_timeout, a.retry_budget)
-        print("   retrying %d TRANSPORT cell(s) serially, %ds each, budget %ds"
-              % (len(pend), a.retry_timeout, a.retry_budget))
-        print("   required for ALL of them: %ds (waves of 2)" % need)
-        if short:
-            print("   WARNING: budget covers ~%d of %d cells. Raise it with:"
-                  % (covered, len(pend)))
-            print("            --retry-budget %d" % need)
+    # D-216: --no-retry IS budget 0. The unconditional accounting assertion added
+    # by D-214 fired on this legitimate flag: the block was skipped, so attempted
+    # and not_retried stayed 0 while pending was non-zero, and the tool exited 1
+    # claiming the report was incomplete. Its only proof had pending=0, so 0+0==0
+    # could not fail. Routing --no-retry through budget 0 reuses the path already
+    # proven by the planted (5,90,0) row: no wave starts, every cell is NOT RETRIED.
+    eff_budget = 0 if a.no_retry else a.retry_budget
+    if pend:
+        if a.no_retry:
+            print("   retry SKIPPED (--no-retry): %d TRANSPORT cell(s) stay INDETERMINATE"
+                  % len(pend))
+        else:
+            need, covered, short = retry_plan(len(pend), a.retry_timeout, a.retry_budget)
+            print("   retrying %d TRANSPORT cell(s) serially, %ds each, budget %ds"
+                  % (len(pend), a.retry_timeout, a.retry_budget))
+            print("   required for ALL of them: %ds (waves of 2)" % need)
+            if short:
+                print("   WARNING: budget covers ~%d of %d cells. Raise it with:"
+                      % (covered, len(pend)))
+                print("            --retry-budget %d" % need)
         upd, attempted, not_retried = run_retry(
             pend, lambda m, k, to: probe(m, ks[k], to),
-            a.retry_timeout, a.retry_budget)
+            a.retry_timeout, eff_budget)
         for (m, k), (v, sec) in upd.items():
             if v == "OK" and res[(m, k)][0] != "OK":
                 flipped += 1
@@ -347,6 +360,7 @@ def main():
            "keys": len(ks), "models": len(ms), "cells": len(rows),
            "accounting_sums": sums_ok,
            "retry": {"pending": len(pend), "attempted": attempted,
+                     "skipped": bool(a.no_retry),
                      "not_retried": not_retried, "flipped_to_ok": flipped,
                      "accounting_sums": (attempted + not_retried == len(pend)),
                      "timeout": a.retry_timeout, "budget": a.retry_budget,
