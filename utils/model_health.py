@@ -101,6 +101,37 @@ def retry_plan(pend, timeout, budget):
     return need, covered, max(0, need - budget)
 
 
+# D-215: the LOOP is a function with an INJECTED probe and clock, so its
+# accounting can be proven on planted populations. MEASURED DEFECT: the previous
+# proof ran on ZERO pending cells -- 0+0==0 cannot fail -- and the archive on disk
+# still carried the pre-counter schema. retry_plan was pure; the loop, where the
+# bug actually lived, was not testable at all.
+def run_retry(pend, call, timeout, budget, wave=2, clock=None):
+    """(updates, attempted, not_retried). call(model, key, timeout) -> (verdict, secs).
+
+    A wave STARTS whenever elapsed < budget, regardless of whether it will finish,
+    so attempts can exceed (budget//timeout)*2. That is why coverage is measured
+    here and only ESTIMATED by retry_plan.
+    """
+    clock = clock or time.time
+    deadline = clock() + budget
+    updates, attempted, not_retried = {}, 0, 0
+    i = 0
+    while i < len(pend):
+        if clock() >= deadline:
+            not_retried = len(pend) - i
+            break
+        w = pend[i:i + wave]
+        with cf.ThreadPoolExecutor(max_workers=max(1, wave)) as ex:
+            fu = {ex.submit(call, m, k, timeout): (m, k) for m, k in w}
+            for f in cf.as_completed(fu):
+                m, k = fu[f]
+                updates[(m, k)] = f.result()
+        attempted += len(w)
+        i += wave
+    return updates, attempted, not_retried
+
+
 def bucket(v):
     return "OK" if v == "OK" else "UNUSABLE" if v in UNUSABLE else "INDETERMINATE"
 
@@ -176,6 +207,33 @@ def main():
             bad += 0 if good else 1
             print("   plan(%d,%d,%d) -> need=%d cov=%d short=%d  %s"
                   % (pend, to, bud, need, cov, short, "OK" if good else "MISMATCH"))
+        # D-215: the LOOP on PLANTED populations with an injected clock. The clock
+        # models the real timeline: deadline read at t=0, then a check before each
+        # wave at t=(n-1)*timeout. These reproduce the MEASURED cases exactly --
+        # (54,90,120) attempts 4 not 2, and (5,90,30) attempts 2 not 0.
+        def fake_clock(to):
+            n = [0]
+            def c():
+                v = max(0, n[0] - 1) * to
+                n[0] += 1
+                return float(v)
+            return c
+        loops = [(54, 90, 120, 4, 50), (5, 90, 30, 2, 3),
+                 (5, 90, 180, 4, 1), (5, 90, 0, 0, 5),
+                 (0, 90, 120, 0, 0), (4, 90, 1000, 4, 0)]
+        for np_, to, bud, wa, wn in loops:
+            pop = [("m%d" % j, 1) for j in range(np_)]
+            upd, ga, gn = run_retry(pop, lambda m, k, t: ("TRANSPORT", float(t)),
+                                    to, bud, clock=fake_clock(to))
+            good = (ga, gn) == (wa, wn) and ga + gn == np_
+            bad += 0 if good else 1
+            print("   loop(%d,%d,%d) -> attempted=%d not_retried=%d  %s"
+                  % (np_, to, bud, ga, gn, "OK" if good else "MISMATCH"))
+        upd, ga, gn = run_retry([("m0", 1)], lambda m, k, t: ("OK", 0.1),
+                                90, 120, clock=fake_clock(90))
+        good = upd.get(("m0", 1), ("", 0))[0] == "OK" and ga == 1 and gn == 0
+        bad += 0 if good else 1
+        print("   loop flip -> %s  %s" % (upd.get(("m0", 1)), "OK" if good else "MISMATCH"))
         print("MODEL_HEALTH_SELFTEST=%s" % ("PASS" if bad == 0 else "FAIL"))
         return 0 if bad == 0 else 1
     r = repo()
@@ -221,12 +279,8 @@ def main():
     # whenever elapsed < budget, so it can attempt MORE than (budget//timeout)*2
     # -- and latency changes how many waves fit. The old report presented that
     # formula as covered_cells, and 2 + 50 did not sum to the 54 pending.
-    flipped = not_retried = attempted = 0
+    flipped = attempted = not_retried = 0
     if pend and not a.no_retry:
-        # D-211: a retry that cannot reach most of its population is decoration.
-        # MEASURED: 60 pending cells, waves of 2 at 90s => 2700s required, against
-        # a 480s budget -- 48 cells were never retried and the tool printed the
-        # count without saying what budget would have covered them.
         need, covered, short = retry_plan(len(pend), a.retry_timeout, a.retry_budget)
         print("   retrying %d TRANSPORT cell(s) serially, %ds each, budget %ds"
               % (len(pend), a.retry_timeout, a.retry_budget))
@@ -235,28 +289,18 @@ def main():
             print("   WARNING: budget covers ~%d of %d cells. Raise it with:"
                   % (covered, len(pend)))
             print("            --retry-budget %d" % need)
-        deadline = time.time() + a.retry_budget
-        i = 0
-        while i < len(pend):
-            if time.time() >= deadline:
-                not_retried = len(pend) - i
-                break
-            wave = pend[i:i + 2]
-            with cf.ThreadPoolExecutor(max_workers=2) as ex:
-                fu = {ex.submit(probe, m, ks[k], a.retry_timeout): (m, k) for m, k in wave}
-                for f in cf.as_completed(fu):
-                    m, k = fu[f]
-                    v, s = f.result()
-                    if v == "OK" and res[(m, k)][0] != "OK":
-                        flipped += 1
-                    res[(m, k)] = (v, s)
-            attempted += len(wave)
-            i += 2
-        racc = (attempted + not_retried == len(pend))
-        print("   retry: pending=%d attempted=%d not-retried=%d FLIPPED-TO-OK=%d  sums=%s"
-              % (len(pend), attempted, not_retried, flipped, racc))
-        if not racc:
-            print("   WARNING: retry accounting does NOT reconcile -- report is incomplete")
+        upd, attempted, not_retried = run_retry(
+            pend, lambda m, k, to: probe(m, ks[k], to),
+            a.retry_timeout, a.retry_budget)
+        for (m, k), (v, sec) in upd.items():
+            if v == "OK" and res[(m, k)][0] != "OK":
+                flipped += 1
+            res[(m, k)] = (v, sec)
+    racc = (attempted + not_retried == len(pend))
+    print("   retry: pending=%d attempted=%d not-retried=%d FLIPPED-TO-OK=%d  sums=%s"
+          % (len(pend), attempted, not_retried, flipped, racc))
+    if not racc:
+        print("   WARNING: retry accounting does NOT reconcile -- report is incomplete")
 
     rows = [{"model": m, "key": k, "verdict": res[(m, k)][0],
              "seconds": res[(m, k)][1], "bucket": bucket(res[(m, k)][0])}

@@ -225,6 +225,7 @@ Corrections are marked in place; the LATEST marker governs.
 - **D-212** — The warning I added was never executed, and is-active cannot prove no restart.
 - **D-213** — My cheap proof destroyed the result the owner asked for, and the new branch never ran.
 - **D-214** — A prediction published as a measurement, and two cells that vanished from the accounting.
+- **D-215** — I proved the retry accounting on a population of zero, third instance.
 
 ---
 
@@ -9801,3 +9802,39 @@ NOT OBSERVED: model_type publishes only None/vlm and cannot separate chat from
 non-chat, so the non-chat hypothesis is unproven.
 
 DELIVERED: the retry accounting reconciles and is enforced, the estimate is labelled as an estimate, and the headline names the population it measured.
+---
+## D-215 -- I proved the retry accounting on a population of zero, third instance.
+Measured. run_retry=1, planted loop block=1, selftest rc=0, token=PASS,
+loop rows=6, flip row=1.
+all-listed archive: pending=54, attempted=6, not_retried=48, sums=1.
+key-shaped strings=0, untracked=0, for-commit rc=0.
+
+ZERO PLUS ZERO EQUALS ZERO CANNOT FAIL. The previous entry added an attempted
+counter and an assertion, then proved them on the CONFIGURED scope, which produced
+no TRANSPORT cells at all. The retry block never ran; the gate compared 0 to 0.
+The archive that held a non-empty population still carried the pre-counter schema
+(pending=None), so nothing on disk exercised the new fields either. This is the
+third vacuous proof in this area, and the previous entry recorded the same class.
+
+THE PURE HALF WAS TESTED; THE HALF WITH THE BUG WAS NOT. retry_plan was extracted
+and planted, but the LOOP -- the deadline check, the wave slicing, the attempted
+increment -- stayed inline in main() and could only run against the network. The
+loop is now run_retry(pend, call, timeout, budget, clock=...) with an injected probe
+and clock, and six planted populations reproduce the measured cases exactly:
+(54,90,120) attempts FOUR while the formula predicts two, and (5,90,30) attempts
+TWO while the formula predicts zero. A seventh row proves a flip is observable.
+
+AND IT WAS RUN FOR REAL. The all-listed scope was executed with a short budget so
+the pending population is non-zero, the counters are non-trivial, and the archive
+now carries the current schema. The assertion is checked against a population that
+can actually violate it.
+
+STILL OPEN: scene_6's five escapes (four thinking-VL without reasoning_budget, one
+2700s hold against MAX_HOLD 2400) -- configuration, awaiting the owner's word; a
+periodic timer for this prober; the guard's normal-completion abandonment arm; the
+clamp's reasoning_budget on fallback hops; ACQUIRE_TIMEOUT sizing; D-21;
+install/uninstall acceptance on a throwaway host. The persistent timeouts remain
+NOT OBSERVED: model_type publishes only None/vlm and cannot separate chat from
+non-chat.
+
+DELIVERED: the retry loop is proven on planted populations that reproduce the measured mismatch, and on a real non-empty one, with the archive refreshed.
