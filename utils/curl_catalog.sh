@@ -56,6 +56,10 @@ CREATE TABLE IF NOT EXISTS curl_run(run_id INTEGER PRIMARY KEY AUTOINCREMENT,
   not_reached INTEGER DEFAULT 0);
 CREATE TABLE IF NOT EXISTS curl_listing(run_id INTEGER, key INTEGER, model TEXT,
   model_type TEXT, PRIMARY KEY(run_id,key,model));
+CREATE TABLE IF NOT EXISTS curl_latency(run_id INTEGER, key INTEGER, model TEXT,
+  http INTEGER, ttfb REAL, ttf_reasoning REAL, ttf_content REAL, total REAL,
+  answer_chars INTEGER, reasoning_chars INTEGER, verdict TEXT,
+  PRIMARY KEY(run_id,key,model));
 CREATE TABLE IF NOT EXISTS curl_probe(run_id INTEGER, key INTEGER, model TEXT,
   kind TEXT, http INTEGER, ttfb REAL, total REAL, answer_chars INTEGER,
   reasoning_chars INTEGER, verdict TEXT, PRIMARY KEY(run_id,key,model,kind));
@@ -75,6 +79,17 @@ elif op=="listing":
     cx.executemany("INSERT OR REPLACE INTO curl_listing VALUES(?,?,?,?)",
                    [(rid,k,m["id"],m.get("model_type") or "") for m in recs])
     cx.commit(); print(len(recs))
+elif op=="latency":
+    cx.execute("INSERT OR REPLACE INTO curl_latency VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+               (int(a[0]),int(a[1]),a[2],int(a[3]),float(a[4]),float(a[5]),
+                float(a[6]),float(a[7]),int(a[8]),int(a[9]),a[10]))
+    cx.commit(); print("ok")
+elif op=="transport":
+    rid=cx.execute("SELECT MAX(run_id) FROM curl_run WHERE scope='probe-all'").fetchone()[0]
+    if not rid: sys.exit(0)
+    q="SELECT DISTINCT key,model FROM curl_probe WHERE run_id=? AND verdict='TRANSPORT'"; args=[rid]
+    if a and a[0]: q+=" AND key=?"; args.append(int(a[0]))
+    for k,m in cx.execute(q+" ORDER BY key,model",args): print("%d\t%s"%(k,m))
 elif op=="probe":
     cx.execute("INSERT OR REPLACE INTO curl_probe VALUES(?,?,?,?,?,?,?,?,?,?)",
                (int(a[0]),int(a[1]),a[2],a[3],int(a[4]),float(a[5]),float(a[6]),
@@ -195,6 +210,11 @@ if http!="200":
     elif http=="429": v="RATE"
     elif http=="000": v="TRANSPORT"
     else: v="OTHER-"+http
+elif "multimodal processing is not enabled" in raw:
+    # D-223: a SERVING-LAYER capability, not a transient error. MEASURED body:
+    # "Received multimodal data but multimodal processing is not enabled."
+    # lightning and laguna are text-only here; retrying cannot change it.
+    v="NOT-MULTIMODAL"
 elif kind=="vision":
     v="OK" if "".join(c for c in txt if c.isdigit())==expect and expect else "VISION-WRONG"
 elif kind=="think":
@@ -351,7 +371,85 @@ PYC
       "$K" "${M##*/}" "$H" "$TB" "$A2" "$R2" "$TC" "$V"
     rm -f -- "$CO"
     _db finish "$RID" 0 >/dev/null; echo "CURL_CATALOG=CARD" ;;
+  latency)
+    # D-223: Recv-only content marker. The previous parser searched the WHOLE
+    # trace, so '"content":"' matched the OUTBOUND request body and reported
+    # content 173s BEFORE the first byte -- an impossible number. Only lines
+    # inside a '<= Recv data' block are inbound.
+    [ $# -ge 3 ] || { echo "usage: curl_catalog.sh latency KEY MODEL" >&2; exit 2; }
+    K="$2"; M="$3"; RID="$(_db newrun latency 1)"
+    echo "== curl_catalog latency key$K $M (run $RID) =="
+    cat > "$T/lat.json" <<JEOF
+{"model":"$M","max_tokens":1024,"stream":true,"temperature":0.5,"top_p":1,
+ "chat_template_kwargs":{"enable_thinking":true},
+ "messages":[{"role":"user","content":"What is 17 multiplied by 23? Answer briefly."}]}
+JEOF
+    LO="$(mktemp "$T/lat.XXXXXX")"; TR="$(mktemp "$T/tr.XXXXXX")"
+    W="$(_curl "$K" -N --max-time "${CC_LAT_TIMEOUT:-300}" \
+          --trace-time --trace-ascii "$TR" -o "$LO" \
+          -w '%{http_code} %{time_starttransfer} %{time_total}' \
+          -H 'Content-Type: application/json' -H 'Accept: text/event-stream' \
+          -X POST "$API/chat/completions" -d "@$T/lat.json")" || W="000 0 0"
+    read -r H TB TT <<< "$W"
+    R2="$(env -u VIRTUAL_ENV -u PYTHONPATH "$PY" - "$LO" "$TR" "$H" <<'PYL'
+import json,re,sys
+p,tr,http=sys.argv[1],sys.argv[2],sys.argv[3]
+def sec(t):
+    h,m,s=t.split(":"); return int(h)*3600+int(m)*60+float(s)
+lines=open(tr,encoding="utf-8",errors="replace").read().split("\n")
+st=[(sec(m.group(1)),i) for i,l in enumerate(lines)
+    if (m:=re.match(r'^(\d\d:\d\d:\d\d\.\d+)',l))]
+t0=st[0][0] if st else 0.0
+recv=rea=cont=None; inrecv=False; ts=t0
+for l in lines:
+    m=re.match(r'^(\d\d:\d\d:\d\d\.\d+)\s+(.*)$',l)
+    if m:
+        ts=sec(m.group(1)); inrecv = "<= Recv data" in m.group(2)
+        if inrecv and recv is None: recv=ts
+        continue
+    if not inrecv: continue
+    if rea is None and '"reasoning_content":"' in l and '"reasoning_content":""' not in l: rea=ts
+    if cont is None and '"content":"' in l and '"content":""' not in l: cont=ts
+a=r=0
+raw=open(p,encoding="utf-8",errors="replace").read()
+for l in raw.split("\n"):
+    if not l.startswith("data:") or l.strip()=="data: [DONE]": continue
+    try: d=json.loads(l[5:])
+    except Exception: continue
+    dl=(d.get("choices") or [{}])[0].get("delta",{})
+    a+=len(dl.get("content") or ""); r+=len(dl.get("reasoning_content") or "")
+f=lambda x: round(x-t0,3) if x is not None else -1.0
+v=("TRANSPORT" if http=="000" else "OK" if http=="200" and (a or r) else "OTHER-"+http)
+print("%.3f %.3f %.3f %d %d %s"%(f(recv),f(rea),f(cont),a,r,v))
+PYL
+)"
+    read -r FB FR FC AC RC V <<< "$R2"
+    _db latency "$RID" "$K" "$M" "$H" "$FB" "$FR" "$FC" "$TT" "$AC" "$RC" "$V" >/dev/null
+    printf '   key%s %-30s http=%-4s ttfb=%-9s ttf_reason=%-9s ttf_content=%-9s total=%-9s ans=%-5s rea=%-5s %s\n' \
+      "$K" "${M##*/}" "$H" "$FB" "$FR" "$FC" "$TT" "$AC" "$RC" "$V"
+    env -u VIRTUAL_ENV -u PYTHONPATH "$PY" -c "
+import sys
+fb,fc=float(sys.argv[1]),float(sys.argv[2])
+print('   ORDER SANE (content >= first byte) : %s'%(fc<0 or fb<0 or fc>=fb))" "$FB" "$FC"
+    rm -f -- "$LO" "$TR"
+    _db finish "$RID" 0 >/dev/null; echo "CURL_CATALOG=LATENCY" ;;
+  slow)
+    # D-223: a 20s cap labels a WORKING model TRANSPORT. MEASURED: glm answers at
+    # 173s and qwen at 111s -- above qwen's own prior max of 51.6s, so a 2x-max
+    # derived cap would have timed out a call that succeeds. Re-probe only the
+    # TRANSPORT cells, at a long cap, bounded, and record which tier answered.
+    RID="$(_db newrun slow 0)"; T0=$(date +%s); N=0; LEFT=0
+    BUD="${CC_BUDGET:-3600}"
+    echo "== curl_catalog slow (run $RID, per-call ${CC_SLOW_TIMEOUT:-240}s, budget ${BUD}s) =="
+    while IFS=$'\t' read -r k m; do
+      [ -n "${m:-}" ] || continue
+      if [ $(( $(date +%s) - T0 )) -ge "$BUD" ]; then LEFT=$((LEFT+1)); continue; fi
+      CC_TIMEOUT="${CC_SLOW_TIMEOUT:-240}" _probe "$RID" "$k" "$m" chat; N=$((N+1))
+    done < <(_db transport "${2:-}")
+    _db finish "$RID" "$LEFT" >/dev/null
+    echo "   re-probed=$N not-reached=$LEFT elapsed=$(( $(date +%s) - T0 ))s"
+    echo "CURL_CATALOG=SLOW" ;;
   show) _db show ;;
   -h|--help) awk 'NR==1{next} /^[[:space:]]*#/{print;next} {exit}' "$0"; exit 0 ;;
-  *) echo "usage: curl_catalog.sh {list|probe-all [KEY]|test KEY MODEL|card KEY MODEL|sweep [KEY]|show}" >&2; exit 2 ;;
+  *) echo "usage: curl_catalog.sh {list|latency KEY MODEL|slow [KEY]|probe-all [KEY]|test KEY MODEL|card KEY MODEL|sweep [KEY]|show}" >&2; exit 2 ;;
 esac

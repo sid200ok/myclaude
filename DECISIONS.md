@@ -233,6 +233,7 @@ Corrections are marked in place; the LATEST marker governs.
 - **D-220** — I wrote a decision for a file I never created, and my probe starved the models it judged.
 - **D-221** — Help printed a code line, and the sweep had no phase that could feed it.
 - **D-222** — A reused body file let one model's answer become another model's verdict.
+- **D-223** — Content that arrived before the first byte, and a cap that would fail a working model.
 
 ---
 
@@ -10127,3 +10128,38 @@ escapes; the guard's normal-completion arm; the clamp's reasoning_budget on
 fallback hops; ACQUIRE_TIMEOUT sizing; D-21; install/uninstall acceptance.
 
 DELIVERED: verdicts that cannot cross between models, a token budget that does not starve a thinking model, a sweep that reserves time for its deeper phase, and the provider's own payloads recorded per model card.
+---
+## D-223 -- Content that arrived before the first byte, and a cap that would fail a working model.
+Measured. Recv-only marker=1, NOT-MULTIMODAL verdict=1, slow verb=1.
+latency rows=2, with both stamps=2, order sane=2.
+key-shaped strings in db=0, untracked=0, for-commit rc=0.
+
+THE PARSER MATCHED THE REQUEST. Searching the whole curl trace for a content
+marker hit the OUTBOUND body in the Send block, so content was reported 173s
+BEFORE the first byte -- physically impossible. Only lines inside a Recv data
+block are inbound, and the row now asserts content >= first byte so the same
+class of error cannot pass silently again.
+
+A DERIVED CAP IS REFUTED BY THE NEXT SAMPLE. The proposed cap was twice the
+measured maximum. qwen then answered at 111s against a prior maximum of 51.6s, so
+that cap would have TIMED OUT a call which succeeds; glm's figure rested on a
+single sample. A maximum from a small sample is not an upper bound. The idea is
+withdrawn and replaced by a bounded long-cap re-probe of the TRANSPORT cells.
+
+SLOW IS NOT UNUSABLE. MEASURED time to first byte: glm 173s and 189s, qwen 111s.
+Both returned 200 with content. A 20s cap files them as unreachable, which would
+remove working capacity from the routing plan. A slow verb re-probes only those
+cells at a long cap, bounded, so the distinction is measured rather than assumed.
+
+A CAPABILITY WAS FILED AS A TRANSIENT ERROR. The 400 body says multimodal
+processing is not enabled -- a serving-layer fact about lightning and laguna, not
+a retryable fault. It is now its own verdict so no retry budget is spent on it.
+
+STILL OPEN: the per-key rpm/spill decision (lowest_tpm_rpm and
+usage-based-routing-v2 exist in this build; no deployment carries rpm, so
+forty-per-key is UNENFORCED); scene_6's five escapes; the guard's
+normal-completion arm; the clamp's reasoning_budget on fallback hops;
+ACQUIRE_TIMEOUT sizing; D-21; install/uninstall acceptance. A live key was pasted
+into chat again; revocation is the owner's action and no value is reproduced.
+
+DELIVERED: latency measured from the request with an inbound-only marker, a capability verdict that isn't retried, and a bounded way to tell slow from dead.
