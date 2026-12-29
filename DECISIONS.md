@@ -230,6 +230,8 @@ Corrections are marked in place; the LATEST marker governs.
 - **D-217** — The report published the request as the run, and the archive fix ignored the key population.
 - **D-218** — A lower bound printed as a count, and a rename that left the old lies on disk.
 - **D-219** — A catalog that informs, a timer that cannot slow the start, and a rate limit on the wrong axis.
+- **D-220** — I wrote a decision for a file I never created, and my probe starved the models it judged.
+- **D-221** — Help printed a code line, and the sweep had no phase that could feed it.
 
 ---
 
@@ -10001,3 +10003,88 @@ A live key was pasted into chat again; revocation is the owner's action and no
 value is reproduced here.
 
 DELIVERED: a bounded periodic catalog in SQLite, a twelve-hour timer that cannot slow the proxy start, and the rate-limit mismatch recorded with its numbers.
+---
+## D-220 -- I wrote a decision for a file I never created, and my probe starved the models it judged.
+Measured. curl harness present=1, reads reasoning_content=3, 1024 budget=1,
+RUNNING label=1. python catalog: 1024 budget=1, reasoning reads=2.
+keys in curl_listing=6, key-shaped strings in db=0, untracked outside --add=0,
+for-commit rc=1.
+
+THE ENTRY DESCRIBED AN ARTIFACT THAT DID NOT EXIST. The previous version of this
+entry documented a curl harness in detail; utils/curl_catalog.sh was never
+written. I went from measurement straight to ledger and ship. The gate caught it
+-- harness=0, five FAILs, commit blocked -- but the prose had already asserted
+work that had not landed. The file is now created FIRST and proven, and only then
+is this entry rewritten.
+
+grep -c ON A MISSING FILE PRINTS NOTHING, NOT ZERO. The gate's own counters became
+empty strings, which broke printf %d and [ -ge ]. This is the mirror of the earlier
+|| echo 0 double-count: there two zeros, here none. Every counter is now guarded by
+a file test before the grep.
+
+THE PROBE CHOSE A BUDGET THAT GUARANTEED FAILURE. max_tokens=64 on a thinking model
+is consumed by reasoning. MEASURED on the same model: 64 returned 503, 512 returned
+200 with 43 answer chars and 284 reasoning chars. Thirty-five STREAM-EMPTY rows
+across three runs were this parameter's fault. Both catalogs now use 1024 for
+non-chat kinds, and content-less-but-reasoning-bearing is REASONING-ONLY, a
+distinct verdict rather than a silent failure.
+
+A TEST THAT DID NOT MEASURE WHAT IT NAMED. The think probe's docstring promised
+reasoning chars versus answer chars; the code counted content only, so OK meant
+did-not-raise. Both are read now and BOTH must be non-zero, so NO-REASONING is its
+own verdict. The curl harness uses time_starttransfer for true TTFB and time_total
+for the whole call, and requires an exact read of a fresh unguessable number for
+vision.
+
+AN IN-FLIGHT RUN COULD READ AS A CLEAN ONE. finished_utc existed in the schema and
+was never printed. Both tools now print RUNNING until the stamp is set.
+
+STILL OPEN, AND IT IS CONFIGURATION: no deployment carries rpm, so the owner's
+forty-per-key limit is UNENFORCED. This build DOES implement lowest_tpm_rpm and
+usage-based-routing-v2 and router.py reads litellm_params.rpm, so the capability
+exists and is unconfigured. The nginx zone keys on the CLIENT at thirty a minute,
+not on the upstream key. Also open: scene_6's five escapes; the guard's
+normal-completion arm; the clamp's reasoning_budget on fallback hops;
+ACQUIRE_TIMEOUT sizing; D-21; install/uninstall acceptance on a throwaway host.
+
+NOT DELIVERED -- read the measured rows.
+---
+## D-221 -- Help printed a code line, and the sweep had no phase that could feed it.
+Measured. help code lines=0, EXIT present=1, probe-all chat phase=1,
+not_reached recorded=6. keys in curl_listing=6, curl_probe rows=132,
+key-shaped strings in db=0, untracked outside --add=0, for-commit rc=0.
+
+A FIXED LINE RANGE LEAKED CODE INTO HELP. sed 2,30p spanned past the comment header
+into the first statement, and the provider-help gate counted it. The repo already
+had the right idiom in ship.sh: skip the shebang, print comment lines, STOP at the
+first non-comment. A range typed from a cat -n rendering is the same class as the
+indent typed from one -- derive the boundary, do not count it.
+
+THE SWEEP COULD NOT SWEEP. It deepened pairs where chat had already answered OK,
+and nothing produced those rows except one manual test. A full sweep would have
+covered ONE pair out of one hundred ninety-eight. probe-all now has an explicit
+chat phase over every listed pair, then a deeper phase scoped to THAT run's chat
+successes, so a stale success from an old run cannot pull an unproven model in.
+
+A FULL SWEEP WAS UNBOUNDED. Nearly three hundred calls at up to two minutes each
+had no wall-clock cap and no unreached count -- the defect already fixed in the
+python catalog, absent from its sibling. CC_BUDGET caps the run, unreached cells
+are counted, and not_reached is stored on the run row so a partial sweep is a
+RECORDED partial rather than a silent one.
+
+WHAT IS MEASURED AND WHAT IS NOT. Every HTTP call is curl; keys ride STDIN via
+--config -, so they appear in neither argv nor stdout nor the database. TTFB is
+curl's time_starttransfer and total is time_total. Vision requires an exact read
+of a fresh unguessable number. Many listed ids are embeddings, guards, retrieval
+or translation endpoints: a chat probe against them fails CORRECTLY and is recorded
+as a category, not a defect. Video generation remains NOT OBSERVED.
+
+STILL OPEN, AND IT IS THE OWNER'S NEXT PHASE: no deployment carries rpm, so the
+forty-per-key limit is UNENFORCED. This build DOES implement lowest_tpm_rpm and
+usage-based-routing-v2 and router.py reads litellm_params.rpm -- the capability
+exists and is unconfigured. The nginx zone keys on the CLIENT at thirty a minute.
+Also open: scene_6's five escapes; the guard's normal-completion arm; the clamp's
+reasoning_budget on fallback hops; ACQUIRE_TIMEOUT sizing; D-21; install/uninstall
+acceptance on a throwaway host.
+
+DELIVERED: a curl-driven catalog that lists every key, probes every model per its model card, records true timings and the reasoning/answer split, and bounds its own sweep with an honest unreached count.

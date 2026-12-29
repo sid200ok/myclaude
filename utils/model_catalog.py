@@ -114,7 +114,11 @@ def probe(kind, model, key, timeout):
     else:
         n = None
         content = "ping"
-    body = {"model": model, "max_tokens": 64 if kind != "chat" else 8,
+    # D-221: 1024, not 64. MEASURED on inkling-2-mini: max_tokens=64 -> 503,
+    # 512 -> 200 with 43 answer chars and 284 reasoning chars. A 64-token budget
+    # is consumed by reasoning, so 35 STREAM-EMPTY rows across three runs were
+    # this parameter's fault, not the models'.
+    body = {"model": model, "max_tokens": 1024 if kind != "chat" else 8,
             "messages": [{"role": "user", "content": content}]}
     if kind == "stream":
         body["stream"] = True
@@ -127,13 +131,19 @@ def probe(kind, model, key, timeout):
                 d = json.loads(x.read().decode())
                 msg = (d.get("choices") or [{}])[0].get("message", {})
                 txt = msg.get("content") or ""
+                # D-221: the think test promised reasoning-vs-answer and read
+                # only content, so OK meant did-not-raise. Both are counted now.
+                rea = len(msg.get("reasoning_content") or "")
+                if kind == "think":
+                    v = "OK" if rea and txt else ("NO-REASONING" if not rea else "NO-ANSWER")
+                    return v, round(time.time() - t0, 2), 0.0, len(txt)
                 if kind == "vision":
                     got = "".join(c for c in txt if c.isdigit())
                     v = "OK" if got == str(n) else "VISION-WRONG"
                 else:
                     v = "OK"
                 return v, round(time.time() - t0, 2), 0.0, len(txt)
-            ttfb = 0.0; chars = 0
+            ttfb = 0.0; chars = 0; rchars = 0
             for raw in x:
                 if not raw.startswith(b"data:"):
                     continue
@@ -147,7 +157,11 @@ def probe(kind, model, key, timeout):
                     continue
                 dl = (ch.get("choices") or [{}])[0].get("delta", {})
                 chars += len(dl.get("content") or "")
-            return ("OK" if chars else "STREAM-EMPTY"), round(time.time() - t0, 2), ttfb, chars
+                rchars += len(dl.get("reasoning_content") or "")
+            # D-221: content-less but reasoning-bearing is REASONING-ONLY, a
+            # distinct fact from an empty stream. Neither is silently "OK".
+            v = "OK" if chars else ("REASONING-ONLY" if rchars else "STREAM-EMPTY")
+            return v, round(time.time() - t0, 2), ttfb, chars
     except urllib.error.HTTPError as e:
         return classify(e.code, e.read().decode("utf-8", "replace")), round(time.time() - t0, 2), 0.0, 0
     except Exception as e:
@@ -257,6 +271,11 @@ def main():
             (rid,)):
         print("      %-46s ttfb=%.2fs total=%.2fs" % (m.split("/")[-1], tb, s))
     print("   video generation: NOT OBSERVED (no such endpoint listed)")
+    # D-221: an in-flight run must not read as a clean one. finished_utc existed
+    # in the schema and was never printed.
+    for row in cx.execute("SELECT run_id,started_utc,COALESCE(finished_utc,'RUNNING'),keys,scope "
+                          "FROM run ORDER BY run_id DESC LIMIT 3"):
+        print("   run=%s start=%s finish=%s keys=%s scope=%s" % row)
     print("   not_reached=%d  elapsed=%ds  db=%s" % (not_reached, int(time.time() - t0), db))
     os.chmod(db, 0o600)
     cx.close()
