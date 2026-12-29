@@ -120,8 +120,17 @@ PYEOF
 
 # One kind. Writes one curl_probe row. Prints one line.
 _probe(){
-  local rid="$1" k="$2" m="$3" kind="$4" mt=1024 body expect="" out="$T/b"
-  [ "$kind" = chat ] && mt=64
+  local rid="$1" k="$2" m="$3" kind="$4" mt=1024 body expect=""
+  # D-222: a fresh body per probe. The fixed $T/b was REUSED, so on a timeout
+  # curl wrote nothing and the classifier read the PREVIOUS model's response.
+  # MEASURED: inkling OK ans=2 rea=165, then inkling-2-small and glm both
+  # http=000 ans=2 rea=165 -- and minimax/kimi/bolt inherited MODEL-NOT-FOUND
+  # from gemma. Verdicts and counts crossed between models.
+  local out; out="$(mktemp "$T/body.XXXXXX")"
+  # D-222: chat gets the SAME budget as every other kind. 64 tokens are
+  # consumed by reasoning on a thinking model: measured lightning rea=188..227
+  # with ans=0, so six EMPTY-ANSWER rows were this parameter, not the model.
+  mt="${CC_MAXTOK:-1024}"
   if [ "$kind" = vision ]; then
     expect="$(env -u VIRTUAL_ENV -u PYTHONPATH "$PY" - "$T/img.json" <<'PYV'
 import base64,io,json,random,sys
@@ -150,7 +159,8 @@ JEOF
     body="@$T/req.json"
   fi
   local w
-  w="$(_curl "$k" --max-time 120 -o "$out" \
+  : > "$out"
+  w="$(_curl "$k" --max-time "${CC_TIMEOUT:-25}" -o "$out" \
         -w '%{http_code} %{time_starttransfer} %{time_total}' \
         -H 'Content-Type: application/json' -X POST "$API/chat/completions" -d "$body")" || w="000 0 0"
   local http ttfb total; read -r http ttfb total <<< "$w"
@@ -158,6 +168,10 @@ JEOF
   res="$(env -u VIRTUAL_ENV -u PYTHONPATH "$PY" - "$out" "$kind" "$http" "$expect" <<'PYC'
 import json,sys
 p,kind,http,expect=sys.argv[1],sys.argv[2],sys.argv[3],sys.argv[4]
+# D-222: http=000 means NO response arrived. Parsing any file then is reading
+# something else. Zero the counts and return TRANSPORT without touching bytes.
+if http=="000":
+    print("0 0 TRANSPORT"); raise SystemExit(0)
 raw=open(p,encoding="utf-8",errors="replace").read()
 ans=rea=0
 if kind=="stream":
@@ -192,6 +206,7 @@ else:
 print("%d %d %s"%(ans,rea,v))
 PYC
 )"
+  rm -f -- "$out"
   local ans rea verdict; read -r ans rea verdict <<< "$res"
   _db probe "$rid" "$k" "$m" "$kind" "$http" "$ttfb" "$total" "$ans" "$rea" "$verdict" >/dev/null
   printf '   key%s %-44s %-7s http=%-4s ttfb=%-6s ans=%-5s rea=%-5s %s\n' \
@@ -235,12 +250,17 @@ case "${1:-}" in
     # wall-clock budget caps the run and unreached cells are counted, not dropped.
     N=$(grep -c '^NVIDIA_API_KEY_[0-9]*=' "$REPO/.env" || true)
     RID="$(_db newrun probe-all "$N")"
+    # D-222: phase 1 ate the WHOLE budget (3610s of 3600) so phase 2 ran zero
+    # probes. Reserve a share for the deeper phase, and check the deadline
+    # against the SHARE, not the total.
     BUD="${CC_BUDGET:-3600}"; T0=$(date +%s); LEFT=0; NC=0; ND=0
+    P1=$(( BUD * ${CC_PHASE1_PCT:-60} / 100 ))
+    echo "   budget=${BUD}s phase1-share=${P1}s per-call=${CC_TIMEOUT:-25}s"
     echo "== curl_catalog probe-all (run $RID, budget ${BUD}s) =="
     echo "   phase 1: chat on every listed pair"
     while IFS=$'\t' read -r k m; do
       [ -n "${m:-}" ] || continue
-      if [ $(( $(date +%s) - T0 )) -ge "$BUD" ]; then LEFT=$((LEFT+1)); continue; fi
+      if [ $(( $(date +%s) - T0 )) -ge "$P1" ]; then LEFT=$((LEFT+1)); continue; fi
       _probe "$RID" "$k" "$m" chat; NC=$((NC+1))
     done < <(_db pairs "${2:-}")
     echo "   phase 1 done: chat=$NC not-reached=$LEFT"
@@ -255,7 +275,83 @@ case "${1:-}" in
     _db finish "$RID" "$LEFT" >/dev/null
     echo "   chat=$NC deeper=$ND not-reached=$LEFT elapsed=$(( $(date +%s) - T0 ))s"
     echo "CURL_CATALOG=PROBED" ;;
+  card)
+    # D-222: the PROVIDER'S OWN example payload, per model card. A generic ping
+    # cannot exercise a tool-calling model or an image model. Keys ride STDIN.
+    [ $# -ge 3 ] || { echo "usage: curl_catalog.sh card KEY MODEL" >&2; exit 2; }
+    K="$2"; M="$3"; RID="$(_db newrun card 1)"
+    echo "== curl_catalog card key$K $M (run $RID) =="
+    case "$M" in
+      minimaxai/minimax-m3.1-flash)
+        cat > "$T/card.json" <<'J1'
+{"model":"minimaxai/minimax-m3.1-flash","max_tokens":16384,"seed":0,"stream":true,
+ "temperature":1,"top_p":0.95,
+ "messages":[{"role":"user","content":[
+   {"type":"text","text":"What is in this image?"},
+   {"type":"image_url","image_url":{"url":"https://assets.ngc.nvidia.com/products/api-catalog/phi-3-5-vision/example1b.jpg"}}]}]}
+J1
+        ;;
+      moonshotai/kimi-k3.1-pro)
+        cat > "$T/card.json" <<'J2'
+{"model":"moonshotai/kimi-k3.1-pro","max_tokens":16384,"seed":0,"stream":true,
+ "reasoning_effort":"low",
+ "messages":[{"role":"user","content":[
+   {"type":"text","text":"What is in this image?"},
+   {"type":"image_url","image_url":{"url":"https://assets.ngc.nvidia.com/products/api-catalog/phi-3-5-vision/example1b.jpg"}}]}]}
+J2
+        ;;
+      z-ai/glm-5.3-flash)
+        cat > "$T/card.json" <<'J3'
+{"model":"z-ai/glm-5.3-flash","max_tokens":1024,"stream":true,"temperature":0.5,
+ "top_p":1,"stop":null,"frequency_penalty":0,"presence_penalty":0,"seed":0,
+ "messages":[{"role":"system","content":"You are a helpful assistant."},
+             {"role":"user","content":"Which number is larger, 9.11 or 9.8?"}],
+ "tools":[{"type":"function","function":{"name":"name_a_color",
+   "description":"Returns color names for a given color_hex.",
+   "parameters":{"type":"object","properties":{"color_hex":{"type":"string",
+     "description":"A hexadecimal color value as a string."}},"required":["color_hex"]}}}]}
+J3
+        ;;
+      *) echo "   no provider card recorded for $M -- use test KEY MODEL" >&2
+         _db finish "$RID" 0 >/dev/null; exit 2 ;;
+    esac
+    CO="$(mktemp "$T/cardout.XXXXXX")"
+    W="$(_curl "$K" --max-time "${CC_CARD_TIMEOUT:-180}" -o "$CO" \
+          -w '%{http_code} %{time_starttransfer} %{time_total}' \
+          -H 'Content-Type: application/json' -X POST "$API/chat/completions" \
+          -d "@$T/card.json")" || W="000 0 0"
+    read -r H TB TT <<< "$W"
+    RES="$(env -u VIRTUAL_ENV -u PYTHONPATH "$PY" - "$CO" "$H" <<'PYC'
+import json,sys
+p,http=sys.argv[1],sys.argv[2]
+if http=="000":
+    print("0 0 0 TRANSPORT"); raise SystemExit(0)
+raw=open(p,encoding="utf-8",errors="replace").read()
+ans=rea=tools=0
+for line in raw.split("\n"):
+    if not line.startswith("data:"): continue
+    if line.strip()=="data: [DONE]": break
+    try: d=json.loads(line[5:])
+    except Exception: continue
+    dl=(d.get("choices") or [{}])[0].get("delta",{})
+    ans+=len(dl.get("content") or ""); rea+=len(dl.get("reasoning_content") or "")
+    tools+=len(dl.get("tool_calls") or [])
+if http!="200":
+    v=("MODEL-NOT-FOUND" if "Not found for account" in raw else
+       "SAFETY" if ("safety screening" in raw or "classifier timed out" in raw) else
+       "AUTH" if http in ("401","403") else "RATE" if http=="429" else "OTHER-"+http)
+else:
+    v="OK" if (ans or tools) else ("REASONING-ONLY" if rea else "EMPTY")
+print("%d %d %d %s"%(ans,rea,tools,v))
+PYC
+)"
+    read -r A2 R2 TC V <<< "$RES"
+    _db probe "$RID" "$K" "$M" card "$H" "$TB" "$TT" "$A2" "$R2" "$V" >/dev/null
+    printf '   key%s %-38s card http=%-4s ttfb=%-8s ans=%-5s rea=%-5s tools=%-3s %s\n' \
+      "$K" "${M##*/}" "$H" "$TB" "$A2" "$R2" "$TC" "$V"
+    rm -f -- "$CO"
+    _db finish "$RID" 0 >/dev/null; echo "CURL_CATALOG=CARD" ;;
   show) _db show ;;
   -h|--help) awk 'NR==1{next} /^[[:space:]]*#/{print;next} {exit}' "$0"; exit 0 ;;
-  *) echo "usage: curl_catalog.sh {list|probe-all [KEY]|test KEY MODEL|sweep [KEY]|show}" >&2; exit 2 ;;
+  *) echo "usage: curl_catalog.sh {list|probe-all [KEY]|test KEY MODEL|card KEY MODEL|sweep [KEY]|show}" >&2; exit 2 ;;
 esac

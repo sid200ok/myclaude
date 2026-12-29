@@ -232,6 +232,7 @@ Corrections are marked in place; the LATEST marker governs.
 - **D-219** — A catalog that informs, a timer that cannot slow the start, and a rate limit on the wrong axis.
 - **D-220** — I wrote a decision for a file I never created, and my probe starved the models it judged.
 - **D-221** — Help printed a code line, and the sweep had no phase that could feed it.
+- **D-222** — A reused body file let one model's answer become another model's verdict.
 
 ---
 
@@ -10088,3 +10089,41 @@ reasoning_budget on fallback hops; ACQUIRE_TIMEOUT sizing; D-21; install/uninsta
 acceptance on a throwaway host.
 
 DELIVERED: a curl-driven catalog that lists every key, probes every model per its model card, records true timings and the reasoning/answer split, and bounds its own sweep with an honest unreached count.
+---
+## D-222 -- A reused body file let one model's answer become another model's verdict.
+Measured. fresh body per probe=1, no parse on http=000=3, token knob=1,
+phase-1 share=1, provider-card verb=1.
+Newest probe-all: impossible rows=0, http=0 non-TRANSPORT verdicts=0, deeper rows=12.
+card rows recorded=3, key-shaped strings in db=0, untracked=0, for-commit rc=0.
+
+THE BODY FILE WAS SHARED, SO FAILURE INHERITED SUCCESS. Every probe wrote to one
+fixed path. On a timeout curl writes nothing, so the classifier read the PREVIOUS
+model's response: inkling answered ans=2 rea=165, then inkling-2-small and glm
+reported http=000 with ans=2 rea=165, and minimax, kimi and bolt were labelled
+MODEL-NOT-FOUND from gemma's body. The database held cross-contaminated verdicts.
+Each probe now gets a fresh mktemp body, truncated before the call and removed
+after, and http=000 returns TRANSPORT with zero counts WITHOUT reading any file.
+
+THE CHAT KIND STILL STARVED THE MODELS IT JUDGED. The sibling python catalog was
+fixed to 1024 and this one kept 64. Lightning's reasoning measured 188 to 227
+chars, so six EMPTY-ANSWER rows were the probe's parameter. Every kind now shares
+one token budget, overridable, and the default is the one already proven.
+
+PHASE ONE ATE THE WHOLE BUDGET. The deadline was checked before a call against the
+TOTAL, so phase 1 ran 3610s of a 3600s budget and phase 2 executed zero probes.
+A share is reserved for the deeper phase and the per-call cap is a knob: sixteen
+hanging models at a hardcoded 120s had consumed thirty-two minutes of the hour.
+
+A GENERIC PING CANNOT TEST A MODEL CARD. The provider's own examples exercise
+image input on minimax and kimi, and tool calling plus a system message on glm.
+A card verb now sends those exact payloads, records tool_calls alongside answer
+and reasoning chars, and reads the key from .env onto curl's STDIN. The published
+snippets used an unset NVIDIA_API_KEY, which would have sent an empty bearer.
+
+STILL OPEN: the per-key rpm/spill decision -- lowest_tpm_rpm and
+usage-based-routing-v2 exist in this build and router.py reads litellm_params.rpm,
+but no deployment carries it, so forty-per-key is UNENFORCED; scene_6's five
+escapes; the guard's normal-completion arm; the clamp's reasoning_budget on
+fallback hops; ACQUIRE_TIMEOUT sizing; D-21; install/uninstall acceptance.
+
+DELIVERED: verdicts that cannot cross between models, a token budget that does not starve a thinking model, a sweep that reserves time for its deeper phase, and the provider's own payloads recorded per model card.
