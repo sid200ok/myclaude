@@ -229,6 +229,9 @@ port_state() {   # port_state <port> -> prints FREE or BUSY (D-67 filtered)
     _py="$(type -P python3 2>/dev/null || echo /usr/bin/python3)"
     "$_py" -c 'import socket,sys
 s=socket.socket()
+# D-221b: match SERVER semantics (uvicorn/nginx set SO_REUSEADDR). A TIME_WAIT
+# port is rebindable by them; without this the probe said BUSY and restart aborted.
+s.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1)
 try:
     s.bind(("127.0.0.1",int(sys.argv[1])));print("FREE")
 except OSError:

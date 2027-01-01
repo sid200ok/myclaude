@@ -240,6 +240,7 @@ Corrections are marked in place; the LATEST marker governs.
 - **D-226** one-off patchers gitignored
 - **D-227** launcher tee-through-symlink incident; entry-point contract gate
 - **D-228** post-restore hardening and ground-truth override
+- **D-229** keys retained by owner; vision routed by 12h catalog circuit
 ---
 
 ## D-01 — Ports are DYNAMIC ONLY. Pins are forbidden.
@@ -10208,3 +10209,18 @@ INERT, scenes Ultra 'pending'); a dated section 13 GROUND-TRUTH OVERRIDE was app
 (append-only, no 1121-line retype) and CLAUDE.md gitignored per its OWN section 1.2.
 The destroyed forensic copy is kept on disk and ignored (*.destroyed.*). The verified
 tree is committed so a future incident cannot 'git checkout' back into the old v7.
+
+## D-229 keys retained by owner; vision routed by 12h catalog circuit
+
+MEASURED 2027-01-02: all 6 keys authenticate (doctor section 9); the vision
+safety-503 reproduces with the PROVIDER'S OWN curl example, so it is upstream,
+not credential-related. OWNER DIRECTIVE: rotation is refused; D-13 stands.
+Transcript exposure of live-shaped keys is acknowledged and the residual risk
+is accepted by the owner; compensating controls: loopback-only edge, per-key
+caps, 12h catalog monitoring, public_gate --exposure on demand.
+ROUTING: the EXISTING user units myclaude-catalog.{service,timer} (12h,
+Persistent) write ~/.local/state/myclaude/model-catalog.db; vision_fallback
+v3.1 reads the newest COMPLETED run and latches DOWN for 12h on all-fail,
+clears on any vision OK. The guard (v2.9 VF-1/2/3) transforms pasted images to
+labelled local-OCR text while latched; live safety-503s re-latch instantly.
+No new units, no second catalog, no key changes were made by this entry.
