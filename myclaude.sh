@@ -1,6 +1,36 @@
 #!/bin/bash
 # =============================================================================
-# myclaude.sh - the SINGLE entry point for the MyClaude proxy.  v7
+# myclaude.sh - the SINGLE entry point for the MyClaude proxy.  v7.2
+#
+# v7.1 -> v7.2 (2026-12-31, earned by two measurements):
+#   D-221 STABLE PORTS (SUPERSEDES D-01). MEASURED 03:21: every start churned
+#         ports; a RUNNING Claude Code session keeps its old base URL, so it
+#         got ECONNREFUSED until /exit+resume. edge=18080 backend=18081 by
+#         default; override MYCLAUDE_EDGE_PORT/MYCLAUDE_BACKEND_PORT in .env.
+#   HR-5  concurrency_guard._acquire_slot was an ORPHANED module-level def
+#         (col 0 at line 326; class at 540) -> every pre_call AttributeError
+#         -> guard FAILED OPEN. Repaired by utils/patch_guard.py (binding).
+#   HR-6  nginx apply is RELOAD-FIRST (graceful; the edge socket survives).
+#         The old '1 site -> full restart' branch DROPPED the edge socket.
+#         NG1's verify-bound-socket + escalation is preserved.
+#   HR-7  start holds .hot_reload.lock (the watcher's OWN lock) so an
+#         auto-reload can never trample a manual start; restart keeps nginx
+#         UP (MC_KEEP_EDGE=1) so sessions see retryable 502, not refusal;
+#         start re-baselines the watcher hash (no redundant auto-reload).
+#   HR-20 nginx edge rate 30r/m -> 240r/m, burst 10 -> 60 (see LIMIT_EOF below).
+#         Re-applied after the D-227 restore from myclaude.sh.bak.1798688476.
+#
+# v7 -> v7.1 (2026-12-31, earned by a measurement):
+#   HR-1  hot-reload NEVER sends SIGHUP. MEASURED: ExecReload=/bin/kill -HUP
+#         killed LiteLLM MainPID twice (02:29:20, 02:31:53); systemd counts a
+#         HUP death as CLEAN, so Restart=on-failure left the proxy DEAD.
+#         utils/hot_reload.py v2 now does validate -> rebuild -> health-gated
+#         systemctl restart on the SAME ports. See 10-reload-safety.conf.
+#   HR-2  hot-reload subcommands (reload|validate|status|daemon|start|stop)
+#         actually work; v7 forwarded bare words to an argparse that only
+#         understood --flags, so the documented contract exited 2.
+#   HR-3  status grep typo 'SWEeper' fixed; pre_call errors now surface.
+#   HR-4  stop's pgrep pattern takes tail -1 (D-67 banner hardening parity).
 #
 # v6 -> v7, four structural changes, each earned by a measurement:
 #
@@ -27,7 +57,8 @@
 # PRESERVED, each previously measured and proven:
 #   PORTABILITY   MYCLAUDE_DIR / MYCLAUDE_INSTALL_DIR override (install.sh --dir)
 #   EE6           eval accepts ONLY ^export NAME= lines (MPS banner injection)
-#   D-01          DYNAMIC PORTS ONLY; no pin honoured, ever
+#   D-01          SUPERSEDED by D-221 (stable ports) -- dynamic churn killed
+#                 live sessions; see header. All other records stand.
 #   D-09 / MM2    .litellm_port published after backend health, .nginx_port after
 #                 edge health -- split by tier so an edge failure cannot erase
 #                 backend truth
@@ -36,8 +67,9 @@
 #                 is verified; a rejected SIGHUP escalates to a full restart
 #   DD4           pgrep -f ERE-escapes the config path and excludes our own PID
 #   v6            reset-failed before restart; EARLY BAIL on 'failed'
+#   v7            per-key concurrency cap 16 (was 14); spillover + queue when saturated
 #
-# USAGE: myclaude {start|restart|status|logs|stop|enable|disable|help}
+# USAGE: myclaude {start|restart|status|logs|stop|enable|disable|help|hot-reload}
 #        Run `myclaude help` for the full contract.
 # =============================================================================
 
@@ -57,10 +89,11 @@ myclaude - single entry point for the MyClaude proxy (Claude Code -> NVIDIA NIM)
 
 COMMANDS
   myclaude                      same as `myclaude start`
-  myclaude start                allocate ports, rebuild config, apply the drop-in,
+  myclaude start                resolve STABLE ports, rebuild config, apply the drop-in,
                                 render nginx, start both tiers, verify health,
                                 publish .litellm_port / .nginx_port
-  myclaude restart              full stop-to-start on the supported path
+  myclaude restart              stop-to-start; the nginx EDGE STAYS UP (live sessions
+                                see a brief retryable 502, never a dead port)
   myclaude status               services, autostart state, live ports, guard tail
   myclaude logs [opts] [target] read logs (see below)
   myclaude stop                 stop the proxy, sweep stray litellm processes,
@@ -73,10 +106,16 @@ COMMANDS
                                 pinned third-party checkouts inside this repo
   myclaude paperclip {fetch|status|update|pin|remove}
                                 manage the Paperclip source at ./paperclip
+  myclaude hot-reload {reload|validate|status|daemon|start|stop}
+                                SAFE reload: validate -> rebuild -> health-gated
+                                restart on the SAME ports (brief interruption;
+                                in-flight streams are cut). NEVER SIGHUP.
+                                start/stop manage the optional watcher unit
+                                (myclaude-hot-reload.service).
   myclaude help                 this text
 
 LOGS
-  myclaude logs                 last 40 guard lines + last 40 proxy journal lines
+  myclaude logs                 last 40 guard lines + 40 proxy journal lines
   myclaude logs -f              follow (guard lines also reach journald)
   myclaude logs -n 100          last 100 lines
   myclaude logs guard           guard.log only
@@ -84,13 +123,18 @@ LOGS
   myclaude logs edge            nginx journal only
 
 NOTES
-  * Ports are DYNAMIC. Every start allocates fresh ones; the claude() shell
-    wrapper re-reads .nginx_port on each invocation, so a new shell always
-    targets the live edge. Port pinning is deliberately unsupported.
+  * Ports are STABLE (D-221, supersedes D-01): edge=18080 backend=18081 by
+    default, below the Linux ephemeral range so outbound sockets cannot
+    collide. Override in .env: MYCLAUDE_EDGE_PORT / MYCLAUDE_BACKEND_PORT
+    (1024-32767). MEASURED: dynamic churn gave every RUNNING Claude Code
+    session ECONNREFUSED until /exit+resume; a fixed edge survives restarts.
   * myclaude start and myclaude restart do EVERYTHING. Do not run
     systemctl restart myclaude, build_config.sh, or nginx by hand: those skip
     port allocation, the nginx render, the four-witness drop-in check and
     .config_sha, which is how the unit and nginx get out of sync.
+  * hot-reload NEVER sends SIGHUP: LiteLLM/uvicorn die on it (measured
+    2026-12-31, MainPID killed twice). Reload = validated rebuild + a
+    controlled systemctl restart + backend health gate. Ports do NOT change.
   * enable/disable change BOOT policy only. Use start/stop for right now.
   * On WSL, systemd units start when the distro starts. Windows boot does not
     start WSL by itself.
@@ -180,6 +224,53 @@ get_free_port() {
     fi
 }
 
+port_state() {   # port_state <port> -> prints FREE or BUSY (D-67 filtered)
+    local _py
+    _py="$(type -P python3 2>/dev/null || echo /usr/bin/python3)"
+    "$_py" -c 'import socket,sys
+s=socket.socket()
+try:
+    s.bind(("127.0.0.1",int(sys.argv[1])));print("FREE")
+except OSError:
+    print("BUSY")
+finally:
+    s.close()' "$1" 2>/dev/null | grep -E '^(FREE|BUSY)$' | tail -1
+}
+
+resolve_ports() {
+    # D-221: STABLE ports. BUSY is acceptable ONLY when the port is our own
+    # published coordinate (we are restarting ourselves); a foreign listener
+    # is a hard, named error -- never a silent fallback to a random port.
+    NGINX_PORT="${MYCLAUDE_EDGE_PORT:-18080}"
+    LITELLM_PORT="${MYCLAUDE_BACKEND_PORT:-18081}"
+    local p st
+    for p in "$NGINX_PORT" "$LITELLM_PORT"; do
+        case "$p" in ''|*[!0-9]*) echo "invalid port '$p' (MYCLAUDE_EDGE_PORT/MYCLAUDE_BACKEND_PORT)" >&2; exit 1 ;; esac
+        if (( p < 1024 || p > 32767 )); then
+            echo "port $p outside 1024-32767: stay BELOW the ephemeral range (32768-60999)" >&2
+            exit 1
+        fi
+    done
+    if [ "$NGINX_PORT" = "$LITELLM_PORT" ]; then
+        echo "edge and backend ports must differ (both '$NGINX_PORT')" >&2; exit 1
+    fi
+    st="$(port_state "$NGINX_PORT")"
+    [ -n "$st" ] || { echo "cannot probe edge port $NGINX_PORT (python3 failed)" >&2; exit 1; }
+    if [ "$st" = BUSY ] && [ "$(cat .nginx_port 2>/dev/null)" != "$NGINX_PORT" ]; then
+        echo "edge port $NGINX_PORT is BUSY and not ours. Inspect: ss -ltnp | grep :$NGINX_PORT" >&2
+        echo "   pick another: echo 'MYCLAUDE_EDGE_PORT=18090' >> .env" >&2
+        exit 1
+    fi
+    st="$(port_state "$LITELLM_PORT")"
+    [ -n "$st" ] || { echo "cannot probe backend port $LITELLM_PORT (python3 failed)" >&2; exit 1; }
+    if [ "$st" = BUSY ] && [ "$(cat .litellm_port 2>/dev/null)" != "$LITELLM_PORT" ]; then
+        echo "backend port $LITELLM_PORT is BUSY and not ours. Inspect: ss -ltnp | grep :$LITELLM_PORT" >&2
+        echo "   pick another: echo 'MYCLAUDE_BACKEND_PORT=18091' >> .env" >&2
+        exit 1
+    fi
+    echo "Stable ports (D-221): edge=$NGINX_PORT backend=$LITELLM_PORT"
+}
+
 wait_for() {   # wait_for <url> <tries> <label>
     local url="$1" tries="$2" label="$3" i
     for i in $(seq 1 "$tries"); do
@@ -204,17 +295,13 @@ need_repo
 case "${1:-start}" in
     start|"")
         load_env
-        # D-01: DYNAMIC ALLOCATION ONLY, and only now that we know we are starting.
-        LITELLM_PORT="$(get_free_port)" || true
-        NGINX_PORT="$(get_free_port)" || true
-        # D-67: a failed allocation must ABORT, not proceed with an empty port.
-        # The kernel cannot hand out the same free port twice in a row here, but
-        # assert it rather than assume it -- two identical ports would make nginx
-        # proxy to itself.
-        if [ -z "$LITELLM_PORT" ] || [ -z "$NGINX_PORT" ] || [ "$LITELLM_PORT" = "$NGINX_PORT" ]; then
-            echo "port allocation failed (litellm='$LITELLM_PORT' nginx='$NGINX_PORT')" >&2
-            exit 1
-        fi
+        # HR-7: hold the SAME lock the watcher flocks (SafeReloader.reload in
+        # utils/hot_reload.py). While we hold it, a watcher-triggered reload
+        # gets 'flock busy' and SKIPS -- auto-reload can never trample a start.
+        exec 9>"$MYCLAUDE_DIR/.hot_reload.lock"
+        flock -x 9
+        # D-221 (supersedes D-01): STABLE ports; live sessions depend on them.
+        resolve_ports
 
         echo "Starting MyClaude Proxy System..."
         echo "Rebuilding config.yaml..."
@@ -230,8 +317,14 @@ case "${1:-start}" in
         # failed build must not destroy state it did not create. The files are
         # still republished only AFTER health (D-09/MM2), so the intent of the
         # cleanup -- no stale coordinates during the restart window -- is kept.
-        echo "Cleaning up old port and PID files..."
-        rm -f .litellm_port .nginx_port .litellm_pid .nginx_pid
+        echo "Cleaning up stale state files..."
+        # HR-6/D-09: never delete a coordinate that is STILL TRUE. With stable
+        # ports the edge keeps serving this exact port across the whole start,
+        # so .nginx_port survives (new claude() shells work mid-start too).
+        rm -f .litellm_port .litellm_pid .nginx_pid
+        if [ "$(cat .nginx_port 2>/dev/null)" != "$NGINX_PORT" ] || ! systemctl is-active --quiet nginx; then
+            rm -f .nginx_port
+        fi
         sha256sum config.yaml | awk '{print $1}' > .config_sha
 
         # D-09: state files are NOT written here. dropin_apply.sh can abort below,
@@ -250,18 +343,21 @@ case "${1:-start}" in
         echo "Generating Nginx config for port $NGINX_PORT..."
         sudo mkdir -p /etc/nginx/conf.d
         cat << LIMIT_EOF | sudo tee /etc/nginx/conf.d/myclaude-limit.conf >/dev/null
-# Per-API-key rate limit (30 r/m) -- NVIDIA free tier is ~40 r/m; stay under 30.
+# Edge rate limit -- HR-20 (D-228): 240 r/m = 6 keys x ~40 r/m, burst 60.
+# The zone keys on the CLIENT key, so the old 30 r/m throttled ALL traffic to
+# 0.5 r/s while the fleet offered 6 x ~40. MEASURED: the 429 bodies were nginx
+# HTML, not LiteLLM JSON -- a self-inflicted outage, the D-17 class one layer up.
 # MEASURED: the claude() wrapper exports ANTHROPIC_API_KEY, so Claude Code sends
 # x-api-key, NOT Authorization. nginx SKIPS a limit_req whose key is empty, so
 # keying this zone on \$http_authorization alone made the 30 r/m limit INERT for
 # the primary client. Map x-api-key first, fall back to Authorization for
 # OpenAI-style callers. Both empty -> empty key -> no per-key limit (the guard
-# still caps at 14/alias, so this is not an unbounded path).
+# still caps at 16/key, so this is not an unbounded path).
 map \$http_x_api_key \$myclaude_client_key {
     default \$http_x_api_key;
     ""      \$http_authorization;
 }
-limit_req_zone \$myclaude_client_key zone=api_key_limit:10m rate=30r/m;
+limit_req_zone \$myclaude_client_key zone=api_key_limit:10m rate=240r/m;
 LIMIT_EOF
 
         cat << NGINX_EOF | sudo tee /etc/nginx/sites-available/myclaude >/dev/null
@@ -286,7 +382,7 @@ server {
     # denied. Five hand-named prefixes cannot cover a framework's surface.
     # Permit only what the product uses (/v1*, /health/*), deny the rest.
     location ~ ^/(v1(/|$)|health/) {
-        limit_req zone=api_key_limit burst=10 nodelay;
+        limit_req zone=api_key_limit burst=60 nodelay;
         limit_req_status 429;
         limit_req_log_level warn;
 
@@ -366,24 +462,20 @@ NGINX_EOF
         echo "$LITELLM_PORT" > .litellm_port
         echo ".litellm_port published: $LITELLM_PORT (backend confirmed ready)"
 
-        echo "Applying nginx (backend is warm, no cold-proxy window)..."
-        # NG1 / D-04: a reload CANNOT apply every change class. Measured:
-        #   [emerg] limit_req "api_key_limit" uses the "$myclaude_client_key" key
-        #           while previously it used the "$http_authorization" key
-        # nginx -t PASSED (fresh process, fresh zones) and systemctl reload
-        # returned 0 (the signal was sent; the master rejects ASYNCHRONOUSLY).
-        # Choose the apply mode from the collateral, then VERIFY the bound socket.
-        NG_SITES=$(ng_sites)
+        echo "Applying nginx (backend is warm; the edge socket must NOT drop)..."
+        # HR-6 (refines NG1/D-04): RELOAD FIRST, always. MEASURED 03:21: the
+        # old '1 site -> full restart' branch CLOSED the edge socket and live
+        # sessions got ECONNREFUSED. reload is graceful: the listening socket
+        # survives and old workers drain. NG1's exception still holds (a
+        # zone-KEY change is rejected ASYNCHRONOUSLY), so VERIFY the bound
+        # socket and escalate to a full restart only when reload failed.
         if ! sudo nginx -t >/dev/null 2>&1; then
             echo "nginx -t FAILS - not touching a running edge. Error:"
             sudo nginx -t 2>&1 | sed 's/^/     /'
         elif ! systemctl is-active --quiet nginx; then
             sudo systemctl start nginx || echo "nginx start failed"
-        elif [ "${NG_SITES:-0}" -le 1 ]; then
-            echo "   nginx serves ${NG_SITES} site(s) -> full restart (deterministic apply)"
-            sudo systemctl restart nginx || echo "nginx restart failed"
         else
-            echo "   nginx serves ${NG_SITES} sites -> reload first (collateral-safe)"
+            echo "   graceful reload (edge socket stays bound)"
             if ! sudo systemctl reload nginx; then
                 echo "reload command failed:"
                 sudo journalctl -u nginx -n 20 --no-pager | sed 's/^/     /'
@@ -444,6 +536,24 @@ NGINX_EOF
             echo "catalog refresh queued in the background (12h timer; does not block this start)"
         fi
 
+        # HR-7b: re-baseline the watcher's source hash. build_config.sh
+        # REGENERATES models/scene_*.yaml; without this the watcher could see
+        # 'changed' sources and fire a redundant restart right after this start.
+        if [ -f "${MYCLAUDE_DIR}/utils/hot_reload.py" ]; then
+            HR_PY_BASE="$(type -P python3 2>/dev/null || echo /usr/bin/python3)"
+            "$HR_PY_BASE" - "$MYCLAUDE_DIR" <<'PY' 2>/dev/null || echo "   note: watcher re-baseline skipped"
+import sys
+from pathlib import Path
+repo = Path(sys.argv[1])
+sys.path.insert(0, str(repo / "utils"))
+from hot_reload import SafeReloader
+r = SafeReloader(repo)
+r.state.last_source_hash = r.source_hash()
+r.state.save(repo)
+print("   watcher source-hash re-baselined (no redundant auto-reload)")
+PY
+        fi
+
         echo "Tip: open a NEW shell, then type 'claude'."
         ;;
 
@@ -451,22 +561,22 @@ NGINX_EOF
         shift || true
         exec bash "${MYCLAUDE_DIR}/utils/verify.sh" "$@"
         ;;
-    
+
     ship)
         shift || true
         exec bash "${MYCLAUDE_DIR}/utils/ship.sh" "$@"
         ;;
-    
+
     vendor)
         shift || true
         exec bash "${MYCLAUDE_DIR}/utils/vendor.sh" "$@"
         ;;
-    
+
     paperclip)
         shift || true
         exec bash "${MYCLAUDE_DIR}/utils/vendor.sh" "${1:-status}" paperclip "${@:2}"
         ;;
-    
+
     restart|--restart)
         echo "Restarting MyClaude Proxy System..."
         # D-208: the help promises a FULL stop-to-start, and the stray sweep lives
@@ -474,7 +584,10 @@ NGINX_EOF
         # operation never swept strays -- and this file's own stop comment says a
         # stray doubles the guard cap past NVIDIA's 16-worker wall. MEASURED: the
         # body was three lines with no stop. Now it matches the contract.
-        bash "$0" stop || exit 1
+        # HR-7c: keep the EDGE alive across restart. MEASURED: stopping nginx
+        # gave live sessions fatal ECONNREFUSED; with the edge up the backend
+        # gap surfaces as retryable 502 instead.
+        MC_KEEP_EDGE=1 bash "$0" stop || exit 1
         exec bash "$0" start
         ;;
 
@@ -493,8 +606,9 @@ NGINX_EOF
         tail -n 12 guard.log 2>/dev/null || echo "   (no guard.log yet)"
         echo ""; echo "--- guard (journal) ---"
         if sudo -n true 2>/dev/null; then
+            # HR-3: 'SWEeper' typo fixed; pre_call errors and force-releases now surface.
             sudo -n journalctl -u "$UNIT" --no-pager -n 300 2>/dev/null \
-              | grep -E "guard: (new bucket|sweeper|queue timeout|SWEeper|module)" | tail -8
+              | grep -E "guard: (new bucket|sweeper|queue timeout|module|pre_call error|force-release)" | tail -8
         else
             echo "   UNKNOWN: sudo cache cold. Run 'sudo -v' then 'myclaude status'."
             echo "   guard.log above is complete and needs no privileges."
@@ -577,19 +691,23 @@ NGINX_EOF
     stop)
         echo "Stopping MyClaude Proxy System..."
         sudo systemctl stop "$UNIT"
-        # V7-4: start counts collateral before touching nginx; stop must too.
+        # V7-4 + HR-7c: restart sets MC_KEEP_EDGE=1 so the edge socket SURVIVES
+        # (live sessions see retryable 502 during the gap, not fatal refusal).
         SITES=$(ng_sites)
-        if [ "${SITES:-0}" -le 1 ]; then
+        if [ "${MC_KEEP_EDGE:-0}" = "1" ]; then
+            echo "edge kept UP (restart in progress; nginx continues serving)"
+        elif [ "${SITES:-0}" -le 1 ]; then
             sudo systemctl stop nginx
         else
             echo "nginx left RUNNING: ${SITES} sites are enabled, not only ours."
             echo "   Our edge will return 502 until 'myclaude start'."
         fi
         # Strays are a CORRECTNESS bug: guard semaphores are process-local, so N
-        # processes on this config permit 14*N in-flight and NVIDIA's 16-worker
+        # processes on this config permit 16*N in-flight and NVIDIA's 16-worker
         # wall returns. DD4: pgrep -f takes an ERE, so escape the path and
         # exclude our own PID -- this branch KILLS what it matches.
-        PAT="--config $(python3 -c 'import sys;print("".join("\\"+c if c in "[]\\.^$*+?(){}|" else c for c in sys.argv[1]))' "$MYCLAUDE_DIR/config.yaml")"
+        # HR-4: tail -1 for D-67 parity (a stdout banner must not become the pattern).
+        PAT="--config $(python3 -c 'import sys;print("".join("\\"+c if c in "[]\\.^$*+?(){}|" else c for c in sys.argv[1]))' "$MYCLAUDE_DIR/config.yaml" | tail -1)"
         STRAYS=$(pgrep -f -- "$PAT" 2>/dev/null | grep -vw "$$" || true)
         if [ -n "$STRAYS" ]; then
             echo "Stray litellm process(es) holding our config.yaml: $(echo $STRAYS | tr '\n' ' ')"
@@ -609,8 +727,44 @@ NGINX_EOF
             fi
         fi
         sudo systemctl reset-failed "$UNIT" 2>/dev/null || true
-        rm -f .litellm_port .nginx_port .litellm_pid .nginx_pid .config_sha
+        if [ "${MC_KEEP_EDGE:-0}" = "1" ]; then
+            # .nginx_port is STILL TRUE (edge is serving) -- do not erase it.
+            rm -f .litellm_port .litellm_pid .nginx_pid .config_sha
+        else
+            rm -f .litellm_port .nginx_port .litellm_pid .nginx_pid .config_sha
+        fi
         echo "Stopped and cleaned up."
+        ;;
+
+    hot-reload)
+        # HR-1/HR-2: map the DOCUMENTED subcommands to the safe-reload CLI.
+        # v7 exec'd hot_reload.py with bare words that argparse rejected (exit 2),
+        # and the old CLI 'reload' sent SIGHUP, which KILLED LiteLLM (measured).
+        shift || true
+        HR_PY="$(type -P python3 2>/dev/null || echo /usr/bin/python3)"
+        HR_SUB="${1:-status}"
+        case "$HR_SUB" in
+            start|stop|restart)
+                if [ ! -f /etc/systemd/system/myclaude-hot-reload.service ]; then
+                    echo "watcher unit not installed. Render utils/hot_reload.service first:" >&2
+                    echo "  see the hot-reload install step in the runbook (sed __REPO_DIR__/__SERVICE_USER__)." >&2
+                    exit 1
+                fi
+                exec sudo systemctl "$HR_SUB" myclaude-hot-reload.service
+                ;;
+            reload|validate|status|daemon)
+                shift || true
+                exec "$HR_PY" "${MYCLAUDE_DIR}/utils/hot_reload.py" "--$HR_SUB" "$@"
+                ;;
+            --*)
+                exec "$HR_PY" "${MYCLAUDE_DIR}/utils/hot_reload.py" "$@"
+                ;;
+            *)
+                printf 'myclaude hot-reload: unknown subcommand: %s\n' "$HR_SUB" >&2
+                echo "usage: myclaude hot-reload {reload|validate|status|daemon|start|stop}" >&2
+                exit 2
+                ;;
+        esac
         ;;
 
     *)

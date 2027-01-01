@@ -846,6 +846,25 @@ install_extras() {
     fi
 }
 
+install_hot_reload_service() {
+    log_info "Installing hot-reload systemd service..."
+    local service_template="$INSTALL_DIR/utils/hot_reload.service"
+    local service_target="/etc/systemd/system/myclaude-hot-reload.service"
+
+    if [[ ! -f "$service_template" ]]; then
+        log_warn "Hot-reload service template not found at $service_template"
+        return 0
+    fi
+
+    sed -e "s|__SERVICE_USER__|${SERVICE_USER}|g" \
+        -e "s|__REPO_DIR__|${INSTALL_DIR}|g" \
+        "$service_template" > "$service_target"
+
+    systemctl daemon-reload
+    systemctl enable myclaude-hot-reload
+    log_success "Hot-reload service installed and enabled"
+}
+
 start_services() {
     log_info "Starting services..."
     systemctl enable myclaude
@@ -1245,6 +1264,7 @@ main() {
     install_launcher
     set_permissions
     install_extras
+    install_hot_reload_service
     install_browser
     start_services
     verify_installation

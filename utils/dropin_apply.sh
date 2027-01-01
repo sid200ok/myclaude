@@ -193,7 +193,10 @@ DROPIN_FILE="${MYCLAUDE_DROPIN_FILE:-${DROPIN_DIR}/myclaude.conf}"
 REAL_DROPIN="/etc/systemd/system/${UNIT}.service.d/myclaude.conf"
 REPO_DIR="${MYCLAUDE_REPO_DIR:-$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)}"
 
-CAP="14"
+# HR-12: 16/key (was 14). scenes emit max_parallel_requests 8 x 2 deployments
+# = 16/key, config_base sets global 96, build_config asserts N x 16. The guard
+# env was the only layer left at 14 (=> 84). All three now agree at 16 / 96.
+CAP="16"
 # D-17, MEASURED by tests/guard_forensics.py: at MAX_INFLIGHT=14 a legal
 # 30-request burst needs ~3 rounds x p95 76.3s = ~229s of queueing. At 120s the
 # guard emitted its OWN 503 under legitimate load -- a self-inflicted outage,
@@ -390,6 +393,18 @@ verify() {
     pstart_e="$(date -d "${pstart_s}" +%s 2>/dev/null || echo "")"
   fi
 
+  # HR-14: WHEN did the config change relative to the running generation?
+  # --apply runs BEFORE the restart, so the live process legitimately carries
+  # the OLD values. Without this the guard witness accuses the proxy of
+  # misreading a drop-in it was never started with (N7 class, new guise).
+  local _act="" _dm="" _cfg_newer=0
+  _act="$(systemctl is-active "${UNIT}" 2>/dev/null || true)"
+  _dm="$(sudo -n stat -c %Y "${DROPIN_FILE}" 2>/dev/null || true)"
+  case "${_dm}" in ''|*[!0-9]*) _dm="" ;; esac
+  if [ -n "${_dm}" ] && [ -n "${pstart_e}" ] && [ "${_dm}" -gt "${pstart_e}" ]; then
+    _cfg_newer=1
+  fi
+
   read_dropin
   local got_hold="" got_cap="" got_aq=""
   case "${RD}" in
@@ -533,7 +548,15 @@ verify() {
         guard_state="undated"
         warn "   ⚠️  cannot place the load line relative to the proxy start."
       elif [ "${le}" -ge "${pstart_e}" ]; then
-        if [ "${lhi}" = "${HOLD}" ] && [ "${lcap}" = "${CAP}" ] && [ "${laq}" = "${ACQUIRE}" ]; then
+        if [ "${_act}" != "active" ]; then
+          guard_state="not-running"
+          say "   unit is '${_act}': that load line belongs to a PREVIOUS generation."
+          say "      UNKNOWN, not proxy-wrong. Post-restart --verify-only is the authority."
+        elif [ "${_cfg_newer}" = "1" ]; then
+          guard_state="pending-restart"
+          say "   drop-in ($(fmt_epoch "${_dm}")) is NEWER than the generation start ($(fmt_epoch "${pstart_e}"))."
+          say "      The RUNNING process legitimately carries the OLD values. RESTART PENDING, not proxy-wrong."
+        elif [ "${lhi}" = "${HOLD}" ] && [ "${lcap}" = "${CAP}" ] && [ "${laq}" = "${ACQUIRE}" ]; then
           guard_state="agree"
           say "   ✅ load line AT/AFTER the proxy start says cap=${CAP} acquire=${ACQUIRE}s hold=${HOLD}s (src=${GUARD_SRC})"
         elif [ "${GUARD_SRC}" = "journal" ]; then

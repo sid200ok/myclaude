@@ -37,8 +37,8 @@ mc_python_resolve || exit 1
 #                  ones -- the identity becomes a permanent drift gate.
 #     * scene 6    hand-written with key refs 1..6, folded to 1..N by modulo.
 #                  At N=6 the map is the identity, so the bytes do not move.
-#     * global cap N x 14, not a typed 84. At N=1 the folded scene 6 puts 14
-#                  deployments on ONE key (14 x 7 = 98 permitted by the
+#     * global cap N x 16, not a typed 84. At N=1 the folded scene 6 puts 16
+#                  deployments on ONE key (16 x 7 = 112 permitted by the
 #                  per-deployment limits) against NVIDIA's 16-worker wall;
 #                  this ceiling is what holds the fleet under it.
 #   The ASSERTION derives N from the config's OWN api_key refs, not from the
@@ -60,14 +60,14 @@ trap cleanup EXIT
 if [ "$CHECK" -eq 0 ]; then
   echo "🔨 Building config.yaml from modular scene files (N=$NKEYS keys)..."
   cp config_base.yaml "$OUTPUT"
-  # The global ceiling is N x 14. At N=6 this rewrites the line to itself,
+  # The global ceiling is N x 16. At N=6 this rewrites the line to itself,
   # byte for byte, so the assembled head is unchanged.
   "$MC_PY" - "$NKEYS" "$OUTPUT" <<'PYCAP'
 import re, sys
 n = int(sys.argv[1]); p = sys.argv[2]
 s = open(p, encoding="utf-8").read()
 s2 = re.sub(r'(?m)^  global_max_parallel_requests: .*$',
-            '  global_max_parallel_requests: %d   # %d keys x 14 = true global ceiling' % (n * 14, n),
+            '  global_max_parallel_requests: %d   # %d keys x 16 = true global ceiling' % (n * 16, n),
             s, count=1)
 if s2 == s and 'global_max_parallel_requests' not in s:
     raise SystemExit('config_base.yaml has no global_max_parallel_requests line')
@@ -191,8 +191,8 @@ if not _idx or _idx != set(range(1, N + 1)):
 expect = {a: 2 * N for a in ("claude-opus-5", "claude-opus-5-1m", "claude-sonnet-5",
                              "claude-sonnet-5-1m", "claude-3-5-sonnet-20241022-vision")}
 _gc = (cfg.get("general_settings") or {}).get("global_max_parallel_requests")
-if N and _gc != N * 14:
-    errs.append(f"global_max_parallel_requests {_gc} != {N} keys x 14 = {N*14}")
+if N and _gc != N * 16:
+    errs.append(f"global_max_parallel_requests {_gc} != {N} keys x 16 = {N*16}")
 for a, n in expect.items():
     if c.get(a) != n:
         errs.append(f"entry-count: {a} has {c.get(a)}, expected {n}")
@@ -339,6 +339,16 @@ for m in ml:
         errs.append(f"{m['model_name']}: 'stream' set in litellm_params -- BUG-C class. "
                     f"Streaming is REQUEST-level; forcing it here sends an unknown/overridden "
                     f"key to NVIDIA and breaks Claude Code's non-streaming aux calls.")
+    # HR-13: worst legitimate hold = num_retries x timeout. A fallback walk happens
+    # INSIDE one acquisition, so the sweeper's MAX_HOLD must exceed it. MEASURED:
+    # scene 6's hand-written vision-nano-omni carried 3 x 900 = 2700s > 2400s --
+    # the exact G-3 regression gen_scenes.py fixed for scene 5, unguarded here
+    # because scene 6 is hand-written and the generator self-check covers 1-5.
+    _r = lp.get("num_retries"); _t = lp.get("timeout")
+    if isinstance(_r, int) and isinstance(_t, (int, float)) and _r * _t > 2400:
+        errs.append(f"{m['model_name']}: worst hold {_r} x {_t}s = {int(_r*_t)}s exceeds "
+                    f"MAX_HOLD 2400s -- the sweeper force-reclaims a LIVE walk, in-flight "
+                    f"is under-counted, and the guard OVER-ADMITS toward the 16-worker wall")
 
 # 7. Fallback targets must exist in model_list
 # D-117: an ALIAS is a valid fallback source. MEASURED: the 400 body says

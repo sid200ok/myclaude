@@ -1,0 +1,56 @@
+[Unit]
+Description=MyClaude Hot-Reload Watcher (safe-reload semantics)
+Documentation=https://github.com/sid200ok/myclaude
+After=network-online.target myclaude.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=__SERVICE_USER__
+Group=__SERVICE_USER__
+WorkingDirectory=__REPO_DIR__
+Environment="PYTHONPATH=__REPO_DIR__"
+Environment="MYCLAUDE_DIR=__REPO_DIR__"
+Environment="PATH=__REPO_DIR__/venv/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+Environment="MYCLAUDE_GUARD_LOG=/dev/null"
+ExecStart=__REPO_DIR__/venv/bin/python __REPO_DIR__/utils/hot_reload.py --daemon --repo-dir __REPO_DIR__
+Restart=on-failure
+RestartSec=5
+RestartPreventExitStatus=255
+
+# Security hardening
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=full
+ProtectHome=read-only
+ReadWritePaths=__REPO_DIR__
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+LockPersonality=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+RemoveIPC=no
+PrivateDevices=no
+ProtectProc=invisible
+ProcSubset=all
+
+# Resource limits
+# NOTE: CPUAccounting/MemoryAccounting/IOAccounting were REMOVED in systemd
+# 258+ (always enabled); keeping them only logs "Support ... has been removed".
+LimitNOFILE=65536
+LimitNPROC=infinity
+MemoryMax=512M
+MemoryHigh=400M
+CPUQuota=50%
+TasksMax=100
+
+# Logging
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=myclaude-hot-reload
+
+[Install]
+WantedBy=multi-user.target

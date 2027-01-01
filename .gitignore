@@ -141,3 +141,30 @@ readme.txt
 README.txt
 payload.json
 example_1.jpg
+
+# vision_fallback runtime health cache
+.vision_health.json
+
+# D-224: hot-reload RUNTIME state, never source. The lock is an flock target and
+# the JSON is the watcher's source-hash baseline; both are rewritten on every
+# start. MEASURED: they appeared in verify's untracked set and blocked a commit.
+.hot_reload.lock
+.hot_reload_state.json
+
+# D-225: the watcher unit TEMPLATE is SOURCE, not a generated unit. The blanket
+# '*.service' above swallowed it, so a fresh clone could never enable hot-reload.
+# MEASURED with `git ls-files --others --exclude-standard`: absent before this
+# negation, present after. Last matching pattern wins, so this MUST stay below.
+!utils/hot_reload.service
+
+# D-226: one-off patchers, same class as L2_patch.py above. They repaired a
+# specific defect and are not part of the runtime system; the repaired files
+# are committed directly.
+utils/patch_guard.py
+utils/patch_launch.py
+
+# CLAUDE.md is LOCAL-ONLY by its OWN section 1.2 (never commit/push).
+CLAUDE.md
+
+# D-227 forensic copies of destroyed files: kept on disk, never source.
+*.destroyed.*

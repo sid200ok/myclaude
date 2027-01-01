@@ -29,7 +29,7 @@ litellm_settings:
   # 400s above and would NOT fix vision routing. Vision routing is solved
   # deterministically by the vision-only fallback destination below.
   enable_pre_call_checks: false
-  telemetry: false
+  telemetry: false  # hot-reload test: 2026-12-31
 
   # v2.1: register the module-level INSTANCE.
   # -----------------------------------------------------------------------
@@ -49,9 +49,9 @@ litellm_settings:
 
 general_settings:
   # NO max_parallel_requests in litellm_settings: that is a GLOBAL cap and it
-  # would throttle all 6 keys to 14 in-flight TOTAL. Per-key 14 comes from
-  # scenes' max_parallel_requests: 7 x 2 deployments/key + the guard's queue.
-  global_max_parallel_requests: 84   # 6 keys x 14 = true global ceiling
+  # would throttle all 6 keys to 14 in-flight TOTAL. Per-key 16 comes from
+  # scenes' max_parallel_requests: 8 x 2 deployments/key + the guard's queue.
+  global_max_parallel_requests: 96   # 6 keys x 16 = true global ceiling
   request_timeout: 600
   num_retries: 3
   health_check_interval: 120

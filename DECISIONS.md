@@ -235,6 +235,11 @@ Corrections are marked in place; the LATEST marker governs.
 - **D-222** — A reused body file let one model's answer become another model's verdict.
 - **D-223** — Content that arrived before the first byte, and a cap that would fail a working model.
 
+- **D-224** hot-reload runtime state gitignored
+- **D-225** watcher unit template un-ignored
+- **D-226** one-off patchers gitignored
+- **D-227** launcher tee-through-symlink incident; entry-point contract gate
+- **D-228** post-restore hardening and ground-truth override
 ---
 
 ## D-01 — Ports are DYNAMIC ONLY. Pins are forbidden.
@@ -10163,3 +10168,43 @@ ACQUIRE_TIMEOUT sizing; D-21; install/uninstall acceptance. A live key was paste
 into chat again; revocation is the owner's action and no value is reproduced.
 
 DELIVERED: latency measured from the request with an inbound-only marker, a capability verdict that isn't retried, and a bounded way to tell slow from dead.
+
+## D-224 hot-reload runtime state gitignored
+
+The flock target .hot_reload.lock and the watcher baseline .hot_reload_state.json are
+rewritten on every start; they appeared in verify's untracked set and blocked a commit.
+Runtime state is never source. Ignored in .gitignore.
+
+## D-225 watcher unit template un-ignored
+
+The blanket '*.service' rule swallowed utils/hot_reload.service, so a fresh clone could
+never enable hot-reload. '!utils/hot_reload.service' sits BELOW the blanket rule (last
+match wins). Proven with git ls-files --others --exclude-standard.
+
+## D-226 one-off patchers gitignored
+
+utils/patch_guard.py and utils/patch_launch.py repaired specific defects and are not
+runtime code; the REPAIRED files are committed directly. Same class as L2_patch.py.
+
+## D-227 launcher tee-through-symlink incident; entry-point contract gate
+
+MEASURED: /usr/local/bin/myclaude was a SYMLINK to myclaude.sh; 'sudo tee' followed it
+and wrote the 6-line launcher THROUGH into the 771-line entry point (bash -n still
+passed -- a vacuous green). The 6-line file exec'd ITSELF: 2432 self-execs in 2s.
+RULE: rm -f the launcher path BEFORE writing it; it must be a REGULAR FILE delegator
+that exports MYCLAUDE_DIR (D-107). RESTORE: byte-exact from myclaude.sh.bak.1798688476
+(37699 B) + HR-20 re-apply (+1 B) = 37700 B, 771 lines, bash -n 0, nginx_lint PASS.
+GATE: verify.sh now asserts the entry-point CONTRACT (not a launcher, >=400 lines,
+MC_USAGE_EOF/NGINX_EOF/LIMIT_EOF/resolve_ports present) -- it also catches a
+'git checkout' regression to the 622-line v7 in HEAD (no resolve_ports).
+
+## D-228 post-restore hardening and ground-truth override
+
+The restored backup predated HR-20's COMMENT: the header still said 30 r/m above
+rate=240r/m -- a header contradicting its own content (D-118 class). Comment corrected,
+HR-20 recorded in the version header, stop-comment 14*N -> 16*N. CLAUDE.md carried
+DANGEROUS stale claims (SIGHUP reload 'tested', dynamic ports, guard v2.4/14, clamp
+INERT, scenes Ultra 'pending'); a dated section 13 GROUND-TRUTH OVERRIDE was appended
+(append-only, no 1121-line retype) and CLAUDE.md gitignored per its OWN section 1.2.
+The destroyed forensic copy is kept on disk and ignored (*.destroyed.*). The verified
+tree is committed so a future incident cannot 'git checkout' back into the old v7.

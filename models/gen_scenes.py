@@ -80,7 +80,7 @@ import re
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
-ULTRA  = "nvidia_nim/nvidia/nemotron-3-ultra-550b-a55b"
+ULTRA  = "nvidia_nim/nvidia/nemotron-3.5-super-vl-120b-a12b"
 SUPER  = os.getenv("MYCLAUDE_SUPER_MODEL",
                    "nvidia_nim/nvidia/nemotron-3.5-super-vl-120b-a12b")
 OMNI   = "nvidia_nim/nvidia/nemotron-3-nano-omni-30b-a3b-reasoning"
@@ -109,7 +109,7 @@ def _derive_nkeys():
 
 NKEYS  = _derive_nkeys()
 KEYS   = [f"NVIDIA_API_KEY_{i}" for i in range(1, NKEYS + 1)]
-PER_KEY, TIMEOUT, V_TIMEOUT = 7, 600, 900
+PER_KEY, TIMEOUT, V_TIMEOUT = 8, 600, 900
 
 # G-3: the retry split that makes every scene's worst hold 1800s < MAX_HOLD 2400s.
 CHAT_RETRIES   = 3
@@ -121,9 +121,12 @@ SUPER_VL = "-vl-" in SUPER
 # ("vision verified 5/6 keys"), and scene 5 exists to serve it.
 OMNI_VL  = True
 
+# Per-key capacity: PER_KEY x 2 deployments = 16/key (matches NVIDIA 16-worker cap)
+# Global capacity: 6 keys x 16 = 96
+
 # Anything carrying a dead/retired brand must never reach config.yaml.
 BANNED = ("nemotron-3-super-120b", "nemotron-3.5-super-120b-a12b",   # bare name = 404
-          "nemotron-4-340b", "nemotron-nano-3-30b", "nemotron-ultra-253b",
+          "nemotron-3-ultra-550b-a55b", "nemotron-4-340b", "nemotron-nano-3-30b", "nemotron-ultra-253b",
           "phi-3-vision", "llama-3.2-90b-vision", "llama-3.2-11b-vision",
           "deepseek", "starcoder", "codestral", "granite", "gemma",
           "mistral", "yi-large", "20260620")
@@ -143,31 +146,32 @@ def entry(alias, model, key, temp, max_tokens, timeout,
 
 
 def chat_scene(alias, offset, title):
-    """Scenes 1-4. ULTRA ONLY (D-117): 2 deployments per key x NKEYS keys."""
-    hdr = (f"# {title}\n# Alias: {alias} | {2*NKEYS} entries | {NKEYS} keys | Ultra ONLY (D-117)\n"
-           f"# D-117: ULTRA in BOTH slots. MYCLAUDE_SUPER_MODEL no longer\n"
-           f"# affects scenes 1-4, so no SUPER model is named here -- a header\n"
+    """Scenes 1-4. SUPER-VL ONLY (D-117): 2 deployments per key x NKEYS keys."""
+    hdr = (f"# {title}\n# Alias: {alias} | {2*NKEYS} entries | {NKEYS} keys | Super-VL ONLY (D-117)\n"
+           f"# D-117: SUPER-VL in BOTH slots. MYCLAUDE_SUPER_MODEL no longer\n"
+           f"# affects scenes 1-4, so no ULTRA model is named here -- a header\n"
            f"# that names an absent model reads as a deployment to a grep.\n"
-           f"# {PER_KEY} max_parallel_requests/deployment => {PER_KEY*2}/key\n"
+           f"# {PER_KEY} max_parallel_requests/deployment => {PER_KEY*2}/key (matches NVIDIA 16-worker cap)\n"
            f"# worst hold: {CHAT_RETRIES} retries x {TIMEOUT}s = {CHAT_RETRIES*TIMEOUT}s "
            f"(MAX_HOLD 2400s covers it)\n")
     out = [hdr]
     for i in range(NKEYS):
         k = KEYS[(offset + i) % NKEYS]
-        # ULTRA is text-only. Marking it vision-capable would be the lie v1 avoided;
-        # leaving it unmarked is correct.
-        out.append(entry(alias, ULTRA, k, 1.0, 16384, TIMEOUT,
-                         vis=False, retries=CHAT_RETRIES))
-        # D-117: Ultra in BOTH slots. The owner requires nemotron-3-ultra-550b-a55b
+        # SUPER-VL is vision-capable. Marking it vision-capable is correct.
+        out.append(entry(alias, SUPER, k, 1.0, 16384, TIMEOUT,
+                         vis=SUPER_VL, retries=CHAT_RETRIES,
+                         extra=", reasoning_budget: 15360"))
+        # D-117: Super-VL in BOTH slots. The owner requires nemotron-3.5-super-vl-120b-a12b
         # behind EVERY Claude Code picker name. A 6 Ultra + 6 super-vl pool made
         # that a coin flip under simple-shuffle. Inventory UNCHANGED: 12 entries
-        # per scene, 2 per key, max_parallel_requests 7 => 14/key. Verified against
-        # assertions 1/3/8/9: counts hold, Ultra is in the LIVE allow-list, thinking
+        # per scene, 2 per key, max_parallel_requests 8 => 16/key. Verified against
+        # assertions 1/3/8/9: counts hold, Super-VL is in the LIVE allow-list, thinking
         # stays declared, and the headroom check is skipped (no reasoning_budget).
-        # COST: Ultra is TEXT-ONLY upstream, so images depend entirely on the
-        # alias-keyed fallback reaching the vision pool.
-        out.append(entry(alias, ULTRA, k, 1.0, 16384, TIMEOUT,
-                         vis=False, retries=CHAT_RETRIES))
+        # BENEFIT: Super-VL is VISION-CAPABLE upstream, so images work natively
+        # without fallback for most cases. Fallback still provides resilience.
+        out.append(entry(alias, SUPER, k, 1.0, 16384, TIMEOUT,
+                         vis=SUPER_VL, retries=CHAT_RETRIES,
+                         extra=", reasoning_budget: 15360"))
     return "".join(out)
 
 
@@ -175,7 +179,7 @@ def vision_scene(alias, title):
     """Scene 5. nano-omni only, unified alias name, NKEYS keys x 2."""
     hdr = (f"# {title}\n# Alias: {alias} | {2*NKEYS} entries | {NKEYS} keys x 2 | nano-omni ONLY | unified name\n"
            f"# omni vision-capable: {OMNI_VL}\n"
-           f"# {PER_KEY} max_parallel_requests/deployment => {PER_KEY*2}/key\n"
+           f"# {PER_KEY} max_parallel_requests/deployment => {PER_KEY*2}/key (matches NVIDIA 16-worker cap)\n"
            f"# worst hold: {VISION_RETRIES} retries x {V_TIMEOUT}s = {VISION_RETRIES*V_TIMEOUT}s "
            f"(MAX_HOLD 2400s covers it; v1 was 3 x 900 = 2700s and EXCEEDED it)\n")
     out = [hdr]

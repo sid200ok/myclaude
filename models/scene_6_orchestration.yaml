@@ -1,35 +1,59 @@
 # Scene 6: Orchestration — ROUTERS + WORKERS
 # LIVE-MODEL ONLY — verified by tests/probe_live_endpoints.py on 2026-10-22:
-#   nvidia/nemotron-3-ultra-550b-a55b              OK (all 6 keys)
 #   nvidia/nemotron-3.5-super-vl-120b-a12b         OK (stream + vision + reasoning verified)
 #   nvidia/nemotron-3-nano-omni-30b-a3b-reasoning  OK (vision verified 5/6 keys)
 #   nvidia/nemotron-3.5-lightning-30b-a3b          OK (no failure in live probe)
-# PURGED (live-probed dead): nemotron-4-340b-instruct(404), nemotron-nano-3-30b-a3b(404),
+# PURGED (live-probed dead): nemotron-3-ultra-550b-a55b(404), nemotron-4-340b-instruct(404), nemotron-nano-3-30b-a3b(404),
 #   llama-3.1-nemotron-ultra-253b-v1(404), phi-3-vision-128k(404), llama-3.2-90b-vision(60s timeout)
 # timeout in SECONDS. Routers low temp (0.3) for deterministic routing.
+#
+# HR-17 (2026-12-31): TWO defects fixed here, both of the class gen_scenes.py
+# already fixed for scenes 1-5 but which this HAND-WRITTEN file never received
+# (its self-check covers 1-5 only, and build_config.sh had no hold assertion):
+#   G-3 hold: vision-nano-omni carried num_retries 3 x timeout 900 = 2700s, which
+#     EXCEEDS MYCLAUDE_MAX_HOLD=2400. The sweeper has no liveness check, so a
+#     legitimate 2700s walk is FORCE-RECLAIMED at 2400s; in-flight is then
+#     under-counted and the guard OVER-ADMITS toward NVIDIA's 16-worker wall.
+#     Now 2 x 900 = 1800s, identical to every other scene. build_config.sh now
+#     asserts retries x timeout <= 2400 for EVERY deployment (HR-13).
+#   G-2 budget: vision-supervl is a -vl- model with enable_thinking:true and had
+#     NO reasoning_budget. Measured on the reference host: an uncapped thinking
+#     VL call can consume the entire budget and return content length 0. Added
+#     reasoning_budget 15360 on EVERY super-vl entry here (headroom >= 1024 against
+#     each deployment's max_tokens), matching scenes 1-5.
+#   G-1 flag: every super-vl entry is vision-capable upstream but carried no
+#     supports_vision in model_info. Added. (config_base records the measurement
+#     that this flag is model_group_info metadata, NOT a deployment filter, so
+#     adding it corrects the metadata without changing routing.)
+#
+# CAP NOTE (honest arithmetic): max_parallel_requests is PER DEPLOYMENT. Within
+# one alias, 8 x 2 deployments = 16/key. Across the fleet a key appears in many
+# deployments, so the per-deployment limits SUM well above 16. The per-key 16
+# wall is enforced by concurrency_guard's per-key semaphore, and the fleet
+# ceiling by general_settings.global_max_parallel_requests = N x 16.
 
 # ===== ROUTERS (2) =====
-- model_name: myclaude-router-ultra
-  litellm_params: {model: nvidia_nim/nvidia/nemotron-3-ultra-550b-a55b, api_key: os.environ/NVIDIA_API_KEY_1, temperature: 0.3, top_p: 0.95, max_tokens: 16384, drop_params: true, num_retries: 3, timeout: 600, max_parallel_requests: 7, chat_template_kwargs: {enable_thinking: true}}
-  model_info: {mode: chat, role: router, capabilities: [reasoning, analysis, planning, complex_coding, architecture]}
 - model_name: myclaude-router-super
-  litellm_params: {model: nvidia_nim/nvidia/nemotron-3.5-super-vl-120b-a12b, api_key: os.environ/NVIDIA_API_KEY_2, temperature: 0.3, top_p: 0.95, max_tokens: 16384, drop_params: true, num_retries: 3, timeout: 600, max_parallel_requests: 7, chat_template_kwargs: {enable_thinking: true}}
-  model_info: {mode: chat, role: router, capabilities: [reasoning, analysis, coding, general, vision, fast_response]}
+  litellm_params: {model: nvidia_nim/nvidia/nemotron-3.5-super-vl-120b-a12b, api_key: os.environ/NVIDIA_API_KEY_1, temperature: 0.3, top_p: 0.95, max_tokens: 16384, reasoning_budget: 15360, drop_params: true, num_retries: 3, timeout: 600, max_parallel_requests: 7, chat_template_kwargs: {enable_thinking: true}}
+  model_info: {mode: chat, supports_vision: true, role: router, capabilities: [reasoning, analysis, planning, complex_coding, architecture]}
+- model_name: myclaude-router-super-2
+  litellm_params: {model: nvidia_nim/nvidia/nemotron-3.5-super-vl-120b-a12b, api_key: os.environ/NVIDIA_API_KEY_2, temperature: 0.3, top_p: 0.95, max_tokens: 16384, reasoning_budget: 15360, drop_params: true, num_retries: 3, timeout: 600, max_parallel_requests: 7, chat_template_kwargs: {enable_thinking: true}}
+  model_info: {mode: chat, supports_vision: true, role: router, capabilities: [reasoning, analysis, coding, general, vision, fast_response]}
 
 # ===== CODING WORKERS (2) =====
-- model_name: myclaude-worker-coder-ultra
-  litellm_params: {model: nvidia_nim/nvidia/nemotron-3-ultra-550b-a55b, api_key: os.environ/NVIDIA_API_KEY_3, temperature: 0.2, top_p: 0.95, max_tokens: 16384, drop_params: true, num_retries: 3, timeout: 600, max_parallel_requests: 7, chat_template_kwargs: {enable_thinking: true}}
-  model_info: {mode: chat, role: worker, specialization: coding, speed: medium}
 - model_name: myclaude-worker-coder-super
-  litellm_params: {model: nvidia_nim/nvidia/nemotron-3.5-super-vl-120b-a12b, api_key: os.environ/NVIDIA_API_KEY_4, temperature: 0.2, top_p: 0.95, max_tokens: 16384, drop_params: true, num_retries: 3, timeout: 600, max_parallel_requests: 7, chat_template_kwargs: {enable_thinking: true}}
-  model_info: {mode: chat, role: worker, specialization: coding, speed: fast}
+  litellm_params: {model: nvidia_nim/nvidia/nemotron-3.5-super-vl-120b-a12b, api_key: os.environ/NVIDIA_API_KEY_3, temperature: 0.2, top_p: 0.95, max_tokens: 16384, reasoning_budget: 15360, drop_params: true, num_retries: 3, timeout: 600, max_parallel_requests: 7, chat_template_kwargs: {enable_thinking: true}}
+  model_info: {mode: chat, supports_vision: true, role: worker, specialization: coding, speed: fast}
+- model_name: myclaude-worker-coder-super-2
+  litellm_params: {model: nvidia_nim/nvidia/nemotron-3.5-super-vl-120b-a12b, api_key: os.environ/NVIDIA_API_KEY_4, temperature: 0.2, top_p: 0.95, max_tokens: 16384, reasoning_budget: 15360, drop_params: true, num_retries: 3, timeout: 600, max_parallel_requests: 7, chat_template_kwargs: {enable_thinking: true}}
+  model_info: {mode: chat, supports_vision: true, role: worker, specialization: coding, speed: fast}
 
 # ===== VISION WORKERS (2) =====
 - model_name: myclaude-worker-vision-nano-omni
-  litellm_params: {model: nvidia_nim/nvidia/nemotron-3-nano-omni-30b-a3b-reasoning, api_key: os.environ/NVIDIA_API_KEY_1, temperature: 0.6, top_p: 0.95, max_tokens: 65536, reasoning_budget: 512, drop_params: true, num_retries: 3, timeout: 900, max_parallel_requests: 7, chat_template_kwargs: {enable_thinking: true}}
+  litellm_params: {model: nvidia_nim/nvidia/nemotron-3-nano-omni-30b-a3b-reasoning, api_key: os.environ/NVIDIA_API_KEY_1, temperature: 0.6, top_p: 0.95, max_tokens: 65536, reasoning_budget: 512, drop_params: true, num_retries: 2, timeout: 900, max_parallel_requests: 7, chat_template_kwargs: {enable_thinking: true}}
   model_info: {mode: chat, role: worker, specialization: vision_reasoning, supports_vision: true, speed: fast}
 - model_name: myclaude-worker-vision-supervl
-  litellm_params: {model: nvidia_nim/nvidia/nemotron-3.5-super-vl-120b-a12b, api_key: os.environ/NVIDIA_API_KEY_2, temperature: 0.6, top_p: 0.95, max_tokens: 32768, drop_params: true, num_retries: 3, timeout: 600, max_parallel_requests: 7, chat_template_kwargs: {enable_thinking: true}}
+  litellm_params: {model: nvidia_nim/nvidia/nemotron-3.5-super-vl-120b-a12b, api_key: os.environ/NVIDIA_API_KEY_2, temperature: 0.6, top_p: 0.95, max_tokens: 32768, reasoning_budget: 15360, drop_params: true, num_retries: 3, timeout: 600, max_parallel_requests: 7, chat_template_kwargs: {enable_thinking: true}}
   model_info: {mode: chat, role: worker, specialization: vision_reasoning, supports_vision: true, speed: medium}
 
 # ===== FAST WORKERS (2) =====
@@ -49,12 +73,12 @@
   model_info: {mode: chat, role: worker, specialization: reasoning, speed: fast}
 
 # ===== GENERAL WORKERS (2) =====
-- model_name: myclaude-worker-general-ultra
-  litellm_params: {model: nvidia_nim/nvidia/nemotron-3-ultra-550b-a55b, api_key: os.environ/NVIDIA_API_KEY_3, temperature: 0.7, top_p: 0.95, max_tokens: 32768, drop_params: true, num_retries: 3, timeout: 600, max_parallel_requests: 7, chat_template_kwargs: {enable_thinking: true}}
-  model_info: {mode: chat, role: worker, specialization: general_high_quality, speed: medium}
 - model_name: myclaude-worker-general-super
-  litellm_params: {model: nvidia_nim/nvidia/nemotron-3.5-super-vl-120b-a12b, api_key: os.environ/NVIDIA_API_KEY_4, temperature: 0.7, top_p: 0.95, max_tokens: 32768, drop_params: true, num_retries: 3, timeout: 600, max_parallel_requests: 7, chat_template_kwargs: {enable_thinking: true}}
-  model_info: {mode: chat, role: worker, specialization: general_high_quality, speed: medium}
+  litellm_params: {model: nvidia_nim/nvidia/nemotron-3.5-super-vl-120b-a12b, api_key: os.environ/NVIDIA_API_KEY_3, temperature: 0.7, top_p: 0.95, max_tokens: 32768, reasoning_budget: 15360, drop_params: true, num_retries: 3, timeout: 600, max_parallel_requests: 7, chat_template_kwargs: {enable_thinking: true}}
+  model_info: {mode: chat, supports_vision: true, role: worker, specialization: general_high_quality, speed: medium}
+- model_name: myclaude-worker-general-super-2
+  litellm_params: {model: nvidia_nim/nvidia/nemotron-3.5-super-vl-120b-a12b, api_key: os.environ/NVIDIA_API_KEY_4, temperature: 0.7, top_p: 0.95, max_tokens: 32768, reasoning_budget: 15360, drop_params: true, num_retries: 3, timeout: 600, max_parallel_requests: 7, chat_template_kwargs: {enable_thinking: true}}
+  model_info: {mode: chat, supports_vision: true, role: worker, specialization: general_high_quality, speed: medium}
 
 # ===== HAIKU ALIAS (2) — was 50% pointing at the 404'd nano-3 =====
 - model_name: claude-haiku-5

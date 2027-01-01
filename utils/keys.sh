@@ -328,7 +328,13 @@ cmd_collect() {
   chmod 600 "$TMPF"
   {
     printf '# MyClaude environment. Keys are secret; this file is 0600.\n'
-    printf '# Ports are DYNAMIC only -- do not add MYCLAUDE_*_PORT pins.\n'
+      # HR-21 (D-221 supersedes D-01)
+      printf '# Ports are STABLE (D-221): edge 18080 / backend 18081 by default.
+'
+      printf '# Optional overrides: MYCLAUDE_EDGE_PORT / MYCLAUDE_BACKEND_PORT.
+'
+      printf '# Never put MYCLAUDE_MAX_INFLIGHT/ACQUIRE_TIMEOUT/MAX_HOLD here: D-08.
+'
     local i
     for i in $(seq 1 "$N"); do
       printf 'NVIDIA_API_KEY_%s="%s"\n' "$i" "${KEYS[$((i-1))]}"

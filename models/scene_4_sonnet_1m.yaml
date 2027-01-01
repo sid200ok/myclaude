@@ -1,43 +1,43 @@
 # Scene 4: Sonnet 1M
-# Alias: claude-sonnet-5-1m | 12 entries | 6 keys | Ultra ONLY (D-117)
-# D-117: ULTRA in BOTH slots. MYCLAUDE_SUPER_MODEL no longer
-# affects scenes 1-4, so no SUPER model is named here -- a header
+# Alias: claude-sonnet-5-1m | 12 entries | 6 keys | Super-VL ONLY (D-117)
+# D-117: SUPER-VL in BOTH slots. MYCLAUDE_SUPER_MODEL no longer
+# affects scenes 1-4, so no ULTRA model is named here -- a header
 # that names an absent model reads as a deployment to a grep.
-# 7 max_parallel_requests/deployment => 14/key
+# 8 max_parallel_requests/deployment => 16/key (matches NVIDIA 16-worker cap)
 # worst hold: 3 retries x 600s = 1800s (MAX_HOLD 2400s covers it)
 - model_name: claude-sonnet-5-1m
-  litellm_params: {model: nvidia_nim/nvidia/nemotron-3-ultra-550b-a55b, api_key: os.environ/NVIDIA_API_KEY_2, temperature: 1.0, top_p: 0.95, max_tokens: 16384, drop_params: true, num_retries: 3, timeout: 600, max_parallel_requests: 7, chat_template_kwargs: {enable_thinking: true}}
-  model_info: {mode: chat}
+  litellm_params: {model: nvidia_nim/nvidia/nemotron-3.5-super-vl-120b-a12b, api_key: os.environ/NVIDIA_API_KEY_2, temperature: 1.0, top_p: 0.95, max_tokens: 16384, drop_params: true, num_retries: 3, timeout: 600, max_parallel_requests: 8, reasoning_budget: 15360, chat_template_kwargs: {enable_thinking: true}}
+  model_info: {mode: chat, supports_vision: true}
 - model_name: claude-sonnet-5-1m
-  litellm_params: {model: nvidia_nim/nvidia/nemotron-3-ultra-550b-a55b, api_key: os.environ/NVIDIA_API_KEY_2, temperature: 1.0, top_p: 0.95, max_tokens: 16384, drop_params: true, num_retries: 3, timeout: 600, max_parallel_requests: 7, chat_template_kwargs: {enable_thinking: true}}
-  model_info: {mode: chat}
+  litellm_params: {model: nvidia_nim/nvidia/nemotron-3.5-super-vl-120b-a12b, api_key: os.environ/NVIDIA_API_KEY_2, temperature: 1.0, top_p: 0.95, max_tokens: 16384, drop_params: true, num_retries: 3, timeout: 600, max_parallel_requests: 8, reasoning_budget: 15360, chat_template_kwargs: {enable_thinking: true}}
+  model_info: {mode: chat, supports_vision: true}
 - model_name: claude-sonnet-5-1m
-  litellm_params: {model: nvidia_nim/nvidia/nemotron-3-ultra-550b-a55b, api_key: os.environ/NVIDIA_API_KEY_3, temperature: 1.0, top_p: 0.95, max_tokens: 16384, drop_params: true, num_retries: 3, timeout: 600, max_parallel_requests: 7, chat_template_kwargs: {enable_thinking: true}}
-  model_info: {mode: chat}
+  litellm_params: {model: nvidia_nim/nvidia/nemotron-3.5-super-vl-120b-a12b, api_key: os.environ/NVIDIA_API_KEY_3, temperature: 1.0, top_p: 0.95, max_tokens: 16384, drop_params: true, num_retries: 3, timeout: 600, max_parallel_requests: 8, reasoning_budget: 15360, chat_template_kwargs: {enable_thinking: true}}
+  model_info: {mode: chat, supports_vision: true}
 - model_name: claude-sonnet-5-1m
-  litellm_params: {model: nvidia_nim/nvidia/nemotron-3-ultra-550b-a55b, api_key: os.environ/NVIDIA_API_KEY_3, temperature: 1.0, top_p: 0.95, max_tokens: 16384, drop_params: true, num_retries: 3, timeout: 600, max_parallel_requests: 7, chat_template_kwargs: {enable_thinking: true}}
-  model_info: {mode: chat}
+  litellm_params: {model: nvidia_nim/nvidia/nemotron-3.5-super-vl-120b-a12b, api_key: os.environ/NVIDIA_API_KEY_3, temperature: 1.0, top_p: 0.95, max_tokens: 16384, drop_params: true, num_retries: 3, timeout: 600, max_parallel_requests: 8, reasoning_budget: 15360, chat_template_kwargs: {enable_thinking: true}}
+  model_info: {mode: chat, supports_vision: true}
 - model_name: claude-sonnet-5-1m
-  litellm_params: {model: nvidia_nim/nvidia/nemotron-3-ultra-550b-a55b, api_key: os.environ/NVIDIA_API_KEY_4, temperature: 1.0, top_p: 0.95, max_tokens: 16384, drop_params: true, num_retries: 3, timeout: 600, max_parallel_requests: 7, chat_template_kwargs: {enable_thinking: true}}
-  model_info: {mode: chat}
+  litellm_params: {model: nvidia_nim/nvidia/nemotron-3.5-super-vl-120b-a12b, api_key: os.environ/NVIDIA_API_KEY_4, temperature: 1.0, top_p: 0.95, max_tokens: 16384, drop_params: true, num_retries: 3, timeout: 600, max_parallel_requests: 8, reasoning_budget: 15360, chat_template_kwargs: {enable_thinking: true}}
+  model_info: {mode: chat, supports_vision: true}
 - model_name: claude-sonnet-5-1m
-  litellm_params: {model: nvidia_nim/nvidia/nemotron-3-ultra-550b-a55b, api_key: os.environ/NVIDIA_API_KEY_4, temperature: 1.0, top_p: 0.95, max_tokens: 16384, drop_params: true, num_retries: 3, timeout: 600, max_parallel_requests: 7, chat_template_kwargs: {enable_thinking: true}}
-  model_info: {mode: chat}
+  litellm_params: {model: nvidia_nim/nvidia/nemotron-3.5-super-vl-120b-a12b, api_key: os.environ/NVIDIA_API_KEY_4, temperature: 1.0, top_p: 0.95, max_tokens: 16384, drop_params: true, num_retries: 3, timeout: 600, max_parallel_requests: 8, reasoning_budget: 15360, chat_template_kwargs: {enable_thinking: true}}
+  model_info: {mode: chat, supports_vision: true}
 - model_name: claude-sonnet-5-1m
-  litellm_params: {model: nvidia_nim/nvidia/nemotron-3-ultra-550b-a55b, api_key: os.environ/NVIDIA_API_KEY_5, temperature: 1.0, top_p: 0.95, max_tokens: 16384, drop_params: true, num_retries: 3, timeout: 600, max_parallel_requests: 7, chat_template_kwargs: {enable_thinking: true}}
-  model_info: {mode: chat}
+  litellm_params: {model: nvidia_nim/nvidia/nemotron-3.5-super-vl-120b-a12b, api_key: os.environ/NVIDIA_API_KEY_5, temperature: 1.0, top_p: 0.95, max_tokens: 16384, drop_params: true, num_retries: 3, timeout: 600, max_parallel_requests: 8, reasoning_budget: 15360, chat_template_kwargs: {enable_thinking: true}}
+  model_info: {mode: chat, supports_vision: true}
 - model_name: claude-sonnet-5-1m
-  litellm_params: {model: nvidia_nim/nvidia/nemotron-3-ultra-550b-a55b, api_key: os.environ/NVIDIA_API_KEY_5, temperature: 1.0, top_p: 0.95, max_tokens: 16384, drop_params: true, num_retries: 3, timeout: 600, max_parallel_requests: 7, chat_template_kwargs: {enable_thinking: true}}
-  model_info: {mode: chat}
+  litellm_params: {model: nvidia_nim/nvidia/nemotron-3.5-super-vl-120b-a12b, api_key: os.environ/NVIDIA_API_KEY_5, temperature: 1.0, top_p: 0.95, max_tokens: 16384, drop_params: true, num_retries: 3, timeout: 600, max_parallel_requests: 8, reasoning_budget: 15360, chat_template_kwargs: {enable_thinking: true}}
+  model_info: {mode: chat, supports_vision: true}
 - model_name: claude-sonnet-5-1m
-  litellm_params: {model: nvidia_nim/nvidia/nemotron-3-ultra-550b-a55b, api_key: os.environ/NVIDIA_API_KEY_6, temperature: 1.0, top_p: 0.95, max_tokens: 16384, drop_params: true, num_retries: 3, timeout: 600, max_parallel_requests: 7, chat_template_kwargs: {enable_thinking: true}}
-  model_info: {mode: chat}
+  litellm_params: {model: nvidia_nim/nvidia/nemotron-3.5-super-vl-120b-a12b, api_key: os.environ/NVIDIA_API_KEY_6, temperature: 1.0, top_p: 0.95, max_tokens: 16384, drop_params: true, num_retries: 3, timeout: 600, max_parallel_requests: 8, reasoning_budget: 15360, chat_template_kwargs: {enable_thinking: true}}
+  model_info: {mode: chat, supports_vision: true}
 - model_name: claude-sonnet-5-1m
-  litellm_params: {model: nvidia_nim/nvidia/nemotron-3-ultra-550b-a55b, api_key: os.environ/NVIDIA_API_KEY_6, temperature: 1.0, top_p: 0.95, max_tokens: 16384, drop_params: true, num_retries: 3, timeout: 600, max_parallel_requests: 7, chat_template_kwargs: {enable_thinking: true}}
-  model_info: {mode: chat}
+  litellm_params: {model: nvidia_nim/nvidia/nemotron-3.5-super-vl-120b-a12b, api_key: os.environ/NVIDIA_API_KEY_6, temperature: 1.0, top_p: 0.95, max_tokens: 16384, drop_params: true, num_retries: 3, timeout: 600, max_parallel_requests: 8, reasoning_budget: 15360, chat_template_kwargs: {enable_thinking: true}}
+  model_info: {mode: chat, supports_vision: true}
 - model_name: claude-sonnet-5-1m
-  litellm_params: {model: nvidia_nim/nvidia/nemotron-3-ultra-550b-a55b, api_key: os.environ/NVIDIA_API_KEY_1, temperature: 1.0, top_p: 0.95, max_tokens: 16384, drop_params: true, num_retries: 3, timeout: 600, max_parallel_requests: 7, chat_template_kwargs: {enable_thinking: true}}
-  model_info: {mode: chat}
+  litellm_params: {model: nvidia_nim/nvidia/nemotron-3.5-super-vl-120b-a12b, api_key: os.environ/NVIDIA_API_KEY_1, temperature: 1.0, top_p: 0.95, max_tokens: 16384, drop_params: true, num_retries: 3, timeout: 600, max_parallel_requests: 8, reasoning_budget: 15360, chat_template_kwargs: {enable_thinking: true}}
+  model_info: {mode: chat, supports_vision: true}
 - model_name: claude-sonnet-5-1m
-  litellm_params: {model: nvidia_nim/nvidia/nemotron-3-ultra-550b-a55b, api_key: os.environ/NVIDIA_API_KEY_1, temperature: 1.0, top_p: 0.95, max_tokens: 16384, drop_params: true, num_retries: 3, timeout: 600, max_parallel_requests: 7, chat_template_kwargs: {enable_thinking: true}}
-  model_info: {mode: chat}
+  litellm_params: {model: nvidia_nim/nvidia/nemotron-3.5-super-vl-120b-a12b, api_key: os.environ/NVIDIA_API_KEY_1, temperature: 1.0, top_p: 0.95, max_tokens: 16384, drop_params: true, num_retries: 3, timeout: 600, max_parallel_requests: 8, reasoning_budget: 15360, chat_template_kwargs: {enable_thinking: true}}
+  model_info: {mode: chat, supports_vision: true}

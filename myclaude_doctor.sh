@@ -387,7 +387,7 @@ LP=$(cat .litellm_port 2>/dev/null); NP=$(cat .nginx_port 2>/dev/null)
   | grep -q "PYTHONPATH" && ok "systemd drop-in PYTHONPATH present" \
                          || warn "no PYTHONPATH in unit env — run ./myclaude.sh start once"
 
-# Guard state is process-local => more workers => real cap = 14 x N => 16-wall returns.
+# Guard state is process-local => more workers => real cap = 16 x N => 16-wall returns.
 # UNIT-PORT INTEGRITY. Two distinct failure modes, two checks, deliberately
 # separated -- conflating them is what made the previous version of this block
 # false-FAIL a healthy sed-managed system.
@@ -466,11 +466,15 @@ fi
 
 NW=$(grep -oE -- '--num[_-]workers[= ][0-9]+' /etc/systemd/system/myclaude.service 2>/dev/null | grep -oE '[0-9]+$' | head -1)
 NW=${NW:-1}
-LWC=$(pgrep -fc 'litellm --config' 2>/dev/null || echo 0)
+# HR-15: pgrep -c PRINTS 0 and EXITS 1 on no match, so `|| echo 0` appended a
+# SECOND zero -> "0\n0" -> `[: 0 0: integer expected` and a FALSE FAIL whenever
+# the proxy is down (MEASURED 04:55). Keep pgrep's own count; sanitise to one int.
+LWC=$(pgrep -fc 'litellm --config' 2>/dev/null || true)
+case "$LWC" in ''|*[!0-9]*) LWC=0 ;; esac
 if [ "${NW:-1}" -le 1 ] && [ "${LWC:-0}" -le 1 ]; then
-  ok "single LiteLLM process (guard state is process-local; cap really is 14/key)"
+  ok "single LiteLLM process (guard state is process-local; cap really is 16/key)"
 else
-  bad "num_workers=$NW, litellm procs=$LWC -> effective cap is 14 x N; remove --num_workers / kill orphans"
+  bad "num_workers=$NW, litellm procs=$LWC -> effective cap is 16 x N; remove --num_workers / kill orphans"
 fi
 
 CUR=$(sha256sum config.yaml 2>/dev/null | awk '{print $1}')
@@ -607,28 +611,32 @@ gl_count() {  # guard-authored event count. guard.log is the authority when pres
     local pat="$1" f=guard.log
     [ -f "$f" ] || f=litellm.log
     [ -f "$f" ] || { echo 0; return; }
-    grep -ciE -e "$pat" "$f" </dev/null 2>/dev/null || true
+    grep -aciE -e "$pat" "$f" </dev/null 2>/dev/null || true
 }
 gl_lines() {  # the matching lines themselves, FILE ORDER (= chronological), no sort.
     local pat="$1" f=guard.log
     [ -f "$f" ] || f=litellm.log
     [ -f "$f" ] || return 0
-    grep -hiE -e "$pat" "$f" </dev/null 2>/dev/null || true
+    grep -ahiE -e "$pat" "$f" </dev/null 2>/dev/null || true
 }
 # D-202: the DISPLAY side of the same union guard_grep uses. MEASURED: after
 # rotation the live log held 0 load lines, so the WIRED row printed its verdict
 # with NO evidence line, beside a stderr line naming log=/dev/null max_hold=1200
 # -- this DOCTOR's own import. The caller filters that out; counts are untouched.
 gl_lines_all() {
-    local pat="$1" _g
-    gl_lines "$pat"
-    for _g in guard.log.[0-9]*; do
-      [ -f "$_g" ] || continue
-      case "$_g" in
-        *.gz) zcat -- "$_g" 2>/dev/null | grep -hiE -e "$pat" ;;
-        *)    grep -hiE -e "$pat" "$_g" </dev/null 2>/dev/null ;;
-      esac
-    done
+  # HR-16: CHRONOLOGICAL order. guard.log.N is OLDER than guard.log.1, and
+  # guard.log is the newest of all. The old body printed guard.log FIRST and
+  # then the archives ascending, so `tail -1` returned the OLDEST rotated line
+  # (MEASURED 04:55: a 10:02:46 cap=14 line presented as the newest witness).
+  local pat="$1" _g
+  for _g in $(ls -1 guard.log.[0-9]* 2>/dev/null | sort -t. -k3 -rn); do
+    [ -f "$_g" ] || continue
+    case "$_g" in
+      *.gz) zcat -- "$_g" 2>/dev/null | grep -ahiE -e "$pat" ;;
+      *)    grep -ahiE -e "$pat" "$_g" </dev/null 2>/dev/null ;;
+    esac
+  done
+  gl_lines "$pat"
 }
 # D-203: identity, not path. MEASURED: the displayed line carried the COMPILED
 # DEFAULTS 120/1200 while the unit announces 258/2400, and it named the repo
@@ -667,12 +675,12 @@ jc_count() {  # litellm-authored event count, journal only. Unreadable -> empty 
     local pat="$1"
     [ "$JOK" -eq 1 ] || { echo ""; return; }
     sudo -n journalctl -u myclaude --no-pager -n 2000 </dev/null 2>/dev/null \
-      | grep -ciE -e "$pat" || true
+      | grep -aciE -e "$pat" || true
 }
 guard_grep() {  # EXISTENCE union across sinks. Never use its output as a count.
     local pat="$1"
-    { [ -f guard.log ]   && grep -hiE -e "$pat" guard.log   </dev/null 2>/dev/null
-      [ -f litellm.log ] && grep -hiE -e "$pat" litellm.log </dev/null 2>/dev/null
+    { [ -f guard.log ]   && grep -ahiE -e "$pat" guard.log   </dev/null 2>/dev/null
+      [ -f litellm.log ] && grep -ahiE -e "$pat" litellm.log </dev/null 2>/dev/null
       # D-201: EXISTENCE may union the archives; COUNTS may not. 'module loaded'
       # is emitted ONCE per process, so after rotation it lives only in guard.log.N.
       # MEASURED: live=0, guard.log.1=5, litellm.log absent, journal window scrolled
@@ -681,11 +689,11 @@ guard_grep() {  # EXISTENCE union across sinks. Never use its output as a count.
       for _rg in guard.log.[0-9]*; do
         [ -f "$_rg" ] || continue
         case "$_rg" in
-          *.gz) zcat -- "$_rg" 2>/dev/null | grep -hiE -e "$pat" ;;
-          *)    grep -hiE -e "$pat" "$_rg" </dev/null 2>/dev/null ;;
+          *.gz) zcat -- "$_rg" 2>/dev/null | grep -ahiE -e "$pat" ;;
+          *)    grep -ahiE -e "$pat" "$_rg" </dev/null 2>/dev/null ;;
         esac
       done
-      if [ "$JOK" -eq 1 ]; then sudo -n journalctl -u myclaude --no-pager -n 2000 </dev/null 2>/dev/null | grep -iE -e "$pat"; fi
+      if [ "$JOK" -eq 1 ]; then sudo -n journalctl -u myclaude --no-pager -n 2000 </dev/null 2>/dev/null | grep -aiE -e "$pat"; fi
       true; } | sort -u
 }
 
@@ -702,9 +710,9 @@ WIRED=$(guard_grep "guard: module loaded")
 SINGLE=$(guard_grep "proxy_handler_instance")
 [ -n "$SINGLE" ] && ok "singleton instance referenced in logs" \
                  || ok "guard silent on the singleton path (correct: it names the instance only when misconfigured)"
-ENGAGED=$(guard_grep "guard: (new bucket|sweeper started)")
+ENGAGED=$(guard_grep "guard: (new bucket|new key=|sweeper started)")
 [ -n "$ENGAGED" ] && { ok "guard ENGAGED (buckets/sweeper logged)"
-      gl_lines "guard: (new bucket|sweeper started)" | tail -8 | sed 's/^/     /'; } \
+      gl_lines "guard: (new bucket|new key=|sweeper started)" | tail -8 | sed 's/^/     /'; } \
                 || warn "guard wired but no bucket lines yet — normal before traffic; run tests/probe_proxy.py"
 
 DRIFT=$(gl_count "got non-dict data")
@@ -828,7 +836,7 @@ for p in ["guard.log"]+sorted(glob.glob("guard.log.[0-9]*")):
     try:
         with op(p,"rt",encoding="utf-8",errors="replace") as fh:
             for l in fh:
-                m=re.search(r'new bucket=alias:([^\s]+)',l)
+                m=re.search(r'(?:new bucket|provisional)=alias:([^\s]+)',l)
                 if m: seen.add(m.group(1))
     except OSError: pass
 c=yaml.safe_load(open("config.yaml",encoding="utf-8"))
@@ -940,6 +948,54 @@ else
 fi
 
 echo "═══════════ SUMMARY ═══════════"
+# HR-10b: HARD GATE on guard FAIL-OPEN, SCOPED TO THE CURRENT GENERATION.
+# The guard swallows its own exceptions ("non-fatal, request proceeds"), so an
+# AttributeError/NameError inside a hook disables the cap while every other
+# check stays green (MEASURED: _acquire_slot then _resolve_bucket, hours, 131
+# lines, nothing gated it). v1 of this gate used gl_count, which counts the
+# WHOLE file, so the REPAIRED history kept it red forever -- a gate that can
+# never go green is as useless as one that can never fail (this repo's F-3).
+GEN_ACT=$(systemctl is-active myclaude 2>/dev/null || true)
+GEN_TS=$(systemctl show myclaude -p ExecMainStartTimestamp --value 2>/dev/null || true)
+GENLOG=""; GSRC="none"; PCERR=""; DHERR=""
+if [ "$GEN_ACT" != "active" ]; then
+  note "guard fail-open gate NOT evaluated (myclaude.service is '$GEN_ACT')"
+elif [ "${JOK:-0}" = 1 ] && [ -n "$GEN_TS" ]; then
+  GENLOG=$(sudo -n journalctl -u myclaude --since "$GEN_TS" --no-pager -o cat </dev/null 2>/dev/null || true)
+  GSRC="journal since $GEN_TS"
+elif [ -f guard.log ]; then
+  GENLOG=$(awk '/guard: module loaded/{b=""} {b=b $0 "\n"} END{printf "%s", b}' guard.log 2>/dev/null || true)
+  GSRC="guard.log since last load line"
+fi
+if [ "$GSRC" != "none" ]; then
+  PCERR=$(printf '%s' "$GENLOG" | grep -c "pre_call error" || true)
+  DHERR=$(printf '%s' "$GENLOG" | grep -c "deployment hook error" || true)
+  case "$PCERR$DHERR" in ''|*[!0-9]*) PCERR=""; DHERR="" ;; esac
+fi
+if [ "$GSRC" = "none" ]; then
+  :
+elif [ -z "$PCERR" ] || [ -z "$DHERR" ]; then
+  warn "guard fail-open UNVERIFIED this pass (no attributable generation log)"
+elif [ "$PCERR" -eq 0 ] && [ "$DHERR" -eq 0 ]; then
+  ok "guard ENFORCING this generation: 0 pre_call / deployment-hook errors ($GSRC)"
+else
+  bad "GUARD FAIL-OPEN this generation: $PCERR pre_call / $DHERR deployment-hook error(s) -- cap NOT applied ($GSRC)"
+  printf '%s\n' "$GENLOG" | grep -E "pre_call error|deployment hook error" | tail -3 | sed 's/^/     /'
+fi
+echo "     (cumulative in guard.log incl. repaired history: $(gl_count 'pre_call error') pre_call error lines)"
+# HR-11: the three cap layers must agree (guard env x keys == global ceiling).
+UCAP=$(systemctl show myclaude -p Environment --value 2>/dev/null | tr ' ' '\012' \
+       | sed -n 's/^MYCLAUDE_MAX_INFLIGHT=//p' | head -1)
+GCAP=$(sed -n 's/^[[:space:]]*global_max_parallel_requests:[[:space:]]*\([0-9]\{1,\}\).*/\1/p' config.yaml 2>/dev/null | head -1)
+NKD=$(bash utils/keys.sh count 2>/dev/null || echo 0)
+case "$NKD" in ''|*[!0-9]*) NKD=0 ;; esac
+if [ -z "$UCAP" ] || [ -z "$GCAP" ] || [ "$NKD" -lt 1 ]; then
+  warn "cap alignment UNVERIFIED (guard=${UCAP:-?} keys=${NKD} global=${GCAP:-?}) -- UNKNOWN, not clean"
+elif [ "$GCAP" -eq $((UCAP * NKD)) ]; then
+  ok "cap layers aligned: guard ${UCAP}/key x ${NKD} keys = global ${GCAP}"
+else
+  bad "cap layers MISALIGNED: guard=${UCAP}/key x ${NKD} keys = $((UCAP * NKD)) but global=${GCAP}"
+fi
 echo "  PASS=$PASS  WARN=$WARN  FAIL=$FAIL"
 echo "  elapsed=$(( $(date +%s) - DR_T0 ))s  fast=$DOCTOR_FAST"
 if [ "$FAIL" -eq 0 ]; then

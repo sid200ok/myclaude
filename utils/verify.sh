@@ -365,6 +365,23 @@ else
 fi
 bash -n install.sh  2>/dev/null && ok "install parses"  || bad "install parses"
 bash -n myclaude.sh 2>/dev/null && ok "myclaude parses" || bad "myclaude parses"
+# D-227: "it parses" is NOT "it is the entry point". MEASURED INCIDENT: a
+# `sudo tee /usr/local/bin/myclaude` ran while that path was a SYMLINK to this
+# file; tee follows symlinks, so the 6-line launcher was written THROUGH it and
+# the 771-line entry point was truncated. bash -n PASSED on the 6 lines and this
+# gate reported OK -- a vacuous green. Assert the CONTRACT, not the syntax.
+if [ ! -f myclaude.sh ]; then
+  bad "myclaude.sh ABSENT"
+elif grep -qF 'exec bash "$d/myclaude.sh"' myclaude.sh; then
+  bad "myclaude.sh IS A LAUNCHER, not the entry point (tee-through-symlink incident) -- restore it"
+elif [ "$(wc -l < myclaude.sh)" -lt 400 ]; then
+  bad "myclaude.sh only $(wc -l < myclaude.sh) lines -- truncated entry point"
+elif ! grep -q 'MC_USAGE_EOF' myclaude.sh || ! grep -q 'NGINX_EOF' myclaude.sh \
+     || ! grep -q 'LIMIT_EOF' myclaude.sh || ! grep -q 'resolve_ports' myclaude.sh; then
+  bad "myclaude.sh is missing entry-point contracts (usage/nginx heredocs/resolve_ports)"
+else
+  ok "myclaude.sh is the full entry point ($(wc -l < myclaude.sh) lines, contracts present)"
+fi
 # D-107: the launcher must be a DELEGATOR that EXPORTS MYCLAUDE_DIR.
 # A byte copy drifts the moment the repo gains a subcommand. A delegator
 # that does not export it execs the right script, but myclaude.sh:44 defaults
@@ -418,8 +435,15 @@ if [ -f .env ]; then
      eq "env key slots contiguous" "$(bash utils/keys.sh count >/dev/null 2>&1 && echo YES || echo NO)" "YES"
      eq "env master key present" "$(grep -cE '^LITELLM_MASTER_KEY=' .env)" "1" ;;
   esac
-  eq "env port pins"   "$(grep -cE '^MYCLAUDE_(LITELLM|NGINX)_PORT=' .env || true)" "0"
-  eq "env guard caps"  "$(grep -cE '^MYCLAUDE_(MAX_INFLIGHT|MAX_HOLD|ACQUIRE_TIMEOUT)=' .env || true)" "0"
+  # D-221/D-222: cover the CURRENT override names too. myclaude.sh v7.2 reads
+  # MYCLAUDE_EDGE_PORT / MYCLAUDE_BACKEND_PORT; the old regex knew only
+  # LITELLM/NGINX, so a pin under the new name passed silently.
+  eq "env port pins"   "$(grep -cE '^MYCLAUDE_(LITELLM|NGINX|EDGE|BACKEND)_PORT=' .env || true)" "0"
+  # D-08 widened: EnvironmentFile=.env OVERRIDES Environment= for the same key.
+  # The old list missed SWEEP_EVERY / QUEUE_CAPACITY / KEY_SPILLOVER /
+  # REJECT_HTTP_STATUS, so a stray line could retune the queueing contract
+  # with every witness green.
+  eq "env guard caps"  "$(grep -cE '^MYCLAUDE_(MAX_INFLIGHT|MAX_HOLD|ACQUIRE_TIMEOUT|SWEEP_EVERY|QUEUE_CAPACITY|KEY_SPILLOVER|REJECT_HTTP_STATUS)=' .env || true)" "0"
   eq "env mode"        "$(stat -c %a .env)" "600"
   # D-105: ML:ML was typed. The invariant is ".env belongs to the INSTALL
   # user, not root" -- derive the expected owner from the repo directory,
@@ -666,6 +690,32 @@ else
     ok "model_health buckets + retry plan proven on planted inputs"
   else
     bad "model_health selftest rc=$MHS -- a timeout may be mislabelled as unusable"
+  fi
+fi
+# D-222: the vision DECISION layer must DELEGATE to the existing OCR engine and
+# must never present an OCR read as model vision. Two falsifiable invariants:
+#   (1) it calls utils/imgtext.sh and imports no OCR engine itself (no duplicate);
+#   (2) its offline round trip is EXACT (render a fresh number, read it back).
+# SKIP when absent: an optional decision layer is not a defect without it.
+say "== VISION FALLBACK (decision layer, offline) =="
+if [ ! -f utils/vision_fallback.py ]; then
+  skip "vision_fallback.py absent (optional decision layer)"
+elif [ ! -x utils/imgtext.sh ]; then
+  skip "imgtext absent; vision_fallback has no local engine to call"
+else
+  if grep -q 'imgtext.sh' utils/vision_fallback.py \
+     && ! grep -qE '^[[:space:]]*(from|import)[[:space:]]+rapidocr' utils/vision_fallback.py; then
+    ok "vision_fallback delegates to imgtext (no second OCR engine)"
+  else
+    bad "vision_fallback does not delegate to imgtext, or imports an OCR engine directly"
+  fi
+  VFR=0; VFO="$(timeout 300 "$PY" utils/vision_fallback.py selftest --offline 2>/dev/null)" || VFR=$?
+  if [ "$VFR" = 0 ] && printf '%s' "$VFO" | grep -q '"ok": true'; then
+    ok "vision_fallback offline round trip exact"
+  elif [ "$VFR" = 124 ]; then
+    unk "vision_fallback selftest exceeded 300s -- not measured"
+  else
+    bad "vision_fallback selftest rc=$VFR (tool error, not a wrong read)"
   fi
 fi
 printf 'VERIFY ok=%s fail=%s unknown=%s skip=%s\n' "$OK" "$FAIL" "$UNK" "$SKIP"

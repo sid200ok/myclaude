@@ -1,0 +1,3 @@
+# /etc/sudoers.d/myclaude-hotreload -- narrow, audited NOPASSWD for safe reload.
+# Scope: ONLY these exact commands on myclaude.service. Nothing else.
+__SERVICE_USER__ ALL=(root) NOPASSWD: /usr/bin/systemctl restart myclaude.service, /usr/bin/systemctl reset-failed myclaude.service, /usr/bin/systemctl show myclaude.service -p ActiveState --value

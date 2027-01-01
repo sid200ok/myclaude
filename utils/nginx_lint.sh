@@ -23,6 +23,22 @@
 # Synthesising a substitute zone would lint placement while leaving the real
 # contract untested.
 #
+# v2 (2026-12-31), two changes earned by a MEASURED failure:
+#   L-1 DISCOVERY NO LONGER REQUIRES THE WORD `cat`. The old pattern was
+#       r'cat\s*<<-?\s*[\'"]?DELIM[\'"]?\b'. It matches `cat << LIMIT_EOF | tee`
+#       but MISSES `sudo tee FILE <<LIMIT_EOF` and `cat > FILE <<LIMIT_EOF`
+#       (both proven in a sandbox). A writer that legitimately changes its
+#       redirection shape then reports "opener count 0" -- a defect in the
+#       READER, reported as a defect in the WRITER. Discovery now keys on the
+#       heredoc OPERATOR + DELIMITER anywhere on the line. The exactly-one
+#       requirement is UNCHANGED, so this cannot pass vacuously.
+#   L-2 A FAILED DISCOVERY MUST SHOW WHAT IT READ. "opener count 0" named a
+#       number and nothing else, so the operator could not tell whether the
+#       writer changed shape or the file was mangled. This is the same
+#       discarded-diagnosis class as D-136/D-141. On any discovery failure the
+#       tool now prints the heredoc operators it DID find (bounded), so the
+#       cause is visible in one run instead of another turn.
+#
 # EXIT CODES
 #   0 every writer renders and lints clean
 #   1 a writer failed to render, left variables unexpanded, or nginx rejected it
@@ -65,9 +81,14 @@ def freeport():
     return p
 
 def heredoc(lines, delim):
-    """Return the body of `cat << DELIM` (quoted or not), or None."""
-    op = [i for i, l in enumerate(lines)
-          if re.search(r'cat\s*<<-?\s*[\'"]?' + delim + r'[\'"]?\b', l)]
+    """Return the body of the DELIM heredoc, or (None, reason).
+
+    L-1: keyed on the OPERATOR + DELIMITER, not on the word `cat`. Accepts
+    `cat << D`, `cat <<D`, `cat <<'D'`, `cat <<-D`, `tee F <<D`, `cat > F <<D`.
+    Still requires EXACTLY ONE opener and a terminator line.
+    """
+    rx = re.compile(r'<<-?\s*[\'"]?' + re.escape(delim) + r'[\'"]?(\s|$|\|)')
+    op = [i for i, l in enumerate(lines) if rx.search(l)]
     if len(op) != 1:
         return None, "opener count %d" % len(op)
     end = next((j for j in range(op[0] + 1, len(lines))
@@ -75,6 +96,16 @@ def heredoc(lines, delim):
     if end is None:
         return None, "no terminator"
     return "\n".join(lines[op[0] + 1:end]), None
+
+def show_operators(lines, name):
+    """L-2: print what the reader actually saw. Bounded, never silent."""
+    hits = [(i + 1, l.strip()) for i, l in enumerate(lines) if "<<" in l]
+    if not hits:
+        print("       %s contains NO '<<' heredoc operator at all" % name)
+        return
+    print("       heredoc operators found in %s (first 8):" % name)
+    for n, l in hits[:8]:
+        print("         %5d: %s" % (n, l[:150]))
 
 T = tempfile.mkdtemp(dir="/tmp")
 ok = True
@@ -89,7 +120,9 @@ try:
         limit,  e2 = heredoc(lines, "LIMIT_EOF")
         if e1 or e2:
             print("  FAIL %s: NGINX_EOF=%s LIMIT_EOF=%s"
-                  % (name, e1 or "ok", e2 or "ok")); ok = False; continue
+                  % (name, e1 or "ok", e2 or "ok")); ok = False
+            show_operators(lines, name)
+            continue
 
         # An UNQUOTED heredoc escapes \$ so the shell emits a literal $.
         # install.sh quotes LIMIT_EOF (no escapes); myclaude.sh does not.
