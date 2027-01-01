@@ -924,7 +924,12 @@ install_hot_reload_service() {
     # I-3: the watcher runs as SERVICE_USER and calls `sudo -n systemctl
     # restart myclaude.service`. Without this rule every auto-reload fails.
     local sudoers="$INSTALL_DIR/utils/myclaude-hotreload.sudoers" tmps
-    if [[ -f "$sudoers" ]]; then
+    # I-14: name the MISSING BINARY. Without visudo the branch below reported
+    # "template FAILED visudo -c", blaming syntax for an absent tool.
+    if ! command -v sudo >/dev/null 2>&1 || ! command -v visudo >/dev/null 2>&1; then
+        log_warn "sudo/visudo absent -- the watcher cannot reload. Install sudo, then re-run."
+    fi
+    if [[ -f "$sudoers" ]] && command -v visudo >/dev/null 2>&1; then
         tmps="$(mktemp)"
         sed "s|__SERVICE_USER__|${SERVICE_USER}|g" "$sudoers" > "$tmps"
         if visudo -cf "$tmps" >/dev/null 2>&1; then

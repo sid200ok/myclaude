@@ -30,7 +30,7 @@ litellm_settings:
   # 400s above and would NOT fix vision routing. Vision routing is solved
   # deterministically by the vision-only fallback destination below.
   enable_pre_call_checks: false
-  telemetry: false  # hot-reload test: 2026-12-31
+  telemetry: false
 
   # v2.1: register the module-level INSTANCE.
   # -----------------------------------------------------------------------

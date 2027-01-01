@@ -66,7 +66,8 @@ IOAccounting=yes
 TasksMax=infinity
 
 # Restart policy
-Restart=on-failure
+# S5/F5: a HUP death was counted CLEAN, so on-failure left the proxy DEAD.
+Restart=always
 RestartSec=5
 RestartPreventExitStatus=255
 

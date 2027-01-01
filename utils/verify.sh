@@ -435,9 +435,6 @@ if [ -f .env ]; then
      eq "env key slots contiguous" "$(bash utils/keys.sh count >/dev/null 2>&1 && echo YES || echo NO)" "YES"
      eq "env master key present" "$(grep -cE '^LITELLM_MASTER_KEY=' .env)" "1" ;;
   esac
-  # D-221/D-222: cover the CURRENT override names too. myclaude.sh v7.2 reads
-  # MYCLAUDE_EDGE_PORT / MYCLAUDE_BACKEND_PORT; the old regex knew only
-  # LITELLM/NGINX, so a pin under the new name passed silently.
   # D-221 / I-7: LITELLM/NGINX are the SUPERSEDED pin names and must be absent.
   # EDGE/BACKEND are the SANCTIONED stable-port overrides: myclaude.sh
   # resolve_ports validates their range and distinctness and PRINTS them as the

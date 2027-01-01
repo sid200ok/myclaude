@@ -369,7 +369,9 @@ class ConcurrencyGuard(_Base):
         # Never probes in-path, adds no top-level keys, fails open.
         if _vf is not None and isinstance(kwargs, dict):
             try:
-                _r = _vf.transform_request(kwargs)
+                # A4: OCR is a blocking subprocess (~1-3s). Running it inline
+                # stalls the WHOLE event loop for every concurrent request.
+                _r = await asyncio.to_thread(_vf.transform_request, kwargs)
                 if isinstance(_r, dict) and _r.get("acted"):
                     global _vf_transforms
                     _vf_transforms += 1
