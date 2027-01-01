@@ -723,6 +723,103 @@ else
     bad "vision_fallback selftest rc=$VFR (tool error, not a wrong read)"
   fi
 fi
+# D-230 / D-231: the vision circuit must be WIRED, not merely present. MEASURED
+# 2027-01-02: v3.1 existed and claimed the guard called it; v2.8 never did.
+# Anchored on EXECUTABLE tokens (a docstring mention is not code -- N12).
+# SCOPED ASSERTIONS (D-231): BUG C binds async_pre_call_hook (admission). The
+# deployment hook is the SANCTIONED mutation point where reasoning_clamp
+# legitimately INJECTS reasoning_budget, so only {reasoning_budget, thinking}
+# may be added there and nothing may be removed.
+# FIXTURE (D-231): render with the PROVEN geometry (--size 64 --width 12
+# --margin 24 -> 524x140, 64px glyphs). The first gate used imgtext DEFAULTS
+# (1309x86, 32px -> ~23px after det downscale), OCR read nothing, and a CORRECT
+# system was failed with NO_OCR. The fixture is now read back first; if the
+# engine cannot read it, wiring is still proven and text accuracy is UNKNOWN
+# -- it is gated separately by the imgtext round-trip row.
+say "== VISION CIRCUIT WIRING (guard -> transform, proven offline) =="
+if [ ! -f utils/vision_fallback.py ]; then
+  skip "vision_fallback.py absent (optional decision layer)"
+elif ! grep -qE '^ *_vf_spec = _ilu\.spec_from_file_location' concurrency_guard.py; then
+  bad "guard has NO vision loader code (paste path is DEAD CODE)"
+elif ! grep -qE '^ *_r = (_vf\.transform_request\(kwargs\)|await asyncio\.to_thread\(_vf\.transform_request, kwargs\))' concurrency_guard.py; then
+  bad "guard loads the vision layer but never CALLS transform_request(kwargs)"
+else
+  ok "guard loads the vision layer AND calls transform_request"
+  VWR=0; VWO="$(timeout 120 "$PY" - <<'PYVW' 2>/dev/null
+import asyncio, base64, importlib.util, json, os, random, subprocess, sys, tempfile
+TMP = tempfile.mkdtemp(prefix="mc-vw-")
+os.environ["MYCLAUDE_GUARD_LOG"] = os.devnull
+os.environ["MYCLAUDE_VISION_STATE"] = os.path.join(TMP, "latch.json")
+os.environ["MYCLAUDE_CATALOG_DB"] = os.path.join(TMP, "absent.db")
+os.environ["MYCLAUDE_VISION_FORCE_LOCAL"] = "1"
+spec = importlib.util.spec_from_file_location("g", "concurrency_guard.py")
+g = importlib.util.module_from_spec(spec); sys.modules["g"] = g
+spec.loader.exec_module(g)
+if g._vf is None:
+    print("NOVF"); raise SystemExit(0)
+n = str(random.randint(100000, 999999))
+d = tempfile.mkdtemp(); png = os.path.join(d, "n.png")
+rr = subprocess.run(["bash", "utils/imgtext.sh", "render", n, "--out", png,
+                     "--size", "64", "--width", "12", "--margin", "24"],
+                    capture_output=True, text=True)
+if rr.returncode != 0 or not os.path.isfile(png):
+    print("FIXTURE_RENDER"); raise SystemExit(0)
+rb = subprocess.run(["bash", "utils/imgtext.sh", "read", png],
+                    capture_output=True, text=True)
+fx = ""
+for ln in reversed(rb.stdout.splitlines()):
+    if ln.strip().startswith("{"):
+        try: fx = json.loads(ln).get("text", ""); break
+        except Exception: pass
+exact = ("".join(c for c in fx if c.isdigit()) == n)
+b64 = base64.b64encode(open(png, "rb").read()).decode()
+def req(cid):
+    return {"litellm_call_id": cid, "max_tokens": 64,
+            "messages": [{"role": "user", "content": [
+                {"type": "text", "text": "read it"},
+                {"type": "image", "source": {"type": "base64",
+                                             "media_type": "image/png", "data": b64}}]}]}
+iso = req("iso"); iso0 = json.loads(json.dumps(iso))
+rep = g._vf.transform_request(iso)
+if not rep.get("acted"): print("NOACT"); raise SystemExit(0)
+if set(iso) != set(iso0): print("XFORM_KEYS"); raise SystemExit(0)
+if iso0["messages"][0]["content"][1]["type"] != "image": print("XFORM_COW"); raise SystemExit(0)
+blk = iso["messages"][0]["content"][1]
+if blk.get("type") != "text" or "Local OCR" not in blk.get("text", ""):
+    print("NOTRANSFORM"); raise SystemExit(0)
+if exact and n not in blk.get("text", ""):
+    print("NO_OCR"); raise SystemExit(0)
+r = req("full"); orig = json.loads(json.dumps(r))
+out = asyncio.run(g.proxy_handler_instance.async_pre_call_deployment_hook(r, "completion"))
+added = set(out) - set(orig); removed = set(orig) - set(out)
+CLAMP = {"reasoning_budget", "thinking"}
+if removed: print("KEYS_REMOVED"); raise SystemExit(0)
+if not added <= CLAMP: print("BUGC:" + ",".join(sorted(added - CLAMP))); raise SystemExit(0)
+ob = out["messages"][0]["content"][1]
+if ob.get("type") != "text" or "Local OCR" not in ob.get("text", ""):
+    print("NOTRANSFORM"); raise SystemExit(0)
+if orig["messages"][0]["content"][1]["type"] != "image": print("HOOK_COW"); raise SystemExit(0)
+print("WIRED" if exact else "WIRED_TEXT_UNVERIFIED")
+PYVW
+)" || VWR=$?
+  case "$VWO" in
+    *WIRED_TEXT_UNVERIFIED*)
+             ok "paste-path transform proven (labelled OCR block, COW + BUG C intact)"
+             unk "fixture OCR not exact this pass -- text accuracy UNVERIFIED (imgtext round-trip row gates it)" ;;
+    *WIRED*) ok "paste-path transform proven (OCR text exact, COW intact, only clamp keys added)" ;;
+    *NOVF*)  bad "guard imports but _vf is None -- the vision layer failed to load" ;;
+    *BUGC:*) bad "BUG C: deployment hook added non-clamp top-level keys: ${VWO#*BUGC:}" ;;
+    *NO_OCR*)         bad "fixture reads back exactly but the transformed block lacks its digits" ;;
+    *FIXTURE_RENDER*) unk "fixture render failed -- wiring UNVERIFIED (run: bash utils/imgtext.sh selftest)" ;;
+    *NOACT*)          bad "transform did not act on a DOWN latch with an inline image" ;;
+    *XFORM_KEYS*)     bad "transform added top-level keys (BUG C surface)" ;;
+    *XFORM_COW*)      bad "transform mutated the caller's nested content (copy-on-write violated)" ;;
+    *HOOK_COW*)       bad "deployment hook mutated the caller's nested content" ;;
+    *KEYS_REMOVED*)   bad "deployment hook REMOVED top-level keys" ;;
+    *NOTRANSFORM*)    bad "image block was not replaced by a labelled local-OCR text block" ;;
+    *)       bad "paste-path transform NOT proven (rc=$VWR out=${VWO:-empty})" ;;
+  esac
+fi
 printf 'VERIFY ok=%s fail=%s unknown=%s skip=%s\n' "$OK" "$FAIL" "$UNK" "$SKIP"
 if [ "$FAIL" -gt 0 ]; then printf 'VERIFY=FAIL\n'; exit 1; fi
 if [ "$UNK"  -gt 0 ]; then printf 'VERIFY=UNKNOWN\n'; exit 3; fi

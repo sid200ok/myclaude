@@ -1,5 +1,5 @@
 """
-MyClaude per-API-key concurrency guard for LiteLLM - v2.8 (key-aware FIFO).
+MyClaude per-API-key concurrency guard for LiteLLM - v2.9 (vision circuit).
 ===========================================================================
 PRESERVED CONTRACTS (do not break; myclaude.sh / dropin / doctor grep these):
   * load line:  guard: module loaded cap=N acquire_timeout=Ns max_hold=Ns ...
@@ -15,47 +15,37 @@ PRESERVED CONTRACTS (do not break; myclaude.sh / dropin / doctor grep these):
   * BUG D(ii): the router picks the upstream key AFTER async_pre_call_hook, so
     pre_call does ADMISSION ONLY; real key control lives in the deployment hook.
 
-CAPACITY CONTRACT (new in v2.8, stated so a probe can assert it)
+CAPACITY CONTRACT
   max_in_system = GLOBAL_CAP + QUEUE_CAPACITY
   Requests beyond that are REJECTED, not queued. MEASURED 2026-12-31 08:45:
   global=96, queue=32 => 128 admitted, 32 rejected out of a 160 burst. That was
   the guard enforcing correctly, NOT a defect; the probe's expectation was wrong.
 
-v2.7 -> v2.8, each earned by the 2026-12-31 07:06 / 08:45 measurements:
-  HR-23 LOG SANITISATION (P0). MEASURED: an upstream body containing a NUL byte
-    was written verbatim into guard.log. grep then treats the file as BINARY:
-    `grep -h PATTERN guard.log` prints "Binary file ... matches" INSTEAD of the
-    lines, so doctor's gl_lines / gl_lines_all / guard_grep evidence went dark,
-    and bash warned "command substitution: ignored null byte in input" at the
-    generation-scoping awk. One upstream byte blinded every log-reading gate.
-    A logging.Filter now escapes ALL C0 controls + DEL on EVERY record, so no
-    future emitter can poison the file. Reproduced, then fixed.
-  HR-24 TRUE HIGH-WATER MARKS. MEASURED: per-key PEAK read from 30s stats ticks
-    showed 8 while the per-key cap is 16 -- the ticks sampled a DRAINING system,
-    so the "peak" understated reality and spillover looked unexercised for the
-    wrong reason. The guard now tracks lifetime peaks AND stamps busy=N on every
-    per-key resolution line, so a window peak is exact, not sampled.
-  HR-25 QUEUE SIZED TO THE BURST. QUEUE_CAPACITY 32 -> 128. With GLOBAL_CAP 96
-    that is 224 in-system. Worst wait = ceil(128/96) = 2 waves x p95 76.3s
-    (D-17) = ~153s < ACQUIRE_TIMEOUT 258s, so the queue cannot outlive its own
-    timeout. Override with MYCLAUDE_QUEUE_CAPACITY.
-  HR-26 CAPACITY REJECTION STATUS (opt-in). A capacity rejection raised as
-    asyncio.TimeoutError is rendered by LiteLLM as HTTP 500 and is RETRIED:
-    MEASURED 32 final rejections produced 160 "queue full" log lines and 64
-    fallback lines -- a 5x load amplification exactly when saturated. Set
-    MYCLAUDE_REJECT_HTTP_STATUS=1 to raise HTTPException(429, Retry-After)
-    instead, which FastAPI returns directly and the router does not retry.
-    DEFAULT OFF because the mapping is build-specific: enable it, measure the
-    status with tests/probe_concurrency.py, and keep it only if it reads 429.
-  HR-27 NO SILENT SWALLOW OF HTTP SIGNALS. The generic handler now re-raises
-    anything carrying status_code, so an intentional HTTP rejection can never
-    be downgraded to "non-fatal, request proceeds" (fail-open).
-  HR-28 AUTHORITATIVE WAITER COUNT. _waiters(sem) reads sem._waiters, but
-    asyncio.wait_for runs acquire() in a SEPARATE task, so under a simultaneous
-    burst the deque is still empty when the next arrival checks it and MORE
-    than QUEUE_CAPACITY requests queue. REPRODUCED: 20 arrivals at global=12
-    queue=4 produced 0 rejections instead of 4. A counter incremented BEFORE
-    any await fixes it; verified exactly 4.
+v2.8 -> v2.9 (VF-1/2/3). MEASURED 2027-01-02 01:10: the paste path was DEAD
+CODE. utils/vision_fallback.py v3.1 existed and its docstring claimed the guard
+called it, but concurrency_guard.py v2.8 never referenced it: the live smoke
+test died with "module 'g' has no attribute '_vf'". The block that ran it had
+`set -uo pipefail` WITHOUT -e and no `|| exit 1` on that step, so it continued
+and COMMITTED a message claiming v2.9 wiring that did not exist. Both the
+wiring and a gate against that class of false provenance ship here.
+  VF-1 LOAD THE DECISION LAYER BY PATH. utils/vision_fallback.py is a utility,
+    not a package. importlib.util, fail open, stdlib only. NO network and NO
+    DB read at import time -- both are lazy inside the module.
+  VF-2 THE PASTE PATH. transform_request runs in the deployment hook BEFORE the
+    clamp. When -- and ONLY when -- there is positive DOWN evidence (catalog DB,
+    12h latch, or FORCE_LOCAL) it replaces base64/data-URL image blocks with a
+    labelled local-OCR text block. Copy-on-write, no top-level keys added,
+    capped images/bytes/seconds, fails open. Remote URL images are left for the
+    provider (no in-path fetch: SSRF + latency). Kill: MYCLAUDE_VISION_FALLBACK=0.
+  VF-3 LIVE FAILURES OPEN THE CIRCUIT, SCOPED TO VISION. note_failure is called
+    from both failure hooks, but ONLY on vision evidence: a safety message, or
+    an image-bearing request that returned 5xx. A capacity rejection
+    (TimeoutError, or HTTP 429) has no >=500 status and MUST NOT latch -- the
+    first draft latched on "has images" alone, which would have marked the
+    provider DOWN every time an image request hit a full queue. Regression
+    control asserted below and in the offline selftest.
+
+Earlier hardening retained verbatim: HR-9/19/22/23/24/25/26/27/28.
 """
 import asyncio
 import logging
@@ -74,7 +64,7 @@ SWEEP_EVERY     = float(os.getenv("MYCLAUDE_SWEEP_EVERY", "30"))
 QUEUE_CAPACITY  = int(os.getenv("MYCLAUDE_QUEUE_CAPACITY", "128"))
 SPILLOVER       = os.getenv("MYCLAUDE_KEY_SPILLOVER", "1") not in ("0", "false", "no")
 REJECT_HTTP     = os.getenv("MYCLAUDE_REJECT_HTTP_STATUS", "0") not in ("0", "false", "no")
-_VERSION = "2.8-key-aware-fifo"
+_VERSION = "2.9-vision-circuit"
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 GUARD_LOG = os.getenv("MYCLAUDE_GUARD_LOG", os.path.join(_HERE, "guard.log"))
@@ -177,6 +167,8 @@ _key_last_failure: Dict[str, float] = {}
 _waiting = 0                                      # HR-28 authoritative waiters
 _peak_global = 0                                  # HR-24 lifetime high-water
 _peak_key: Dict[str, int] = {}                    # HR-24 per-key high-water
+_vf_transforms = 0                                # VF-2 lifetime count
+_vf_latches = 0                                   # VF-3 lifetime count
 
 logger.info(f"guard: module loaded cap={MAX_INFLIGHT} acquire_timeout={ACQUIRE_TIMEOUT:.0f}s "
             f"max_hold={MAX_HOLD_SECS:.0f}s base={'CustomLogger' if HAS_CUSTOM_LOGGER else 'shim'} "
@@ -370,8 +362,19 @@ class ConcurrencyGuard(_Base):
         self.name = "myclaude_concurrency_guard"
 
     async def async_pre_call_deployment_hook(self, kwargs, call_type):
-        """Sanctioned kwargs-mutation point. Applies the reasoning clamp, then
-        enforces the REAL per-key cap with spillover."""
+        """Sanctioned kwargs-mutation point. VF-2 vision transform, then the
+        reasoning clamp, then the REAL per-key cap with spillover."""
+        # VF-2 (v2.9): known-down provider vision -> replace image blocks with
+        # labelled local-OCR text BEFORE the model (and the clamp) sees them.
+        # Never probes in-path, adds no top-level keys, fails open.
+        if _vf is not None and isinstance(kwargs, dict):
+            try:
+                _r = _vf.transform_request(kwargs)
+                if isinstance(_r, dict) and _r.get("acted"):
+                    global _vf_transforms
+                    _vf_transforms += 1
+            except Exception:
+                pass
         if isinstance(kwargs, dict) and _rc is not None:
             try:
                 _rc.apply(kwargs)
@@ -519,6 +522,10 @@ class ConcurrencyGuard(_Base):
                 logger.warning(f"guard: post_call_failure released cid={cid} "
                                f"exc={type(original_exception).__name__}: "
                                f"{str(original_exception)[:140]}")
+            # VF-3 (v2.9): latch ONLY on vision evidence. A capacity rejection
+            # (TimeoutError / HTTP 429) on an image request is NOT provider
+            # failure and must never mark vision DOWN.
+            _vf_note(original_exception, request_data)
         except Exception as e:
             logger.error(f"guard: post_call_failure error: {e}")
 
@@ -569,6 +576,9 @@ class ConcurrencyGuard(_Base):
             code = getattr(response_obj, "status_code", None)
             body = getattr(response_obj, "body", response_obj)
             logger.warning(f"guard: failure code={code} latency={dt:.2f}s :: {str(body)[:160]}")
+            # VF-3 (v2.9): same vision-only scoping as the post-failure hook.
+            _vf_note(response_obj if response_obj is not None else body, kwargs,
+                     code=code, body=body)
         except Exception as e:
             logger.error(f"guard: failure-release error: {e}")
 
@@ -592,6 +602,53 @@ try:
     import reasoning_clamp as _rc
 except Exception:
     _rc = None
+
+# VF-1 (v2.9): load the vision DECISION layer by PATH (a utility, not a package).
+# Fail open; stdlib only; NO network and NO DB read at import time.
+try:
+    import importlib.util as _ilu
+    _vf_spec = _ilu.spec_from_file_location(
+        "myclaude_vision_fallback", os.path.join(_HERE, "utils", "vision_fallback.py"))
+    _vf = _ilu.module_from_spec(_vf_spec)
+    _vf_spec.loader.exec_module(_vf)
+except Exception:
+    _vf = None
+
+
+def _vf_has_images(obj) -> bool:
+    """True when the payload carries an inline or URL image block."""
+    try:
+        for m in (obj or {}).get("messages") or []:
+            c = m.get("content") if isinstance(m, dict) else None
+            if isinstance(c, list):
+                for b in c:
+                    if isinstance(b, dict) and b.get("type") in ("image", "image_url"):
+                        return True
+    except Exception:
+        pass
+    return False
+
+
+def _vf_note(exc_or_obj, payload, code=None, body=None) -> None:
+    """VF-3: open the vision circuit ONLY on vision evidence.
+    A safety message always counts. Otherwise an image-bearing request must
+    have returned >=500. Capacity rejections (TimeoutError, 429) never latch."""
+    global _vf_latches
+    if _vf is None:
+        return
+    try:
+        txt = str(body) if body is not None else str(exc_or_obj)
+        sc = code if isinstance(code, int) else getattr(exc_or_obj, "status_code", None)
+        safety = ("safety screening" in txt) or ("content safety" in txt)
+        if safety or (_vf_has_images(payload) and isinstance(sc, int) and sc >= 500):
+            rep = _vf.note_failure(sc, txt)
+            if isinstance(rep, dict) and rep.get("latched"):
+                _vf_latches += 1
+                logger.warning("guard: vision circuit LATCHED (code=%s safety=%s)"
+                               % (sc, safety))
+    except Exception:
+        pass
+
 
 REQUIRED_HOOKS = (
     "async_pre_call_deployment_hook",
@@ -652,4 +709,7 @@ def status() -> Dict[str, Any]:
         "peak_global": _peak_global,
         "peak_keys": dict(_peak_key),
         "reject_http": REJECT_HTTP,
+        "vision_layer_loaded": _vf is not None,
+        "vision_transforms": _vf_transforms,
+        "vision_latches": _vf_latches,
     }

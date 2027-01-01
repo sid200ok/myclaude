@@ -241,6 +241,8 @@ Corrections are marked in place; the LATEST marker governs.
 - **D-227** launcher tee-through-symlink incident; entry-point contract gate
 - **D-228** post-restore hardening and ground-truth override
 - **D-229** keys retained by owner; vision routed by 12h catalog circuit
+- **D-230** vision wiring lands; BUG C scope corrected; false claim in 1330bc7 superseded
+- **D-231** wiring-gate fixture geometry corrected; OCR accuracy decoupled
 ---
 
 ## D-01 — Ports are DYNAMIC ONLY. Pins are forbidden.
@@ -10224,3 +10226,51 @@ v3.1 reads the newest COMPLETED run and latches DOWN for 12h on all-fail,
 clears on any vision OK. The guard (v2.9 VF-1/2/3) transforms pasted images to
 labelled local-OCR text while latched; live safety-503s re-latch instantly.
 No new units, no second catalog, no key changes were made by this entry.
+
+## D-230 vision wiring lands; BUG C scope corrected; false claim in 1330bc7 superseded
+
+MEASURED 2027-01-02 01:10: the live paste-path proof died with "module 'g' has
+no attribute '_vf'". concurrency_guard.py was v2.8 and never referenced
+utils/vision_fallback.py. That block ran under `set -uo pipefail` (NO -e) with
+no `|| exit 1` on the proof step, so it continued and committed 1330bc7 whose
+message claimed v2.9 wiring. That commit did NOT touch concurrency_guard.py.
+The message and D-229's sentence "The guard (v2.9 VF-1/2/3) transforms pasted
+images" were FALSE and are superseded here; history is not rewritten.
+FIX: the complete v2.9 guard is on disk and loaded (VF-1 loader by path, VF-2
+transform in the deployment hook before the clamp, VF-3 note_failure in both
+failure hooks, scoped to vision evidence).
+SECOND MEASUREMENT 01:20: the corrected proof then failed with "BUG C:
+top-level keys added". That was a TEST defect, not a code defect. BUG C binds
+async_pre_call_hook (admission). async_pre_call_deployment_hook is the
+SANCTIONED mutation point where reasoning_clamp INJECTS reasoning_budget
+(measured: max_tokens 64 -> reasoning_budget 32). The earlier sandbox passed
+vacuously because its temp tree had no reasoning_clamp.py, so _rc was None.
+CORRECT ASSERTIONS: the transform in ISOLATION adds no top-level key and keeps
+copy-on-write; the FULL hook may add only {reasoning_budget, thinking} and may
+remove nothing. Two further test defects fixed: v3.1 has a FILE latch (no
+_latched attribute), and the proof must isolate MYCLAUDE_VISION_STATE and
+MYCLAUDE_CATALOG_DB or it clobbers production state and the real all-fail
+catalog makes the "429 must not latch" control vacuous.
+CONTROLS PROVEN: TimeoutError no-latch, 429 no-latch, image+503 latch,
+safety-message latch; gate PASS on v2.9, FAIL on v2.8, FAIL on a planted
+top-level key. Every proof step now carries `|| { ...; exit 1; }`.
+
+## D-231 wiring-gate fixture geometry corrected; OCR accuracy decoupled
+
+MEASURED 2027-01-02: the D-230 gate failed a CORRECT system with NO_OCR. The
+transform had just passed at 01:31:48 (chars=4, OCR='4271'); the gate rendered
+its fixture with imgtext DEFAULTS. From imgtext.py's own geometry
+(w = max(320, int(size*0.62*width)+margin*2)): defaults 32/64/20 give 1309x86
+with 32px glyphs; the proven 64/12/24 give 524x140 with 64px glyphs (matching
+the recorded selftest output). RapidOCR detection downscales the long side to
+~960, so the gate's glyphs became ~23px in a 960x63 strip and read as nothing
+-> OCR_EMPTY -> NO_OCR. TEST defect, not a code defect.
+FIX: render with the proven flags, use a FRESH random number, and READ THE
+FIXTURE BACK before asserting its digits appear in the transformed block.
+DECOUPLE: wiring correctness and OCR accuracy are separate properties. If the
+fixture cannot be read, wiring is still OK and text accuracy is UNKNOWN --
+never FAIL, never silent. Accuracy is gated by the imgtext round-trip row.
+CONTROLS PROVEN in a sandbox: PASS on v2.9 with a readable fixture; OK+UNKNOWN
+with an unreadable fixture; FAIL on a stripped loader (NOVF); FAIL on a planted
+non-clamp top-level key (BUGC). The gate token also accepts the to_thread form
+so the event-loop fix cannot regress it.
