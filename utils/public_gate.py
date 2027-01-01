@@ -298,6 +298,109 @@ def main():
     return 1 if fails else (3 if unknown else 0)
 
 
+
+# ---------------------------------------------------------------------------
+# --exposure : LOCAL credential exposure (the gap the git gate cannot see).
+# main() answers "is the PUBLIC tree safe". It does NOT answer "did a live key
+# leave this box by another route": shell history, a paste into a chat, an
+# uploaded transcript. MEASURED GAP: two live-shaped nvapi- tokens were typed
+# into curl argv in a session transcript; the git scan reported SAFE (0 blobs)
+# and a history-only scan reported EXPOSURE=NO, because neither read the
+# transcript. A gate that cannot see the route is decoration (F-3).
+#
+# Prints SLOT NAMES, sha8 fingerprints and COUNTS. Never a value, never a
+# masked shape of a live key. .env itself and 0600 backups under the state dir
+# are EXPECTED holders, not exposure -- classified separately.
+#
+# EXIT 0 NONE | 1 CRITICAL (live key in a non-.env, non-backup file)
+#      3 REVIEW (only non-live credential-shaped tokens) | 2 usage
+# USAGE: public_gate.py --exposure [PATH ...]   extra paths = transcript exports
+SKIP_DIRS = {".git", "venv", "vendor", "ext", "paperclip", "hallmark",
+             "__pycache__", "attic", "github-mcp-server", "node_modules"}
+MAX_SCAN = 4 * 1024 * 1024
+
+
+def exposure(extra=()):
+    creds = env_credentials()
+    live = {v.encode(): k for k, v in creds.items() if v}
+    if not live:
+        print("EXPOSURE=UNKNOWN (no .env credentials readable)", flush=True)
+        return 3
+    state = os.path.realpath(os.environ.get(
+        "MYCLAUDE_STATE_DIR", os.path.expanduser("~/.local/state/myclaude")))
+    envpath = os.path.realpath(".env")
+
+    paths, seen = [], set()
+
+    def add(p):
+        try:
+            rp = os.path.realpath(p)
+        except OSError:
+            return
+        if rp in seen or not os.path.isfile(rp):
+            return
+        seen.add(rp)
+        paths.append(rp)
+
+    for h in ("~/.bash_history", "~/.zsh_history", "~/.python_history",
+              "~/.local/share/fish/fish_history", "~/.mysql_history"):
+        add(os.path.expanduser(h))
+    for e in extra:
+        add(e)
+    for root, dirs, files in os.walk("."):
+        dirs[:] = [d for d in dirs if d not in SKIP_DIRS and not d.startswith(".")]
+        for f in files:
+            add(os.path.join(root, f))
+
+    crit, expected, other = {}, {}, 0
+    for p in paths:
+        try:
+            if os.path.getsize(p) > MAX_SCAN:
+                continue
+            data = open(p, "rb").read()
+        except OSError:
+            continue
+        rel = os.path.relpath(p)
+        for m in SHAPE.finditer(data):
+            tok = m.group(1)
+            if tok in live:
+                slot = live[tok]
+                sha8 = hashlib.sha256(tok).hexdigest()[:8]
+                is_env = (p == envpath)
+                is_bak = os.path.realpath(os.path.dirname(p)).startswith(state)
+                bucket = expected if (is_env or is_bak) else crit
+                e = bucket.setdefault(slot, {"n": 0, "sha8": sha8, "files": []})
+                e["n"] += 1
+                if rel not in e["files"]:
+                    e["files"].append(rel)
+            elif fixture(tok.decode("ascii", "replace")) is None:
+                other += 1
+
+    print("== local exposure (slot names + sha8 only; no value printed) ==", flush=True)
+    print("   files scanned: %d   live slots: %d" % (len(paths), len(live)), flush=True)
+    for slot in sorted(expected):
+        e = expected[slot]
+        print("   EXPECTED %-22s n=%d sha8=%s  (.env / 0600 backup)"
+              % (slot, e["n"], e["sha8"]), flush=True)
+    for slot in sorted(crit):
+        e = crit[slot]
+        print("   CRITICAL %-22s n=%d sha8=%s" % (slot, e["n"], e["sha8"]), flush=True)
+        for f in e["files"][:6]:
+            print("        in: %s" % f, flush=True)
+    if other:
+        print("   REVIEW   %d non-live credential-shaped token(s) -- not this box's keys"
+              % other, flush=True)
+    print("   NOT COVERED: a chat transcript held only by a third party. If a live", flush=True)
+    print("   key was pasted there, treat it as compromised regardless of this scan.", flush=True)
+    if crit:
+        print("EXPOSURE=CRITICAL", flush=True)
+        return 1
+    if other:
+        print("EXPOSURE=REVIEW", flush=True)
+        return 3
+    print("EXPOSURE=NONE", flush=True)
+    return 0
+
 def selftest():
     f = 0
 
@@ -371,6 +474,8 @@ if __name__ == "__main__":
     try:
         if sys.argv[1:] and sys.argv[1] == "--selftest":
             raise SystemExit(selftest())
+        if sys.argv[1:] and sys.argv[1] == "--exposure":
+            raise SystemExit(exposure(sys.argv[2:]))
         raise SystemExit(main())
     except KeyboardInterrupt:
         print("PUBLIC_GATE=INTERRUPTED", flush=True)

@@ -43,7 +43,12 @@
 #   apply() never raises. It runs inside a live request path; a clamp that threw
 #   would break the proxy. Any problem leaves data UNCHANGED.
 #
-# STATUS: INERT. Nothing imports this yet.
+# STATUS: ACTIVE (S6). concurrency_guard imports this as _rc and calls
+#   _rc.apply(kwargs) inside async_pre_call_deployment_hook on EVERY request.
+#   All three wiring steps below are DONE: the override exists, the hook is in
+#   REQUIRED_HOOKS (9/9 owned, doctor section 3), and the dose-response was
+#   re-run -- non-zero answer text at 256 / 1024 / 8192. DO NOT re-wire it;
+#   a second call site would clamp twice. The text below is HISTORY.
 #   The mutation hook is CONFIRMED: CustomLogger.async_pre_call_deployment_hook
 #   is documented for modifying the request after a deployment is selected, and
 #   the dispatcher awaits each callback and assigns a non-None result back into

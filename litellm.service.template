@@ -85,7 +85,10 @@ StandardError=journal
 SyslogIdentifier=myclaude-litellm
 
 # Reload signal
-ExecReload=/bin/kill -HUP $MAINPID
+# S5: LiteLLM/uvicorn do NOT handle SIGHUP -- it KILLED MainPID twice and
+# systemd counts a HUP death as CLEAN, so Restart=on-failure left it DEAD.
+# Reload is a health-gated systemctl restart (utils/hot_reload.py).
+ExecReload=/bin/false
 KillSignal=SIGTERM
 KillMode=mixed
 TimeoutStopSec=30

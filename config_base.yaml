@@ -19,7 +19,8 @@ litellm_settings:
   drop_params: true             # silently discard fields NIM does not know
   cache: false                  # no redis on this box; true here = boot loop
   log_level: "INFO"
-  routing_strategy: "simple-shuffle"
+  # S8: routing_strategy is a ROUTER kwarg; the authoritative copy is under
+  # router_settings below. An inert duplicate here is two writers of one fact.
   # true caused 400s on nvidia_nim custom deployments (validates against
   # LiteLLM's internal param/cost table, which does not know these ids).
   # MEASURED (R3, pinned litellm source): this is a ROUTER kwarg (router.py:606)
@@ -107,10 +108,10 @@ router_settings:
   # Every target must exist in some scene or assertion 7 fails the build.
   #
   # VISION ROUTING (R4-measured, this is the fix):
-  #   D-117 MEASURED: claude-opus-5 / -1m / claude-sonnet-5 / -1m each span 12
-  #   deployments, ALL nemotron-3-ultra-550b-a55b (text-only, supports_vision
-  #   ABSENT). The 6+6 mixed pool is GONE -- every picker name maps to this one
-  #   group, so an image ALWAYS needs the alias-keyed fallback below.
+  #   S7 (supersedes the Ultra-era note): claude-opus-5 / -1m / claude-sonnet-5
+  #   / -1m each span 12 deployments, ALL nemotron-3.5-super-vl-120b-a12b --
+  #   VISION-CAPABLE, supports_vision: true, reasoning_budget 15360. Images
+  #   work natively; the alias-keyed fallback below is RESILIENCE, not rescue.
   #   claude-haiku-5 spans 2 lightning deployments whose NVIDIA endpoints are
   #   heterogeneous: one returned HTTP 400 "multimodal processing is not
   #   enabled", the other read the number correctly (1/2).
