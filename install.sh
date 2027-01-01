@@ -382,6 +382,38 @@ discover_ports() {
     done < <( (ss -tulnH 2>/dev/null || ss -tuln 2>/dev/null | tail -n +2) | awk '{print $5}' )
     _port_free() { [[ ! -v _taken[$1] ]]; }
 
+    # D-221 / I-6 (supersedes D-01): STABLE ports, matching myclaude.sh
+    # resolve_ports. Two writers, one fact (D-04/D-05): a fresh install must
+    # land on the SAME coordinates the first `myclaude start` will use.
+    # MEASURED: dynamic churn gave every RUNNING Claude Code session
+    # ECONNREFUSED until /exit+resume. BUSY is acceptable ONLY when it is our
+    # OWN published coordinate; a foreign listener falls through to the
+    # dynamic scan below, and SAYS SO instead of silently moving the edge.
+    local _sp_e="${MYCLAUDE_EDGE_PORT:-18080}" _sp_b="${MYCLAUDE_BACKEND_PORT:-18081}"
+    local _sp_ok=1 _sp_p
+    for _sp_p in "$_sp_e" "$_sp_b"; do
+        case "$_sp_p" in ''|*[!0-9]*) _sp_ok=0 ;; esac
+        if [ "$_sp_ok" = 1 ] && { [ "$_sp_p" -lt 1024 ] || [ "$_sp_p" -gt 32767 ]; }; then
+            _sp_ok=0
+        fi
+    done
+    [ "$_sp_e" != "$_sp_b" ] || _sp_ok=0
+    if [ "$_sp_ok" = 1 ]; then
+        _port_free "$_sp_e" || [ "$(cat "$INSTALL_DIR/.nginx_port" 2>/dev/null || true)" = "$_sp_e" ] || _sp_ok=0
+        _port_free "$_sp_b" || [ "$(cat "$INSTALL_DIR/.litellm_port" 2>/dev/null || true)" = "$_sp_b" ] || _sp_ok=0
+    fi
+    # I-10: never clobber a caller's PRE-SET ports -- the contract below is
+    # `if [[ -z "$NGINX_PORT" ]]`. MEASURED: a pre-set pair was overwritten.
+    if [ "$_sp_ok" = 1 ] && [ -z "$NGINX_PORT" ] && [ -z "$LITELLM_PORT" ]; then
+        NGINX_PORT="$_sp_e"; LITELLM_PORT="$_sp_b"
+        log_info "Stable ports (D-221): edge=$NGINX_PORT backend=$LITELLM_PORT"
+    else
+        # I-9: STDOUT of discover_ports IS CAPTURED by --selftest. A warning
+        # here became part of the captured "port/port" token and FAILED two
+        # rows (MEASURED). Warnings belong on STDERR.
+        log_warn "stable ports not claimed (pre-set, foreign listener, or invalid override); dynamic fallback" >&2
+    fi
+
     # D-66: ONE allocator policy, helper hardened against the EE1 banner.
     # myclaude.sh uses bind(("",0)); install.sh scanned from a fixed 8000 and
     # derived the backend as nginx+1 -- two writers, two policies (D-04/D-05).
@@ -591,15 +623,18 @@ install_nginx_config() {
     log_info "Installing Nginx per-key limit zone + server block..."
     sudo mkdir -p /etc/nginx/conf.d
     cat << 'LIMIT_EOF' | sudo tee /etc/nginx/conf.d/myclaude-limit.conf > /dev/null
-# Per-API-key rate limit (30 r/m) -- NVIDIA free tier ~40 r/m; stay under 30.
-# MUST stay byte-identical to myclaude.sh's block: two writers, one contract.
+# I-5: 240 r/m = 6 keys x ~40 r/m, burst 60. The zone keys on the CLIENT
+# key, so 30 r/m throttled ALL traffic to 0.5 r/s (HR-20, measured).
+# I-15: parity is ENFORCED by utils/nginx_lint.sh at the DIRECTIVE level, not
+# by bytes (this writer uses a quoted heredoc, myclaude.sh does not). The old
+# "MUST stay byte-identical" claim had no gate -- and the two blocks DIVERGED.
 # Claude Code sends x-api-key (ANTHROPIC_API_KEY), not Authorization; a zone
 # keyed on $http_authorization alone is SKIPPED by nginx (empty key).
 map $http_x_api_key $myclaude_client_key {
     default $http_x_api_key;
     ""      $http_authorization;
 }
-limit_req_zone $myclaude_client_key zone=api_key_limit:10m rate=30r/m;
+limit_req_zone $myclaude_client_key zone=api_key_limit:10m rate=240r/m;
 LIMIT_EOF
     cat << NGINX_EOF | sudo tee /etc/nginx/sites-available/myclaude > /dev/null
 server {
@@ -620,7 +655,7 @@ server {
     # denied. Five hand-named prefixes cannot cover a framework's surface.
     # Permit only what the product uses (/v1*, /health/*), deny the rest.
     location ~ ^/(v1(/|$)|health/) {
-        limit_req zone=api_key_limit burst=10 nodelay;
+        limit_req zone=api_key_limit burst=60 nodelay;
         limit_req_status 429;
         limit_req_log_level warn;
         proxy_pass http://127.0.0.1:${LITELLM_PORT};
@@ -738,6 +773,10 @@ install_launcher() {
     # did not exist on PATH. A delegator resolves the repo at RUN TIME and
     # cannot drift. The live box was fixed by hand; this makes a FRESH install
     # do the same. Quoted heredoc + placeholder, mirroring the unit template.
+    # D-227 / I-1: NEVER write through a possible SYMLINK. `cat >` follows it
+    # exactly like tee. REPRODUCED: a 5712 B entry point became 44 B when the
+    # launcher was a symlink to myclaude.sh. rm -f FIRST, write a REGULAR file.
+    rm -f /usr/local/bin/myclaude
     cat > /usr/local/bin/myclaude <<'MCLAUNCH'
 #!/bin/bash
 # Thin delegator. The repo is the single source of truth (D-04/D-05).
@@ -755,6 +794,16 @@ exit 1
 MCLAUNCH
     sed -i "s|__INSTALL_DIR__|${INSTALL_DIR}|g" /usr/local/bin/myclaude
     chmod +x /usr/local/bin/myclaude
+    # I-1: prove the shape, do not assume it. A symlink here means the write
+    # went SOMEWHERE ELSE and the repo entry point may already be truncated.
+    if [ -L /usr/local/bin/myclaude ]; then
+        log_error "launcher is a SYMLINK after write -- refusing (D-227)"
+        exit 1
+    fi
+    if ! grep -qF 'exec bash "$d/myclaude.sh"' /usr/local/bin/myclaude; then
+        log_error "launcher is not a delegator -- refusing (D-107)"
+        exit 1
+    fi
     log_success "Launcher installed at /usr/local/bin/myclaude"
 
     # We deliberately do NOT create a 'claude' symlink: myclaude.sh start launches the
@@ -847,7 +896,7 @@ install_extras() {
 }
 
 install_hot_reload_service() {
-    log_info "Installing hot-reload systemd service..."
+    log_info "Installing hot-reload watcher + SAFETY drop-in + narrow sudoers..."
     local service_template="$INSTALL_DIR/utils/hot_reload.service"
     local service_target="/etc/systemd/system/myclaude-hot-reload.service"
 
@@ -856,13 +905,62 @@ install_hot_reload_service() {
         return 0
     fi
 
+    # I-2: the SAFETY drop-in is NOT optional. litellm.service.template ships
+    # ExecReload=/bin/kill -HUP $MAINPID and Restart=on-failure. MEASURED:
+    # LiteLLM/uvicorn do not handle SIGHUP -- it KILLED MainPID twice, and
+    # systemd counts a HUP death as CLEAN, so the proxy stayed DEAD. Without
+    # this drop-in a fresh install RE-ARMS the exact outage HR-1 removed.
+    local safety="$INSTALL_DIR/utils/10-reload-safety.conf"
+    if [[ -f "$safety" ]]; then
+        install -d /etc/systemd/system/myclaude.service.d
+        sed "s|__REPO_DIR__|${INSTALL_DIR}|g" "$safety" \
+            > /etc/systemd/system/myclaude.service.d/10-reload-safety.conf
+        chmod 0644 /etc/systemd/system/myclaude.service.d/10-reload-safety.conf
+        log_success "reload-safety drop-in installed (ExecReload=/bin/false, Restart=always)"
+    else
+        log_warn "utils/10-reload-safety.conf MISSING -- the SIGHUP killer is still armed"
+    fi
+
+    # I-3: the watcher runs as SERVICE_USER and calls `sudo -n systemctl
+    # restart myclaude.service`. Without this rule every auto-reload fails.
+    local sudoers="$INSTALL_DIR/utils/myclaude-hotreload.sudoers" tmps
+    if [[ -f "$sudoers" ]]; then
+        tmps="$(mktemp)"
+        sed "s|__SERVICE_USER__|${SERVICE_USER}|g" "$sudoers" > "$tmps"
+        if visudo -cf "$tmps" >/dev/null 2>&1; then
+            install -m 0440 "$tmps" /etc/sudoers.d/myclaude-hotreload
+            log_success "narrow sudoers installed (restart/reset-failed/show only)"
+        else
+            log_warn "sudoers template FAILED visudo -c -- NOT installed; watcher cannot reload"
+        fi
+        rm -f -- "$tmps"
+    else
+        log_warn "utils/myclaude-hotreload.sudoers MISSING -- watcher cannot reload"
+    fi
+
+    # I-4: hot_reload.py --daemon RAISES without watchdog, and the unit is
+    # Restart=on-failure, so enabling it blind produces a crash loop. Prove
+    # the import BEFORE enabling; install it if the venv lacks it.
+    if "$INSTALL_DIR/venv/bin/python" -c 'import watchdog' >/dev/null 2>&1; then
+        log_success "watchdog importable in the proxy venv"
+    else
+        log_info "Installing watchdog into the proxy venv (watcher dependency)..."
+        if "$INSTALL_DIR/venv/bin/pip" install watchdog >/dev/null 2>&1 \
+           && "$INSTALL_DIR/venv/bin/python" -c 'import watchdog' >/dev/null 2>&1; then
+            log_success "watchdog installed"
+        else
+            log_warn "watchdog NOT installable -- watcher NOT enabled (no crash loop)"
+            return 0
+        fi
+    fi
+
     sed -e "s|__SERVICE_USER__|${SERVICE_USER}|g" \
         -e "s|__REPO_DIR__|${INSTALL_DIR}|g" \
         "$service_template" > "$service_target"
 
     systemctl daemon-reload
     systemctl enable myclaude-hot-reload
-    log_success "Hot-reload service installed and enabled"
+    log_success "Hot-reload watcher installed and enabled (safe-reload semantics)"
 }
 
 start_services() {
@@ -982,7 +1080,7 @@ print_summary() {
     echo
     echo -e "${CYAN}Useful commands:${NC}"
     # D-91: myclaude manages the PROXY. It does not exec the Claude Code CLI.
-    echo "  myclaude                    # start the proxy (dynamic ports, health)"
+    echo "  myclaude                    # start the proxy (stable ports, health)"
     echo "  myclaude help               # full command contract"
     echo "  sudo systemctl status myclaude  # Check service status"
     echo "  sudo journalctl -u myclaude -f  # View logs"
@@ -1169,12 +1267,14 @@ selftest() {
         fi
     done
 
-    # 3. DYNAMIC-ONLY POLICY: pins present in .env must be IGNORED.
+    # 3. D-221: SUPERSEDED pin names in .env must be IGNORED. Stable ports
+    #    (18080/18081) are preferred with a NAMED dynamic fallback; the old
+    #    MYCLAUDE_LITELLM_PORT / MYCLAUDE_NGINX_PORT pins must never be honoured.
     d="$tdir/pins"; mkdir -p "$d"
     printf 'MYCLAUDE_LITELLM_PORT=47443\nMYCLAUDE_NGINX_PORT=46097\n' > "$d/.env"
     local out
     out="$( INSTALL_DIR="$d"; NGINX_PORT=""; LITELLM_PORT=""; ENABLE_HTTPS=false
-            log_info(){ :; }; log_error(){ :; }; log_success(){ :; }
+            log_info(){ :; }; log_warn(){ :; }; log_error(){ :; }; log_success(){ :; }
             discover_ports; printf '%s/%s' "$NGINX_PORT" "$LITELLM_PORT" )"
     if [[ "$out" != "46097/47443" && "$out" =~ ^[0-9]+/[0-9]+$ ]]; then
         _ok "pins IGNORED, dynamic allocation ($out)"
@@ -1223,7 +1323,7 @@ selftest() {
     for hp in "$live_l" "$live_n"; do
         if ss -tuln 2>/dev/null | grep -q ":${hp} "; then
             out="$( INSTALL_DIR="$tdir/none"; NGINX_PORT=""; LITELLM_PORT=""; ENABLE_HTTPS=false
-                    log_info(){ :; }; log_error(){ :; }; log_success(){ :; }
+                    log_info(){ :; }; log_warn(){ :; }; log_error(){ :; }; log_success(){ :; }
                     discover_ports >/dev/null 2>&1
                     printf '%s' "$NGINX_PORT" )"
             [[ "$out" != "$hp" ]] && _ok "occupied port $hp correctly avoided" \
@@ -1233,7 +1333,7 @@ selftest() {
 
     # 4. free-port scan still works when nothing is pinned
     out="$( INSTALL_DIR="$tdir/none"; NGINX_PORT=""; LITELLM_PORT=""; ENABLE_HTTPS=false
-            log_info(){ :; }; log_error(){ :; }; log_success(){ :; }
+            log_info(){ :; }; log_warn(){ :; }; log_error(){ :; }; log_success(){ :; }
             discover_ports; printf '%s/%s' "$NGINX_PORT" "$LITELLM_PORT" )"
     [[ "$out" =~ ^[0-9]+/[0-9]+$ ]] && _ok "free-port scan produced $out" || _bad "scan failed ($out)"
 

@@ -107,6 +107,22 @@ def show_operators(lines, name):
     for n, l in hits[:8]:
         print("         %5d: %s" % (n, l[:150]))
 
+# I-15: WRITER PARITY. install.sh's own comment claimed the two nginx blocks
+# "MUST stay byte-identical"; nothing enforced it and they DIVERGED (30r/m
+# burst10 vs 240r/m burst60). Comments and formatting differ BY DESIGN (one
+# writer uses a quoted heredoc), so compare DIRECTIVES, not bytes.
+# Negative control proven: burst=10 and rate=30 are both detected.
+rendered = {}
+
+
+def _directives(body, np_=40001, bp_=40002):
+    s = body.replace("\\$", "$")
+    for k, v in (("${NGINX_PORT}", np_), ("$NGINX_PORT", np_),
+                 ("${LITELLM_PORT}", bp_), ("$LITELLM_PORT", bp_)):
+        s = s.replace(k, str(v))
+    s = re.sub(r"(?m)#.*$", "", s)
+    s = re.sub(r"\s+", " ", s)
+    return [t.strip() for t in re.split(r"[;{}]", s) if t.strip()]
 T = tempfile.mkdtemp(dir="/tmp")
 ok = True
 try:
@@ -130,6 +146,7 @@ try:
         server = server.replace("\\$", "$")
         limit  = limit.replace("\\$", "$")
 
+        rendered[name] = (limit, server)   # I-15: pre-substitution bodies
         np_, bp_ = freeport(), freeport()
         for k, v in (("${NGINX_PORT}", np_), ("$NGINX_PORT", np_),
                      ("${LITELLM_PORT}", bp_), ("$LITELLM_PORT", bp_)):
@@ -195,6 +212,26 @@ try:
 finally:
     subprocess.run(["rm", "-rf", "--", T])
 
+# I-15: the parity verdict. Only compare writers that actually rendered.
+if len(rendered) >= 2:
+    _names = sorted(rendered)
+    _base = _directives(rendered[_names[0]][0]) + _directives(rendered[_names[0]][1])
+    for _n in _names[1:]:
+        _cmp = _directives(rendered[_n][0]) + _directives(rendered[_n][1])
+        if _cmp == _base:
+            print("  OK   writer parity: %s == %s (%d directives)"
+                  % (_n, _names[0], len(_base)))
+        else:
+            ok = False
+            print("  FAIL writer parity: %s != %s" % (_n, _names[0]))
+            for _d in _base:
+                if _d not in _cmp:
+                    print("       only in %s: %s" % (_names[0], _d))
+            for _d in _cmp:
+                if _d not in _base:
+                    print("       only in %s: %s" % (_n, _d))
+elif rendered:
+    print("  SKIP writer parity: only one writer rendered")
 print("RENDER_LINT=%s" % ("PASS" if ok else "FAIL"))
 sys.exit(0 if ok else 1)
 PYLINT

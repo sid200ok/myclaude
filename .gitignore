@@ -168,3 +168,4 @@ CLAUDE.md
 
 # D-227 forensic copies of destroyed files: kept on disk, never source.
 *.destroyed.*
+utils/patch_install.py

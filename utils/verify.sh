@@ -438,7 +438,12 @@ if [ -f .env ]; then
   # D-221/D-222: cover the CURRENT override names too. myclaude.sh v7.2 reads
   # MYCLAUDE_EDGE_PORT / MYCLAUDE_BACKEND_PORT; the old regex knew only
   # LITELLM/NGINX, so a pin under the new name passed silently.
-  eq "env port pins"   "$(grep -cE '^MYCLAUDE_(LITELLM|NGINX|EDGE|BACKEND)_PORT=' .env || true)" "0"
+  # D-221 / I-7: LITELLM/NGINX are the SUPERSEDED pin names and must be absent.
+  # EDGE/BACKEND are the SANCTIONED stable-port overrides: myclaude.sh
+  # resolve_ports validates their range and distinctness and PRINTS them as the
+  # remedy for a busy port. Forbidding them here contradicted the entry point's
+  # own advice -- REPRODUCED: following that remedy made verify FAIL.
+  eq "env port pins"   "$(grep -cE '^MYCLAUDE_(LITELLM|NGINX)_PORT=' .env || true)" "0"
   # D-08 widened: EnvironmentFile=.env OVERRIDES Environment= for the same key.
   # The old list missed SWEEP_EVERY / QUEUE_CAPACITY / KEY_SPILLOVER /
   # REJECT_HTTP_STATUS, so a stray line could retune the queueing contract

@@ -13,3 +13,6 @@ psutil==7.2.2   # was >=5.9.0
 Pillow==13.0.0   # was >=10.0.0
 PyYAML==6.0.3   # was >=6.0
 pytest==9.1.1   # was >=7.4.0
+
+# hot-reload watcher (utils/hot_reload.py --daemon); I-4/I-12
+watchdog==7.1.1

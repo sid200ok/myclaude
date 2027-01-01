@@ -34,6 +34,30 @@ Runs on Linux and WSL2. Apache-2.0. No telemetry. No subscription.
 
 ---
 
+## Measured configuration (2027-01-01) — supersedes older figures below
+
+Where any figure later in this document conflicts with this block, **this block
+wins**. The older numbers are historical snapshots, kept for provenance.
+
+| Fact | Current, measured | Older text says |
+|---|---|---|
+| Ports | **STABLE**: edge `18080`, backend `18081` (D-221). Overrides: `MYCLAUDE_EDGE_PORT` / `MYCLAUDE_BACKEND_PORT` (1024-32767) | "dynamic ports only" |
+| nginx edge rate | **240 r/m, burst 60** — 6 keys x ~40 r/m. The zone keys on the CLIENT key, so 30 r/m throttled *all* traffic to 0.5 r/s | "30 r/m, burst 10" |
+| Per-key concurrency | **16** (`max_parallel_requests: 8` x 2 deployments/key) | 14 (7 x 2) |
+| Global ceiling | **16 N** -> **96** at N=6 | 14 N -> 84 |
+| Guard | **v2.8-key-aware-fifo**, enforcing. Global FIFO admission + per-key control; overflow queue 128 (`max_in_system` 224); overflow is **rejected by contract** | v2.3/v2.4, per-alias 14 |
+| Scenes 1-4 | **nemotron-3.5-super-vl-120b-a12b in BOTH slots** — vision-capable (D-117) | "Ultra-only, text-only" |
+| Reasoning clamp | **ACTIVE** in `async_pre_call_deployment_hook`, fails open | "INERT" |
+| Hot reload | **NEVER SIGHUP.** validate -> rebuild -> health-gated `systemctl restart` on the SAME ports. `ExecReload=/bin/false`, `Restart=always` | SIGHUP reload |
+| Vision | provider safety-503 measured DOWN; `utils/vision_fallback.py` delegates to the local `utils/imgtext.sh` OCR engine. Local results are **text extraction, not scene understanding** | provider-only |
+
+`myclaude hot-reload {reload|validate|status|daemon|start|stop}` is part of the
+command contract. Credential **rotation remains forbidden by owner directive
+D-13**; the applied mitigation is distribution control (D-14) — note that a
+loopback bind does **not** protect upstream NVIDIA keys.
+
+---
+
 ## Is MyClaude free?
 
 **Yes. The software is free and open source under the Apache-2.0 licence, forever.**
