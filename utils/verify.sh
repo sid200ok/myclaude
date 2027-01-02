@@ -817,6 +817,53 @@ PYVW
     *)       bad "paste-path transform NOT proven (rc=$VWR out=${VWO:-empty})" ;;
   esac
 fi
+# D-233: the WATCHER's own counters must be gated. MEASURED 2027-01-02: the live
+# .hot_reload_state.json held reload_count=0, failed_reloads=5, last_reload_time=0
+# and last_good_config_sha="" -- it has NEVER reloaded successfully and has
+# nothing to roll back TO -- while CLAUDE.md section 12 claims "Rollback System
+# COMPLETE" and "Zero-Downtime VERIFIED". No gate read that file. A feature whose
+# own failure counter is invisible is not monitored (F-3).
+# OBSERVATIONAL only: reads the state file, never guesses at hot_reload.py
+# internals. Scoped like dropin/edge_state (D-109/D-110): host runtime, not tree.
+say "== HOT-RELOAD WATCHER (its own counters, not a claim) =="
+HRS="$REPO/.hot_reload_state.json"
+if [ "$FOR_COMMIT" -eq 1 ]; then
+  skip "watcher counters (host runtime; out of scope for a commit)"
+elif [ ! -f "$HRS" ]; then
+  skip "no .hot_reload_state.json -- watcher has never run here"
+else
+  HRV="$("$PY" - "$HRS" <<'PYHR' 2>/dev/null
+import json, sys, time
+try: j = json.load(open(sys.argv[1]))
+except Exception: print("PARSE_FAIL"); raise SystemExit(0)
+ok=int(j.get("reload_count") or 0); bad=int(j.get("failed_reloads") or 0)
+ts=float(j.get("last_reload_time") or 0); sha=(j.get("last_good_config_sha") or "").strip()
+age=(time.time()-ts)/3600.0 if ts>0 else -1
+v = "NEVER" if (ok==0 and bad==0) else "FAILING" if (ok==0 and bad>0) else "DEGRADED" if bad>ok else "HEALTHY"
+print("%s ok=%d bad=%d age_h=%.1f sha=%s" % (v,ok,bad,age,"yes" if sha else "NO"))
+PYHR
+)"
+  case "$HRV" in
+    PARSE_FAIL*|"") unk "watcher state unreadable -- not measured" ;;
+    NEVER*)    note "watcher has never attempted a reload ($HRV)" ;;
+    FAILING*)  bad "watcher has NEVER succeeded: $HRV -- auto-reload is INERT"
+               "$PY" -c "import json,sys;e=(json.load(open(sys.argv[1])).get('last_error') or '');print('     last_error: '+e[:200])" "$HRS" 2>/dev/null ;;
+    DEGRADED*) warn "watcher failures exceed successes: $HRV" ;;
+    HEALTHY*)  ok "watcher reloading ($HRV)" ;;
+    *)         unk "watcher state not classified ($HRV)" ;;
+  esac
+  case "$HRV" in *"sha=NO"*) warn "no last_good_config_sha -- ROLLBACK has no baseline" ;; esac
+fi
+# D-233b: CLAUDE.md is a LOCAL agent blueprint. When it never names the running
+# guard version, a live agent reads stale ground truth (MEASURED: it said v2.8
+# while v2.9 was live, and offered three already-done/refused items as P0).
+# WARN, never FAIL: the file is gitignored and absent on a fresh clone.
+if [ -f CLAUDE.md ]; then
+  GV="$(sed -n 's/^_VERSION = "\(.*\)"$/\1/p' concurrency_guard.py 2>/dev/null | head -1)"
+  if [ -n "$GV" ] && ! grep -qF "$GV" CLAUDE.md; then
+    warn "CLAUDE.md never names the running guard $GV -- its ground truth is stale"
+  fi
+fi
 printf 'VERIFY ok=%s fail=%s unknown=%s skip=%s\n' "$OK" "$FAIL" "$UNK" "$SKIP"
 if [ "$FAIL" -gt 0 ]; then printf 'VERIFY=FAIL\n'; exit 1; fi
 if [ "$UNK"  -gt 0 ]; then printf 'VERIFY=UNKNOWN\n'; exit 3; fi

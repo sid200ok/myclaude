@@ -244,6 +244,7 @@ Corrections are marked in place; the LATEST marker governs.
 - **D-230** vision wiring lands; BUG C scope corrected; false claim in 1330bc7 superseded
 - **D-231** wiring-gate fixture geometry corrected; OCR accuracy decoupled
 - **D-232** log padding repair, -a on all guard greps, version-scoped witness
+- **D-233** watcher counters gated; CLAUDE.md stale sections marked; agent rules
 ---
 
 ## D-01 — Ports are DYNAMIC ONLY. Pins are forbidden.
@@ -10296,3 +10297,29 @@ Also: a raw-NUL count gate (origin NOT established, so measure, never guess),
 and the summary now names the OPERATIVE route -- "images will NOT be answered"
 was FALSE while section 6b passed 4/4 and the probe returned the digits with
 two src=db transform lines.
+
+## D-233 watcher counters gated; CLAUDE.md stale sections marked; agent rules
+
+MEASURED 2027-01-02 04:15: .hot_reload_state.json held reload_count=0,
+failed_reloads=5, last_reload_time=0.0 and last_good_config_sha="". The watcher
+has NEVER reloaded successfully and rollback has NO baseline, while CLAUDE.md
+section 12 claims "Rollback System COMPLETE" and "Zero-Downtime VERIFIED".
+Neither verify.sh (15 sections) nor myclaude_doctor.sh read that file: a feature
+whose own failure counter is invisible is not monitored (F-3).
+last_error names sudo "no new privileges". ORIGIN NOT ESTABLISHED -- candidates
+are Claude Code's Bash sandbox (documented in verify.sh's header) and the
+watcher unit's own NoNewPrivileges. The runbook MEASURES both before any fix.
+GATE: verify.sh D-233 classifies NEVER / FAILING / DEGRADED / HEALTHY from the
+counters and warns when no rollback baseline exists. Scoped like dropin and
+edge_state (D-109/D-110): host runtime, SKIP under --for-commit, FAIL on a full
+run. Five arms proven in a sandbox.
+DOC DRIFT: a live agent read CLAUDE.md and proposed three items that are already
+done or refused (create catalog units that EXIST, rotate keys the owner refused,
+re-run a clamp dose-response already completed), and missed the explicit prompt
+"-- read this image". Sections 6, 9 and 12 are now marked STALE inline
+(idempotent negative-lookahead; t2==t1 proven) and section 14 carries the
+measured delta plus four agent rules, including NEVER print .env -- two live
+keys were disclosed by `head -5 .env`. A verify row WARNs when CLAUDE.md never
+names the running _VERSION (section 13 itself said v2.8 while v2.9 was live).
+HYGIENE: ledger backups kept to 3 newest, older MOVED to attic/backups/, never
+deleted. Live files proven untouched.
