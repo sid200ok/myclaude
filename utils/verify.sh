@@ -92,6 +92,16 @@ unk() { UNK=$((UNK+1)); printf '   UNKNOWN %s\n' "$*"; }
 # nothing is silently dropped, and it is counted separately from OK and UNKNOWN.
 skip() { SKIP=$((SKIP+1)); printf '   SKIP    %s\n' "$*"; }
 eq()  { if [ "$2" = "$3" ]; then ok "$1 = $2"; else bad "$1 = $2 (want $3)"; fi; }
+# D-234: verify.sh had NO note() and NO warn(). The D-233 block was written in
+# myclaude_doctor.sh's vocabulary, where both exist. MEASURED in a sandbox on the
+# exact case block: NEVER and DEGRADED both printed "command not found" to stderr
+# and counted NOTHING, so both reported VERIFY=PASS, and the sha=NO rollback
+# warning was lost. A vacuous green (F-3) inside the gate added to stop them, plus
+# the discarded-diagnosis class (D-136/D-141). verify's exit contract is 0/1/3 with
+# no WARN state, so warn maps to UNKNOWN via the ONE existing writer (D-84:
+# UNKNOWN is never CLEAN and never FAIL). note is informational, counted as nothing.
+note() { say "   --      $*"; }
+warn() { unk "$*"; }
 
 GIT="$(type -P git 2>/dev/null || true)"
 CURL="$(type -P curl 2>/dev/null || true)"
@@ -720,19 +730,23 @@ else
     bad "vision_fallback selftest rc=$VFR (tool error, not a wrong read)"
   fi
 fi
-# D-230 / D-231: the vision circuit must be WIRED, not merely present. MEASURED
-# 2027-01-02: v3.1 existed and claimed the guard called it; v2.8 never did.
+# D-230 / D-231 / D-234: the vision circuit must be WIRED, not merely present.
+# MEASURED 2027-01-02: v3.1 existed and claimed the guard called it; v2.8 never did.
 # Anchored on EXECUTABLE tokens (a docstring mention is not code -- N12).
 # SCOPED ASSERTIONS (D-231): BUG C binds async_pre_call_hook (admission). The
 # deployment hook is the SANCTIONED mutation point where reasoning_clamp
 # legitimately INJECTS reasoning_budget, so only {reasoning_budget, thinking}
 # may be added there and nothing may be removed.
 # FIXTURE (D-231): render with the PROVEN geometry (--size 64 --width 12
-# --margin 24 -> 524x140, 64px glyphs). The first gate used imgtext DEFAULTS
-# (1309x86, 32px -> ~23px after det downscale), OCR read nothing, and a CORRECT
-# system was failed with NO_OCR. The fixture is now read back first; if the
-# engine cannot read it, wiring is still proven and text accuracy is UNKNOWN
-# -- it is gated separately by the imgtext round-trip row.
+# --margin 24 -> 524x140, 64px glyphs). imgtext DEFAULTS give 1309x86 with 32px
+# glyphs (~23px after det downscale), OCR read nothing, and a CORRECT system was
+# failed with NO_OCR. The fixture is read back first; if the engine cannot read
+# it, wiring is still proven and text accuracy is UNKNOWN.
+# D-234: the live proof needs the OCR venv, which is OPTIONAL and gitignored. On a
+# bare clone imgtext.sh refuses -> FIXTURE_RENDER -> UNKNOWN -> exit 3 -> ship
+# refused (D-109/D-110/D-111 class). SKIP the live proof when the venv is absent;
+# the structural tokens above still gate. And the child's stderr is CAPTURED, not
+# discarded, so a failure names its own cause.
 say "== VISION CIRCUIT WIRING (guard -> transform, proven offline) =="
 if [ ! -f utils/vision_fallback.py ]; then
   skip "vision_fallback.py absent (optional decision layer)"
@@ -742,7 +756,11 @@ elif ! grep -qE '^ *_r = (_vf\.transform_request\(kwargs\)|await asyncio\.to_thr
   bad "guard loads the vision layer but never CALLS transform_request(kwargs)"
 else
   ok "guard loads the vision layer AND calls transform_request"
-  VWR=0; VWO="$(timeout 120 "$PY" - <<'PYVW' 2>/dev/null
+  if [ ! -x "${MYCLAUDE_OCR_HOME:-vendor/ocr}/.venv/bin/python" ]; then
+    skip "live paste proof: OCR venv absent (bash utils/fetch_ocr.sh) -- structural wiring proven above"
+  else
+    _vwe="$(mktemp /tmp/mcvw.XXXXXX 2>/dev/null || true)"
+    VWR=0; VWO="$(timeout 120 "$PY" - 2>"${_vwe:-/dev/null}" <<'PYVW'
 import asyncio, base64, importlib.util, json, os, random, subprocess, sys, tempfile
 TMP = tempfile.mkdtemp(prefix="mc-vw-")
 os.environ["MYCLAUDE_GUARD_LOG"] = os.devnull
@@ -799,34 +817,47 @@ if orig["messages"][0]["content"][1]["type"] != "image": print("HOOK_COW"); rais
 print("WIRED" if exact else "WIRED_TEXT_UNVERIFIED")
 PYVW
 )" || VWR=$?
-  case "$VWO" in
-    *WIRED_TEXT_UNVERIFIED*)
-             ok "paste-path transform proven (labelled OCR block, COW + BUG C intact)"
-             unk "fixture OCR not exact this pass -- text accuracy UNVERIFIED (imgtext round-trip row gates it)" ;;
-    *WIRED*) ok "paste-path transform proven (OCR text exact, COW intact, only clamp keys added)" ;;
-    *NOVF*)  bad "guard imports but _vf is None -- the vision layer failed to load" ;;
-    *BUGC:*) bad "BUG C: deployment hook added non-clamp top-level keys: ${VWO#*BUGC:}" ;;
-    *NO_OCR*)         bad "fixture reads back exactly but the transformed block lacks its digits" ;;
-    *FIXTURE_RENDER*) unk "fixture render failed -- wiring UNVERIFIED (run: bash utils/imgtext.sh selftest)" ;;
-    *NOACT*)          bad "transform did not act on a DOWN latch with an inline image" ;;
-    *XFORM_KEYS*)     bad "transform added top-level keys (BUG C surface)" ;;
-    *XFORM_COW*)      bad "transform mutated the caller's nested content (copy-on-write violated)" ;;
-    *HOOK_COW*)       bad "deployment hook mutated the caller's nested content" ;;
-    *KEYS_REMOVED*)   bad "deployment hook REMOVED top-level keys" ;;
-    *NOTRANSFORM*)    bad "image block was not replaced by a labelled local-OCR text block" ;;
-    *)       bad "paste-path transform NOT proven (rc=$VWR out=${VWO:-empty})" ;;
-  esac
+    case "$VWO" in
+      *WIRED_TEXT_UNVERIFIED*)
+               ok "paste-path transform proven (labelled OCR block, COW + BUG C intact)"
+               unk "fixture OCR not exact this pass -- text accuracy UNVERIFIED (imgtext round-trip row gates it)" ;;
+      *WIRED*) ok "paste-path transform proven (OCR text exact, COW intact, only clamp keys added)" ;;
+      *NOVF*)  bad "guard imports but _vf is None -- the vision layer failed to load" ;;
+      *BUGC:*) bad "BUG C: deployment hook added non-clamp top-level keys: ${VWO#*BUGC:}" ;;
+      *NO_OCR*)         bad "fixture reads back exactly but the transformed block lacks its digits" ;;
+      *FIXTURE_RENDER*) unk "fixture render failed -- wiring UNVERIFIED (run: bash utils/imgtext.sh selftest)" ;;
+      *NOACT*)          bad "transform did not act on a DOWN latch with an inline image" ;;
+      *XFORM_KEYS*)     bad "transform added top-level keys (BUG C surface)" ;;
+      *XFORM_COW*)      bad "transform mutated the caller's nested content (copy-on-write violated)" ;;
+      *HOOK_COW*)       bad "deployment hook mutated the caller's nested content" ;;
+      *KEYS_REMOVED*)   bad "deployment hook REMOVED top-level keys" ;;
+      *NOTRANSFORM*)    bad "image block was not replaced by a labelled local-OCR text block" ;;
+      *)       bad "paste-path transform NOT proven (rc=$VWR out=${VWO:-empty})"
+               if [ -n "${_vwe:-}" ] && [ -s "${_vwe}" ]; then
+                 tail -5 "${_vwe}" | sed 's/^/       /'
+               fi ;;
+    esac
+    if [ -n "${_vwe:-}" ]; then rm -f -- "${_vwe}"; fi
+  fi
 fi
-# D-233: the WATCHER's own counters must be gated. MEASURED 2027-01-02: the live
-# .hot_reload_state.json held reload_count=0, failed_reloads=5, last_reload_time=0
-# and last_good_config_sha="" -- it has NEVER reloaded successfully and has
-# nothing to roll back TO -- while CLAUDE.md section 12 claims "Rollback System
-# COMPLETE" and "Zero-Downtime VERIFIED". No gate read that file. A feature whose
-# own failure counter is invisible is not monitored (F-3).
-# OBSERVATIONAL only: reads the state file, never guesses at hot_reload.py
-# internals. Scoped like dropin/edge_state (D-109/D-110): host runtime, not tree.
-say "== HOT-RELOAD WATCHER (its own counters, not a claim) =="
+# D-233 / D-234: the WATCHER's own counters, scoped by UNIT STATE FIRST.
+# MEASURED 2027-01-02: reload_count=0, failed_reloads=5, last_reload_time=0,
+# last_good_config_sha="" -- it has NEVER reloaded and rollback has no baseline,
+# while CLAUDE.md section 12 claimed "Rollback COMPLETE / Zero-Downtime VERIFIED".
+# D-234 CORRECTION 1: v1 called note()/warn(), which verify.sh does not define.
+# Both printed "command not found" and counted NOTHING, so NEVER and DEGRADED
+# reported PASS. Helpers are now defined above.
+# D-234 CORRECTION 2: v1 read the counters but IGNORED unit state, so an optional
+# watcher the owner DISABLED would FAIL forever (F-3: a gate that can never go
+# green). Arms proven: disabled+historic failures -> NOTE, enabled+FAILING ->
+# FAIL, enabled+HEALTHY -> OK, no baseline -> UNKNOWN, --for-commit -> SKIP.
+# OBSERVATIONAL: reads the state file and unit state, never guesses at
+# hot_reload.py internals. Host runtime, so SKIP under --for-commit (D-109/D-110).
+say "== HOT-RELOAD WATCHER (unit state FIRST, then its own counters) =="
 HRS="$REPO/.hot_reload_state.json"
+HRU=myclaude-hot-reload.service
+HRE="$(systemctl is-enabled "$HRU" 2>/dev/null || true)"
+HRA="$(systemctl is-active  "$HRU" 2>/dev/null || true)"
 if [ "$FOR_COMMIT" -eq 1 ]; then
   skip "watcher counters (host runtime; out of scope for a commit)"
 elif [ ! -f "$HRS" ]; then
@@ -843,25 +874,30 @@ v = "NEVER" if (ok==0 and bad==0) else "FAILING" if (ok==0 and bad>0) else "DEGR
 print("%s ok=%d bad=%d age_h=%.1f sha=%s" % (v,ok,bad,age,"yes" if sha else "NO"))
 PYHR
 )"
-  case "$HRV" in
-    PARSE_FAIL*|"") unk "watcher state unreadable -- not measured" ;;
-    NEVER*)    note "watcher has never attempted a reload ($HRV)" ;;
-    FAILING*)  bad "watcher has NEVER succeeded: $HRV -- auto-reload is INERT"
-               "$PY" -c "import json,sys;e=(json.load(open(sys.argv[1])).get('last_error') or '');print('     last_error: '+e[:200])" "$HRS" 2>/dev/null ;;
-    DEGRADED*) warn "watcher failures exceed successes: $HRV" ;;
-    HEALTHY*)  ok "watcher reloading ($HRV)" ;;
-    *)         unk "watcher state not classified ($HRV)" ;;
-  esac
-  case "$HRV" in *"sha=NO"*) warn "no last_good_config_sha -- ROLLBACK has no baseline" ;; esac
+  if [ "$HRE" != "enabled" ] && [ "$HRA" != "active" ]; then
+    note "watcher DISABLED (enabled=${HRE:-?} active=${HRA:-?}) -- optional auto-reload off by owner"
+    note "counters retained for provenance: ${HRV:-unreadable}"
+    note "reload path in use: myclaude restart (health-gated, same ports, edge stays up)"
+  else
+    case "$HRV" in
+      PARSE_FAIL*|"") unk "watcher state unreadable -- not measured" ;;
+      NEVER*)    note "watcher enabled but has never attempted a reload ($HRV)" ;;
+      FAILING*)  bad "watcher has NEVER succeeded: $HRV -- auto-reload is INERT"
+                 "$PY" -c "import json,sys;e=(json.load(open(sys.argv[1])).get('last_error') or '');print('     last_error: '+e[:200])" "$HRS" 2>/dev/null ;;
+      DEGRADED*) warn "watcher failures exceed successes: $HRV" ;;
+      HEALTHY*)  ok "watcher reloading ($HRV)" ;;
+      *)         unk "watcher state not classified ($HRV)" ;;
+    esac
+    case "$HRV" in *"sha=NO"*) warn "no last_good_config_sha -- ROLLBACK has no baseline" ;; esac
+  fi
 fi
-# D-233b: CLAUDE.md is a LOCAL agent blueprint. When it never names the running
-# guard version, a live agent reads stale ground truth (MEASURED: it said v2.8
-# while v2.9 was live, and offered three already-done/refused items as P0).
-# WARN, never FAIL: the file is gitignored and absent on a fresh clone.
-if [ -f CLAUDE.md ]; then
+# D-233b / D-234: CLAUDE.md is a LOCAL, gitignored agent blueprint. Report drift,
+# never verdict it: it is not a product property and must not block a commit
+# (D-109 class). v1 called warn(), which did not exist, so it was silent anyway.
+if [ "$FOR_COMMIT" -eq 0 ] && [ -f CLAUDE.md ]; then
   GV="$(sed -n 's/^_VERSION = "\(.*\)"$/\1/p' concurrency_guard.py 2>/dev/null | head -1)"
   if [ -n "$GV" ] && ! grep -qF "$GV" CLAUDE.md; then
-    warn "CLAUDE.md never names the running guard $GV -- its ground truth is stale"
+    note "CLAUDE.md never names the running guard $GV -- its ground truth is stale"
   fi
 fi
 printf 'VERIFY ok=%s fail=%s unknown=%s skip=%s\n' "$OK" "$FAIL" "$UNK" "$SKIP"

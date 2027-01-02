@@ -245,6 +245,7 @@ Corrections are marked in place; the LATEST marker governs.
 - **D-231** wiring-gate fixture geometry corrected; OCR accuracy decoupled
 - **D-232** log padding repair, -a on all guard greps, version-scoped witness
 - **D-233** watcher counters gated; CLAUDE.md stale sections marked; agent rules
+- **D-234** verify note/warn defined; watcher gate scoped by unit state; D-230 OCR-venv skip
 ---
 
 ## D-01 — Ports are DYNAMIC ONLY. Pins are forbidden.
@@ -10323,3 +10324,47 @@ keys were disclosed by `head -5 .env`. A verify row WARNs when CLAUDE.md never
 names the running _VERSION (section 13 itself said v2.8 while v2.9 was live).
 HYGIENE: ledger backups kept to 3 newest, older MOVED to attic/backups/, never
 deleted. Live files proven untouched.
+
+## D-234 verify note/warn defined; watcher gate scoped by unit state; D-230 OCR-venv skip
+
+THREE DEFECTS IN THE D-233 GATE ITSELF, each reproduced in a sandbox on the exact
+bytes before any edit.
+(1) verify.sh defines say/ok/bad/unk/skip/eq -- NO note(), NO warn(), NO WARN
+    counter. The D-233 block was written in myclaude_doctor.sh's vocabulary.
+    MEASURED: HRV=NEVER and HRV=DEGRADED both printed "command not found" to
+    stderr and counted NOTHING -> RESULT ok=0 fail=0 unknown=0 skip=0 -> VERIFY
+    would say PASS. The sha=NO rollback warning and the CLAUDE.md drift warning
+    were lost the same way. A vacuous green (F-3) inside the gate added to stop
+    them, plus the discarded-diagnosis class (D-136/D-141). FIX: note() -> say,
+    warn() -> unk, reusing the ONE existing writer and preserving the 0/1/3 exit
+    contract (no new WARN state; D-84 UNKNOWN is never CLEAN and never FAIL).
+(2) The gate read the counters but IGNORED unit state, so an optional watcher the
+    owner DISABLED would FAIL forever. Unit state now comes FIRST. Six arms
+    proven, zero stderr: disabled+historic failures -> NOTE, enabled+FAILING ->
+    FAIL, enabled+HEALTHY+baseline -> OK, enabled+HEALTHY without baseline ->
+    OK+UNKNOWN, enabled+DEGRADED -> UNKNOWN, --for-commit -> SKIP.
+(3) D-230's live paste proof needs the OCR venv, which is optional and gitignored.
+    D-222 already skips on its absence; D-230 did not. MEASURED on a bare clone:
+    imgtext.sh refuses -> FIXTURE_RENDER -> UNKNOWN -> exit 3 -> ship refused
+    (D-109/D-110/D-111 class). FIX: SKIP the live proof when the venv is absent;
+    the structural loader/call tokens still gate. The child's stderr is now
+    CAPTURED to a private temp file and its tail printed on failure, instead of
+    2>/dev/null discarding the cause.
+CLAUDE.md drift is a LOCAL gitignored doc, not a product property: reported via
+note and skipped under --for-commit so it can never block a commit.
+WATCHER ORIGIN: the earlier A/B printed `tail -3` of merged stdout+stderr, which
+is systemd-run's ACCOUNTING FOOTER -- identical for a success and a refusal -- so
+its verdict was UNPROVEN. And NoNewPrivileges=no alone is insufficient: the unit
+also carries ProtectKernelTunables/Modules/ControlGroups, RestrictAddressFamilies,
+RestrictNamespaces, LockPersonality, RestrictRealtime and RestrictSUIDSGID, and
+systemd forces NNP when ANY is set. The runbook now MEASURES NoNewPrivs from
+/proc/self/status per flag combination and prints FULL output.
+DECISION (owner: this is a DEVELOPMENT system): the watcher is OPTIONAL and has
+never succeeded (reload_count=0, failed_reloads=5, no rollback baseline). It is
+DISABLED here rather than weakening eight hardening flags. myclaude restart is
+the proven reload path: health-gated, same ports, edge stays up. Reversible with
+one command. No proxy change, no key change (D-13/D-229 stand).
+PRODUCTION FIX (P2, needs hot_reload.py read first): it wraps a READ-ONLY query
+(systemctl show -p ActiveState) in sudo. Reads need no privilege. Drop sudo for
+reads and authorize restart/reset-failed via a POLKIT rule -- D-Bus authorization
+does not use setuid, so NoNewPrivileges can stay YES with every flag kept.
