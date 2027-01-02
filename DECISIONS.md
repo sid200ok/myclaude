@@ -243,6 +243,7 @@ Corrections are marked in place; the LATEST marker governs.
 - **D-229** keys retained by owner; vision routed by 12h catalog circuit
 - **D-230** vision wiring lands; BUG C scope corrected; false claim in 1330bc7 superseded
 - **D-231** wiring-gate fixture geometry corrected; OCR accuracy decoupled
+- **D-232** log padding repair, -a on all guard greps, version-scoped witness
 ---
 
 ## D-01 — Ports are DYNAMIC ONLY. Pins are forbidden.
@@ -10274,3 +10275,24 @@ CONTROLS PROVEN in a sandbox: PASS on v2.9 with a readable fixture; OK+UNKNOWN
 with an unreadable fixture; FAIL on a stripped loader (NOVF); FAIL on a planted
 non-clamp top-level key (BUGC). The gate token also accepts the to_thread form
 so the event-loop fix cannot regress it.
+
+## D-232 log padding repair, -a on all guard greps, version-scoped witness
+
+MEASURED 2027-01-02: doctor displayed ver=2.8 as the running witness while v2.9
+was live, and printed "binary file matches" plus a giant escaped-NUL line.
+THREE causes, all reproduced in a sandbox:
+ (1) The earlier escape-all pass converted raw NUL PADDING into literal text,
+     gluing it to a real record. The follow-up repair searched for RAW runs and
+     reported "repaired 0 files". Fix: strip raw runs AND literal (\x00){4,}.
+     Proven 988 -> 188 B with both records preserved.
+ (2) The -a hardening regex only matched `grep -[ch]*iE -e`. The INTERNAL filter
+     greps (grep -v, -F, -c, -E, bare) never got -a: 5 of 6. grep -F on a
+     NUL-bearing stream prints "Binary file ... matches" INSTEAD of the line.
+ (3) The witness selected by CAPS agreement. v2.8 and v2.9 share cap=16 acq=258
+     hold=2400, and `sort -u` sorts '\' (0x5C) AFTER '[' (0x5B), so the glued
+     old record sorted LAST. Fix: keep only ^[guard] records, scope to the
+     module's _VERSION, and LABEL a fallback [PREVIOUS generation ...].
+Also: a raw-NUL count gate (origin NOT established, so measure, never guess),
+and the summary now names the OPERATIVE route -- "images will NOT be answered"
+was FALSE while section 6b passed 4/4 and the probe returned the digits with
+two src=db transform lines.

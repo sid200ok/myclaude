@@ -649,11 +649,30 @@ proxy_load_line() {
     _uc="$(printf '%s\n' "$_ue" | sed -n 's/^MYCLAUDE_MAX_INFLIGHT=//p' | head -1)"
     _ua="$(printf '%s\n' "$_ue" | sed -n 's/^MYCLAUDE_ACQUIRE_TIMEOUT=//p' | head -1)"
     _uh="$(printf '%s\n' "$_ue" | sed -n 's/^MYCLAUDE_MAX_HOLD=//p' | head -1)"
-    _all="$(gl_lines_all "guard: module loaded" | grep -v 'log=/dev/null')"
+    _all="$(gl_lines_all "guard: module loaded" | grep -av 'log=/dev/null')"
     [ -n "$_all" ] || return 0
     if [ -n "$_uc" ] && [ -n "$_ua" ] && [ -n "$_uh" ]; then
-      _m="$(printf '%s\n' "$_all" | grep -F "cap=$_uc acquire_timeout=${_ua}s max_hold=${_uh}s" | tail -1)"
-      if [ -n "$_m" ]; then printf '%s\n' "$_m"; return 0; fi
+      _m="$(printf '%s\n' "$_all" | grep -aF "cap=$_uc acquire_timeout=${_ua}s max_hold=${_uh}s" | tail -1)"
+      if [ -n "$_m" ]; then
+        # D-232: caps agreement is NOT generation identity. v2.8 and v2.9 share
+        # cap=16 acq=258 hold=2400, AND `sort -u` puts a line starting with '\'
+        # (0x5C) AFTER one starting with '[' (0x5B) -- so escaped NUL padding
+        # glued to an OLD record sorted LAST and was displayed as "the" witness.
+        # Keep only real records, scope to the RUNNING _VERSION, and LABEL a
+        # fallback so a previous generation can never masquerade as current.
+        local _rv _scoped _cur
+        _rv="$(sed -n 's/^_VERSION = "\(.*\)"$/\1/p' concurrency_guard.py 2>/dev/null | head -1)"
+        _scoped="$(printf '%s\n' "$_m" | grep -a '^\[guard\] ')"
+        [ -n "$_scoped" ] || _scoped="$_m"
+        if [ -n "$_rv" ]; then
+          _cur="$(printf '%s\n' "$_scoped" | grep -aF "ver=$_rv" | tail -1)"
+          if [ -n "$_cur" ]; then printf '%s\n' "$_cur"; return 0; fi
+          printf '%s   [PREVIOUS generation -- running ver=%s absent from this log]\n' \
+            "$(printf '%s\n' "$_scoped" | tail -1)" "$_rv"
+          return 0
+        fi
+        printf '%s\n' "$_scoped"; return 0
+      fi
       printf '%s   [DISAGREES with unit env cap=%s acq=%s hold=%s]\n' \
         "$(printf '%s\n' "$_all" | tail -1)" "$_uc" "$_ua" "$_uh"
       return 0
@@ -968,8 +987,8 @@ elif [ -f guard.log ]; then
   GSRC="guard.log since last load line"
 fi
 if [ "$GSRC" != "none" ]; then
-  PCERR=$(printf '%s' "$GENLOG" | grep -c "pre_call error" || true)
-  DHERR=$(printf '%s' "$GENLOG" | grep -c "deployment hook error" || true)
+  PCERR=$(printf '%s' "$GENLOG" | grep -ac "pre_call error" || true)
+  DHERR=$(printf '%s' "$GENLOG" | grep -ac "deployment hook error" || true)
   case "$PCERR$DHERR" in ''|*[!0-9]*) PCERR=""; DHERR="" ;; esac
 fi
 if [ "$GSRC" = "none" ]; then
@@ -980,7 +999,7 @@ elif [ "$PCERR" -eq 0 ] && [ "$DHERR" -eq 0 ]; then
   ok "guard ENFORCING this generation: 0 pre_call / deployment-hook errors ($GSRC)"
 else
   bad "GUARD FAIL-OPEN this generation: $PCERR pre_call / $DHERR deployment-hook error(s) -- cap NOT applied ($GSRC)"
-  printf '%s\n' "$GENLOG" | grep -E "pre_call error|deployment hook error" | tail -3 | sed 's/^/     /'
+  printf '%s\n' "$GENLOG" | grep -aE "pre_call error|deployment hook error" | tail -3 | sed 's/^/     /'
 fi
 echo "     (cumulative in guard.log incl. repaired history: $(gl_count 'pre_call error') pre_call error lines)"
 # HR-11: the three cap layers must agree (guard env x keys == global ceiling).
@@ -996,6 +1015,16 @@ elif [ "$GCAP" -eq $((UCAP * NKD)) ]; then
 else
   bad "cap layers MISALIGNED: guard=${UCAP}/key x ${NKD} keys = $((UCAP * NKD)) but global=${GCAP}"
 fi
+# D-232: a raw NUL makes grep treat guard.log as BINARY and suppress the very
+# lines the witness needs. The ORIGIN is NOT established (append-mode writes do
+# not create holes; a seeked writer does), so report the COUNT, never a cause.
+_NULN=$(python3 -c "print(open('guard.log','rb').read().count(bytes([0])))" 2>/dev/null || echo 0)
+case "$_NULN" in ''|*[!0-9]*) _NULN=0 ;; esac
+if [ "$_NULN" -eq 0 ]; then
+  ok "guard.log is clean text (0 raw NUL bytes)"
+else
+  bad "guard.log carries $_NULN raw NUL byte(s) -- grep goes binary and the witness goes dark"
+fi
 echo "  PASS=$PASS  WARN=$WARN  FAIL=$FAIL"
 echo "  elapsed=$(( $(date +%s) - DR_T0 ))s  fast=$DOCTOR_FAST"
 if [ "$FAIL" -eq 0 ]; then
@@ -1004,7 +1033,11 @@ if [ "$FAIL" -eq 0 ]; then
   if [ "$WARN" -gt 0 ]; then
     echo "  🟢 READY (FAIL=0) WITH $WARN WARNING(S) -- read them before launching"
     if [ "${VISION_OUTAGE:-0}" = 1 ]; then
-      echo "     provider vision outage measured: images will NOT be answered"
+      if grep -aq "vision fallback local-ocr" guard.log 2>/dev/null; then
+        echo "     provider vision DOWN; images ARE answered via local OCR (TEXT ONLY, not scene understanding)"
+      else
+        echo "     provider vision outage measured: images will NOT be answered"
+      fi
     fi
   else
     echo "  🟢 READY — next: python3 tests/probe_proxy.py --burst 8"
